@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Resolve the shared Aequalyn user theme for the active compositor variant.
+
+The user's preferences live in one document (~/.config/aequalyn/settings.json,
+the shared identity file). Every variant declares in its theme-contract.json
+which of those keys its compositor can actually honour. This tool:
+
+  * drops unsupported keys (with a reason logged, never an error),
+  * substitutes a variant default for missing or invalid details,
+  * writes a resolved, read-only view to the variant's data dir and runtime dir,
+  * asks the variant's apply helper to regenerate its compositor snippets,
+  * validates them, and restores the last good set on failure.
+
+It is the single boundary where "one shared theme" meets "separate compositor
+configs". No shell component reads raw shared keys before this has run.
+"""
+import argparse
+import json
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+
+HOME = pathlib.Path(os.environ.get("HOME", "/root"))
+XDG_CONFIG = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+XDG_STATE = pathlib.Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+XDG_RUNTIME = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+
+warnings = []
+
+
+def warn(msg):
+    warnings.append(msg)
+
+
+def resolve_variant(explicit):
+    if explicit:
+        return explicit
+    env = os.environ.get("AEQUALYN_COMPOSITOR", "")
+    if env in ("hyprland", "niri"):
+        return env
+    # The shell is not up yet, so socket detection is the reliable signal.
+    if os.environ.get("NIRI_SOCKET") or os.environ.get("XDG_CURRENT_DESKTOP") == "niri":
+        return "niri"
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "hyprland"
+    try:
+        settings = json.loads((XDG_CONFIG / "aequalyn/settings.json").read_text())
+        value = settings.get("session", {}).get("compositor", "hyprland")
+        if value in ("hyprland", "niri"):
+            return value
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "hyprland"
+
+
+def resolve_config_dir(variant, explicit):
+    if explicit:
+        return pathlib.Path(explicit)
+    env = os.environ.get("AEQUALYN_QS_CONFIG", "")
+    if env:
+        return pathlib.Path(env)
+    return XDG_CONFIG / ("quickshell" if variant == "hyprland" else "quickshell-niri")
+
+
+def data_dir(variant):
+    return XDG_CONFIG / "aequalyn" / variant
+
+
+def expand(path):
+    return pathlib.Path(os.path.expandvars(os.path.expanduser(path)))
+
+
+def matches(spec, value):
+    """Validate a value against a contract spec."""
+    if spec is True:
+        return True
+    if isinstance(spec, list) and len(spec) == 2 and all(isinstance(x, int) for x in spec):
+        return isinstance(value, (int, float)) and spec[0] <= value <= spec[1]
+    if isinstance(spec, list):
+        return value in spec
+    if spec == "hex-color":
+        return isinstance(value, str) and value.startswith("#") and len(value) in (4, 7, 9)
+    if spec == "string-array":
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if spec == "boolean":
+        return isinstance(value, bool)
+    return True
+
+
+def get_path(obj, dotted):
+    cur = obj
+    for part in dotted.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return None, False
+        cur = cur[part]
+    return cur, True
+
+
+def set_path(obj, dotted, value):
+    parts = dotted.split(".")
+    cur = obj
+    for part in parts[:-1]:
+        cur = cur.setdefault(part, {})
+    cur[parts[-1]] = value
+
+
+def resolve(shared, contract):
+    out = {}
+    accepts = contract.get("accepts", {})
+    rejects = contract.get("rejects", {})
+
+    # Whole-object keys first ("barStyle": true), then individual keys. Both
+    # a parent and its children may be declared; children override.
+    for key, spec in accepts.items():
+        if "." in key or spec is not True:
+            continue
+        value, found = get_path(shared, key)
+        if found and matches(spec, value):
+            set_path(out, key, value)
+        elif found:
+            warn(f"{key}: invalid value, using variant default")
+        else:
+            warn(f"{key}: not set, using variant default")
+
+    for key, spec in accepts.items():
+        if "." not in key:
+            continue
+        value, found = get_path(shared, key)
+        if not found:
+            continue
+        if matches(spec, value):
+            set_path(out, key, value)
+        else:
+            warn(f"{key}: invalid value, using variant default")
+
+    for key in shared:
+        if key in accepts or any(k.split(".")[0] == key for k in accepts):
+            continue
+        if key in rejects:
+            warn(f"{key}: dropped — {rejects[key]}")
+        else:
+            warn(f"{key}: dropped — unsupported by this variant")
+
+    for key, value in contract.get("fallbacks", {}).items():
+        current, found = get_path(out, key)
+        if not found or not matches(accepts.get(key, True), current):
+            set_path(out, key, value)
+    return out
+
+
+def check_commands(contract):
+    for name in contract.get("requiredCommands", []):
+        base = shlex.split(name)[0]
+        if shutil.which(base) is None:
+            warn(f"{base}: required command not found; its feature is disabled")
+
+
+def write_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("." + path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        warn(f"command failed: {cmd}: {exc}")
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--variant", choices=("hyprland", "niri"), help="override runner detection")
+    ap.add_argument("--config-dir", help="override the shell config dir (where the contract lives)")
+    ap.add_argument("--dry-run", action="store_true", help="report decisions without writing anything")
+    args = ap.parse_args()
+
+    variant = resolve_variant(args.variant)
+    config = resolve_config_dir(variant, args.config_dir)
+    store = data_dir(variant)
+    contract_path = config / "theme-contract.json"
+    if not contract_path.is_file():
+        print(f"aequalyn-theme-resolve: missing theme contract: {contract_path}", file=sys.stderr)
+        return 2
+    contract = json.loads(contract_path.read_text())
+
+    shared_path = XDG_CONFIG / "aequalyn/settings.json"
+    try:
+        shared = json.loads(shared_path.read_text())
+    except (OSError, ValueError) as exc:
+        warn(f"could not read shared theme ({shared_path}): {exc}; using built-in defaults")
+        shared = {}
+
+    out = resolve(shared, contract)
+    check_commands(contract)
+
+    runtime = XDG_RUNTIME / "aequalyn" / variant / "theme.resolved.json"
+    resolved_path = store / "theme.resolved.json"
+    # A stable, shared view for other tools; derived, never edited directly.
+    shared_view = XDG_CONFIG / "aequalyn/user.json"
+
+    if args.dry_run:
+        print(json.dumps(out, indent=2, sort_keys=True))
+        for line in warnings:
+            print("WARN " + line, file=sys.stderr)
+        return 0
+
+    write_json(resolved_path, out)
+    write_json(runtime, out)
+    write_json(shared_view, out)
+
+    # Generate the machine-specific niri env include: this is where the shell
+    # config path is recorded, so the shipped KDL stays free of absolute paths.
+    if variant == "niri":
+        env_dir = XDG_CONFIG / "niri/aequalyn"
+        env_dir.mkdir(parents=True, exist_ok=True)
+        (env_dir / "env.kdl").write_text(
+            '// Generated by aequalyn-theme-resolve. Do not edit.\n'
+            'environment {\n'
+            f'    AEQUALYN_QS_CONFIG "{config}"\n'
+            f'    QS_CONFIG_PATH "{config}"\n'
+            '}\n'
+        )
+
+    # Ask the variant's helper to regenerate look/colour snippets. It is
+    # deliberately optional at this stage: an older install without the new
+    # helper still gets a resolved theme and the validation gate below.
+    helper = "aequalyn-niri-apply" if variant == "niri" else "aequalyn-hypr-apply"
+    if shutil.which(helper):
+        r = run(helper)
+        if r is not None and r.returncode != 0:
+            warn(f"{helper} exited {r.returncode}: {r.stderr.strip()[:200]}")
+
+    # Snapshot the generated files, validate, roll back on failure.
+    generated = [expand(p) for p in contract.get("generates", [])]
+    backup = store / ".last-good"
+    validator = contract.get("validator", "")
+    failed = False
+    if validator:
+        result = run(validator)
+        if result is None:
+            failed = True
+        elif result.returncode != 0:
+            warn(f"validator failed: {result.stderr.strip()[:200] or result.stdout.strip()[:200]}")
+            failed = True
+
+    if failed:
+        if backup.is_dir():
+            for path in generated:
+                target = backup / path.name
+                if target.is_file():
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(target, path)
+            warn("restored last-good compositor config; using built-in safe theme")
+        else:
+            warn("no last-good config to restore; remove the invalid generated files manually")
+    else:
+        backup.mkdir(parents=True, exist_ok=True)
+        for path in generated:
+            if path.is_file():
+                shutil.copy2(path, backup / path.name)
+
+    (XDG_STATE / "aequalyn").mkdir(parents=True, exist_ok=True)
+    log = XDG_STATE / "aequalyn/theme-warnings.log"
+    with log.open("a") as fh:
+        for line in warnings:
+            fh.write(f"[{variant}] {line}\n")
+
+    marker = XDG_RUNTIME / "aequalyn" / variant / "theme-ready"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    print(f"resolved {variant} theme: {len(out)} top-level keys, {len(warnings)} warnings")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

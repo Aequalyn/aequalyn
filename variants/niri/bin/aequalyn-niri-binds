@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# aequalyn-niri-binds -- inspect/edit the user's own niri keybinds.
+# Aequalyn's generated binds live in keys.kdl; overrides go in user-keys.kdl,
+# which is included after it so a repeated key wins (niri's include semantics).
+set -uo pipefail
+DIR=${XDG_CONFIG_HOME:-$HOME/.config}/niri/aequalyn
+KEYS=$DIR/keys.kdl
+USER_FILE=$DIR/user-keys.kdl
+mkdir -p "$DIR"
+[[ -f $USER_FILE ]] || printf '// Aequalyn user binds (aequalyn-niri-binds)\n' > "$USER_FILE"
+
+count_binds() { grep -c 'spawn-sh\|spawn "\|focus-workspace\|close-window' "$KEYS" "$USER_FILE" 2>/dev/null | awk -F: '{s+=$2} END {print s+0}'; }
+
+case "${1:-list}" in
+    list)
+        python3 - "$KEYS" "$USER_FILE" <<'PY'
+import json, re, sys
+out = []
+for path in sys.argv[1:]:
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        continue
+    for line in lines:
+        s = line.strip()
+        if not s or s.startswith("//") or "spawn" not in s and "workspace" not in s and "window" not in s:
+            continue
+        m = re.match(r"([^\s{]+(?:\s+[^\s{]+)*)\s*\{", s)
+        out.append({"keys": m.group(1).strip() if m else s, "action": s})
+print(json.dumps(out))
+PY
+        ;;
+    status)
+        printf '{"active":true,"compositor":"niri","config":"%s","count":%s}\n' "$USER_FILE" "$(count_binds)"
+        ;;
+    add)
+        [[ $# -ge 3 ]] || { echo "usage: aequalyn-niri-binds add <keys> <command...>" >&2; exit 2; }
+        keys=$2; shift 2; cmd=$*
+        esc=${cmd//\\/\\\\}; esc=${esc//\"/\\\"}
+        printf 'binds { %s spawn-sh "%s"; }\n' "$keys" "$esc" >> "$USER_FILE"
+        echo ok
+        ;;
+    remove)
+        key=${2:-}
+        [[ -n $key ]] || { echo "usage: aequalyn-niri-binds remove <keys>" >&2; exit 2; }
+        grep -v -F "$key " "$USER_FILE" > "$USER_FILE.tmp" || true
+        mv -f "$USER_FILE.tmp" "$USER_FILE"
+        echo ok
+        ;;
+    reset)
+        printf '// Aequalyn user binds (aequalyn-niri-binds)\n' > "$USER_FILE"
+        echo ok
+        ;;
+    reload)
+        command -v niri >/dev/null 2>&1 && niri msg action load-config-file >/dev/null 2>&1 || true
+        echo ok
+        ;;
+    *) echo "usage: aequalyn-niri-binds {list|status|add|remove|reset|reload}" >&2; exit 2 ;;
+esac

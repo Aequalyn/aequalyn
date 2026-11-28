@@ -129,40 +129,68 @@ fi
 # isn't copied (parts of it are unreadable to the user, and it isn't needed here).
 # What the user made carries over: the wallpaper and theme choice and the colours
 # generated from the wallpaper (the clone ships a default wallpaper-theme.json).
-_qs="$TARGET/.config/quickshell"
-_qs_new="$TARGET/.config/.quickshell.new.$$"
-_qs_swap_marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/quickshell-config-swap"
-rm -rf "$_qs_new"
-mkdir -p "$_qs_new"
-tar -C "$SHELL_SRC" --exclude=./.git -cf - . | tar -C "$_qs_new" -xf -
-for _keep in wallpaper.conf theme.conf theme-switcher/wallpaper-theme.json; do
-    if [[ -f "$_qs/$_keep" ]]; then
-        mkdir -p "$(dirname "$_qs_new/$_keep")"
-        cp -f "$_qs/$_keep" "$_qs_new/$_keep"
+install_shell_variant() {
+    # install_shell_variant <variant> <destination>
+    local variant=$1 dest=$2 new="$2.new.$$" keep d
+    local marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/quickshell-config-swap"
+    rm -rf "$new"
+    bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
+        || { echo "could not build the $variant shell" >&2; exit 1; }
+    for keep in wallpaper.conf theme.conf theme-switcher/wallpaper-theme.json; do
+        if [[ -f "$dest/$keep" ]]; then
+            mkdir -p "$(dirname "$new/$keep")"
+            cp -f "$dest/$keep" "$new/$keep"
+        fi
+    done
+    mkdir -p "$(dirname "$marker")"
+    printf '%s\n' "$(date +%s)" > "$marker"
+    rm -rf "$dest"
+    mv "$new" "$dest"
+    # The ISO strips executable bits; restore every helper the shell execs.
+    chmod 755 "$dest/tools/watchdog/aequalyn-watchdog" \
+              "$dest/tools/wifi/aequalyn-wifi-eap" \
+              "$dest/tools/wifi/aequalyn-wifi-speed" \
+              "$dest/tools/wifi/aequalyn-wifi-secrets" 2>/dev/null || true
+    for d in "$dest"/plugins/*/bin "$dest"/plugins/*/daemon; do
+        [[ -d $d ]] && chmod 755 "$d"/* 2>/dev/null || true
+    done
+    info "shell ($variant) -> $dest"
+}
+install_shell_variant hyprland "$TARGET/.config/quickshell"
+install_shell_variant niri "$TARGET/.config/quickshell-niri"
+
+# First-run seeds for the niri shell: the same theme/wallpaper choice as the
+# Hyprland shell, so switching sessions never starts with a different look.
+for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
+    _seed="$ROOT/config/quickshell/$_keep"
+    [[ -f $_seed ]] || continue
+    mkdir -p "$(dirname "$TARGET/.config/quickshell-niri/$_keep")"
+    [[ -f "$TARGET/.config/quickshell-niri/$_keep" ]] || cp "$_seed" "$TARGET/.config/quickshell-niri/$_keep"
+done
+
+# The niri compositor config is a thin include shipped by the niri shell
+# variant. Machine-specific files (env, look, colours, keys, outputs, cursor)
+# are generated into ~/.config/niri/aequalyn/ at session start.
+_niri_src="$SHELL_SRC/variants/niri/config/niri/aequalyn.kdl"
+if [[ -f $_niri_src ]]; then
+    install -Dm644 "$_niri_src" "$TARGET/.config/niri/aequalyn.kdl"
+    if [[ ! -f "$TARGET/.config/niri/config.kdl" ]]; then
+        _niri_include="$TARGET/.config/niri/aequalyn.kdl"
+        # --skel seeds the ISO's live user, whose home is /home/live, not /etc/skel.
+        [[ $SKEL -eq 1 ]] && _niri_include=/home/live/.config/niri/aequalyn.kdl
+        cat > "$TARGET/.config/niri/config.kdl" <<KDL
+// Aequalyn niri session: the compositor config lives in the shell variant.
+include "$_niri_include"
+KDL
     fi
-done
-# Mark the swap so the running shell treats load failures as transient while
-# the config tree is being replaced. PluginManager ignores a stale marker.
-mkdir -p "$(dirname "$_qs_swap_marker")"
-printf '%s\n' "$(date +%s)" > "$_qs_swap_marker"
-rm -rf "$_qs"
-mv "$_qs_new" "$_qs"
-# The ISO strips executable bits when it copies the shell tree into
-# /opt/aequalyn, and tar above faithfully carries those modes into the home.
-# Restore every helper the shell execs directly, not just the clipboard one:
-# plugin bins (aequalyn-fm's launcher is exec'd by its .desktop entry and its
-# D-Bus service), plugin daemons, and the watchdog. customize_airootfs.sh does
-# the same for skel and the live user, but install.sh must also handle a shell
-# cloned here by aequalyn-update or a live ISO whose source tree was stripped.
-chmod 755 "$TARGET/.config/quickshell/plugins/clipboard/capture.sh" \
-          "$TARGET/.config/quickshell/tools/watchdog/aequalyn-watchdog" \
-          "$TARGET/.config/quickshell/tools/wifi/aequalyn-wifi-eap" \
-          "$TARGET/.config/quickshell/tools/wifi/aequalyn-wifi-speed" \
-          "$TARGET/.config/quickshell/tools/wifi/aequalyn-wifi-secrets" 2>/dev/null || true
-for d in "$TARGET"/.config/quickshell/plugins/*/bin "$TARGET"/.config/quickshell/plugins/*/daemon; do
-    [[ -d $d ]] && chmod 755 "$d"/* 2>/dev/null || true
-done
-info "shell -> $TARGET/.config/quickshell"
+fi
+
+# Portal backends for niri. Installed even on Hyprland-default systems so
+# switching to the niri session at the greeter works without a reinstall.
+_portal_src="$ROOT/variants/niri/config/xdg-desktop-portal/niri-portals.conf"
+if [[ -f $_portal_src && ! -f "$TARGET/.config/xdg-desktop-portal/niri-portals.conf" ]]; then
+    install -Dm644 "$_portal_src" "$TARGET/.config/xdg-desktop-portal/niri-portals.conf"
+fi
 
 # 2. Desktop config tree. Generated colour files are only installed on a
 #    fresh home or with --force, so a user's current palette survives updates.
@@ -294,6 +322,16 @@ for _f in "$ROOT/bin/"*; do
     mv -f "$TARGET/.local/bin/.$_n.new" "$TARGET/.local/bin/$_n"
 done
 chmod 755 "$TARGET/.local/bin/"* 2>/dev/null || true
+# Variant-only helpers (niri-* and the two shell wrappers) live under
+# variants/<runner>/bin. Install them into the same PATH directory; both
+# variants share this namespace, so the names must stay unique.
+for _f in "$ROOT"/variants/*/bin/*; do
+    [[ -f "$_f" ]] || continue
+    _n=$(basename "$_f")
+    cp "$_f" "$TARGET/.local/bin/.$_n.new"
+    mv -f "$TARGET/.local/bin/.$_n.new" "$TARGET/.local/bin/$_n"
+done
+chmod 755 "$TARGET/.local/bin/"* 2>/dev/null || true
 info "bin -> $TARGET/.local/bin"
 
 # Aequalyn's own fonts, in the user's font folder
@@ -376,6 +414,20 @@ if [[ -n "$_saved_th" ]]; then
 else
     printf 'theme:basalt' > "$TARGET/.config/quickshell/theme.conf"
 fi
+
+# Mirror the finished first-run state into the niri shell. An existing niri
+# choice is never overwritten; on --skel there is no absolute wallpaper path
+# yet, so neither shell gets one until the live user logs in.
+for _keep in theme.conf wallpaper.conf; do
+    _src="$TARGET/.config/quickshell/$_keep"
+    _dst="$TARGET/.config/quickshell-niri/$_keep"
+    mkdir -p "$(dirname "$_dst")"
+    if [[ -f $_src && ! -f $_dst ]]; then
+        cp "$_src" "$_dst"
+    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+        rm -f "$_dst"
+    fi
+done
 
 # 4b. Themes (folder themes with palettes + backgrounds). Packaged installs
 #     ship them in /usr/share/aequalyn/themes; a home install keeps a copy in

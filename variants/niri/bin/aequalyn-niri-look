@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""aequalyn-niri-look -- edit the niri look settings used by aequalyn-niri-apply.
+
+Everything is stored in ~/.config/aequalyn/settings.json under "niri" and
+applied immediately, so the Window look page can change only options niri
+really has.
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+SETTINGS = CONF / "aequalyn/settings.json"
+DEFAULTS = {
+    "gaps": 8, "borderOn": True, "borderSize": 2, "rounding": 12,
+    "activeOpacity": 1, "inactiveOpacity": 0.95, "focusRingWidth": 2,
+    "activeColor": "#89b4fa", "inactiveColor": "#45475a", "urgentColor": "#f38ba8",
+    "blurEnabled": True, "blurPasses": 3, "blurOffset": 3.0,
+    "blurNoise": 0.02, "blurSaturation": 1.5,
+    "shadowEnabled": False, "shadowSoftness": 30, "shadowSpread": 5, "shadowOffset": 5,
+    "animationsEnabled": True,
+}
+
+
+def load():
+    try:
+        return json.loads(SETTINGS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save(data):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, SETTINGS)
+
+
+def apply():
+    subprocess.run(["aequalyn-niri-apply"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+
+
+def parse(value):
+    if value.lower() in ("true", "on", "yes"):
+        return True
+    if value.lower() in ("false", "off", "no"):
+        return False
+    try:
+        return float(value) if "." in value else int(value)
+    except ValueError:
+        return value
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "status"
+    data = load()
+    niri = data.setdefault("niri", {})
+    if cmd == "status":
+        print(json.dumps({k: niri.get(k, DEFAULTS[k]) for k in DEFAULTS}))
+    elif cmd == "set":
+        if len(args) < 3 or args[1] not in DEFAULTS:
+            print("usage: aequalyn-niri-look set <key> <value>", file=sys.stderr)
+            return 2
+        niri[args[1]] = parse(args[2])
+        save(data)
+        apply()
+        print("ok")
+    elif cmd == "theme-colors":
+        theme_dir = CONF / "aequalyn/current/theme"
+        try:
+            themed = json.loads((theme_dir.resolve() / "theme.json").read_text())
+            palette = themed.get("palette") or themed
+        except (OSError, ValueError):
+            print("no current theme palette", file=sys.stderr)
+            return 1
+        for setting, key in (("activeColor", "accentPrimary"),
+                             ("inactiveColor", "bgBorder"),
+                             ("urgentColor", "accentRed")):
+            value = palette.get(key)
+            if isinstance(value, str) and value.startswith("#"):
+                niri[setting] = value[:7]
+        save(data)
+        apply()
+        print("ok")
+    else:
+        print("usage: aequalyn-niri-look {status|set|theme-colors}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

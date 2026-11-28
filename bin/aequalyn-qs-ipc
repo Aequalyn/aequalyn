@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# aequalyn-qs-ipc -- talk to the running Aequalyn shell without depending on
+# Quickshell's "default config" discovery or its Wayland client (which can
+# crash in Qt on screen changes). Usage mirrors `qs ipc`:
+#   aequalyn-qs-ipc call <target> <function> [args...]
+set -uo pipefail
+run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+pid=""
+if [[ -r $run/aequalyn-watchdog.pid ]]; then
+    wpid=$(cat "$run/aequalyn-watchdog.pid" 2>/dev/null || true)
+    pid=$(aequalyn-watchdog status 2>/dev/null | awk '/^shell[[:space:]]/{print $4}')
+fi
+if [[ -z $pid || ! $pid =~ ^[0-9]+$ ]]; then
+    for p in $(pgrep -x qs || true); do
+        args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+        case "$args" in
+            *quickshell-niri*|*"$HOME/.config/quickshell "*) pid=$p; break ;;
+        esac
+    done
+fi
+[[ -n $pid ]] || { echo "aequalyn-qs-ipc: no running shell" >&2; exit 1; }
+unset QS_CONFIG_PATH QS_CONFIG_NAME
+export QT_QPA_PLATFORM=offscreen
+exec qs ipc --pid "$pid" "$@"

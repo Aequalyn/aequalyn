@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Launch the niri variant of the Aequalyn shell under the one watchdog.
+set -euo pipefail
+export AEQUALYN_COMPOSITOR=niri
+export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-niri}
+
+# A watchdog crash/restart can leave an earlier shell orphaned (ppid 1). Two
+# shells drawing the same layer surfaces look like a "crash" and make IPC
+# ambiguous. Drop only orphans of this config; the supervisor's own shell is
+# still parented by the watchdog and is left alone.
+for p in $(pgrep -x quickshell || true); do
+    ppid=$(awk '/^PPid:/ {print $2}' "/proc/$p/status" 2>/dev/null || true)
+    [[ $ppid == 1 ]] || continue
+    args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+    case "$args" in
+        *quickshell-niri*) kill -TERM "$p" 2>/dev/null || true ;;
+    esac
+done
+
+exec aequalyn-watchdog "$@"

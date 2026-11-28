@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""aequalyn-niri-layout -- Aequalyn's Arranging layouts on niri.
+
+niri has no geometry API: a layout's rectangles must be turned into column
+widths, stacked windows and tabbed columns. This keeps the same catalogue the
+Hyprland layouts use, stores the choice per workspace in settings.json, and
+applies it live with niri's window/column actions. Scrolling is the default.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+SETTINGS = CONF / "aequalyn/settings.json"
+CATALOGUE = CONF / "aequalyn/layouts.json"
+
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def settings():
+    return load(SETTINGS, {})
+
+
+def save(data):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, SETTINGS)
+
+
+def catalogue():
+    return load(CATALOGUE, [])
+
+
+def width_of(entry):
+    art = entry.get("art") or []
+    if not art or not isinstance(art[0], list) or len(art[0]) < 3:
+        return 0.5
+    try:
+        return round(min(1.0, max(0.15, float(art[0][2]))), 4)
+    except (TypeError, ValueError):
+        return 0.5
+
+
+def find(value):
+    key = str(value or "").strip().lower().replace(" ", "").replace("_", "-")
+    for entry in catalogue():
+        ids = [str(entry.get(k, "")) for k in ("id", "key", "name")]
+        if any(str(v).lower().replace(" ", "").replace("_", "-") == key for v in ids):
+            return entry
+    return None
+
+
+def niri_layout(data):
+    return data.setdefault("niri", {}).setdefault("layouts", {})
+
+
+def niri(*args):
+    try:
+        subprocess.run(["niri", "msg", "action", *args], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    time.sleep(0.1)
+
+
+def niri_json(*args):
+    try:
+        out = subprocess.run(["niri", "msg", "-j", *args], capture_output=True,
+                             text=True, timeout=5).stdout.strip()
+        if not out:
+            return None
+        value = json.loads(out)
+        return value if isinstance(value, (list, dict)) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def windows():
+    value = niri_json("windows")
+    return [w for w in (value or []) if isinstance(w, dict)]
+
+
+def focused_workspace():
+    win = niri_json("focused-window")
+    if isinstance(win, dict) and win.get("workspace_id") is not None:
+        return str(win["workspace_id"])
+    for w in windows():
+        if w.get("is_focused") and w.get("workspace_id") is not None:
+            return str(w["workspace_id"])
+    for w in windows():
+        if w.get("workspace_id") is not None:
+            return str(w["workspace_id"])
+    return "1"
+
+
+def current(ws=None):
+    data = settings()
+    lay = niri_layout(data)
+    return str(lay.get("workspaces", {}).get(str(ws), lay.get("default") or "scrolling"))
+
+
+def width_for(value):
+    entry = find(value)
+    return width_of(entry) if entry else 0.5
+
+
+def configured_width():
+    """The GUI's column-width setting, or the scrolling layout's default."""
+    value = settings().get("niri", {}).get("columnWidth")
+    try:
+        width = float(value)
+        if 0.15 <= width <= 1.0:
+            return round(width, 4)
+    except (TypeError, ValueError):
+        pass
+    return width_for(niri_layout(settings()).get("default") or "scrolling")
+
+
+def apply(width=None, default=False):
+    data = settings()
+    lay = niri_layout(data)
+    width = width if width is not None else configured_width()
+    if default:
+        subprocess.run(["aequalyn-niri-apply"], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    else:
+        niri("set-column-width", f"{round(width * 100)}%")
+    return width
+
+
+def groups_of(entry):
+    """Rectangles -> columns of stacked windows. Off-screen panes are dropped."""
+    groups = []
+    for rect in (entry.get("art") or []):
+        if not isinstance(rect, list) or len(rect) < 4:
+            continue
+        try:
+            x, y, w, h = [float(v) for v in rect[:4]]
+        except (TypeError, ValueError):
+            continue
+        if x < 0 or x >= 1 or w <= 0:
+            continue
+        for g in groups:
+            if abs(g["x"] - x) < 0.06:
+                g["panes"].append((y, h))
+                break
+        else:
+            groups.append({"x": x, "width": min(1.0, w), "panes": [(y, h)]})
+    groups.sort(key=lambda g: g["x"])
+    return groups
+
+
+def arrange(value, ws=None):
+    entry = find(value) or find("scrolling")
+    # Scrolling is niri's native mode: leave the columns as niri placed them
+    # and only set the width, instead of forcing the catalogue's art into 2
+    # fixed columns.
+    if entry and entry.get("key") == "scrolling":
+        return apply(width_of(entry))
+    ws = str(ws or focused_workspace())
+    wins = [w for w in windows() if str(w.get("workspace_id")) == ws]
+    if not wins:
+        return apply(width_of(entry))
+    groups = groups_of(entry)[:len(wins)]
+    if not groups:
+        return apply(width_of(entry))
+
+    # Start from separate normal columns so the result is repeatable.
+    for w in wins:
+        niri("focus-window", "--id", str(w["id"]))
+        if w.get("is_floating"):
+            niri("toggle-window-floating")
+        niri("reset-window-height")
+        niri("expel-window-from-column")
+
+    # Normalise column widths to the output, then stack extra panes.
+    total = sum(g["width"] for g in groups) or 1.0
+    used = 0
+    for i, group in enumerate(groups):
+        panes = sorted(group["panes"], key=lambda p: p[0])
+        members = wins[used:used + len(panes)]
+        used += len(members)
+        if not members:
+            continue
+        pct = max(8, min(95, round(group["width"] / total * 95)))
+        niri("focus-window", "--id", str(members[0]["id"]))
+        niri("set-column-width", f"{pct}%")
+        niri("move-column-to-index", str(i + 1))
+        for member in members[1:]:
+            niri("focus-window", "--id", str(member["id"]))
+            niri("consume-window-into-column")
+        heights = [max(0.05, h) for _, h in panes]
+        hsum = sum(heights) or 1.0
+        for member, height in zip(members, heights):
+            niri("focus-window", "--id", str(member["id"]))
+            niri("set-window-height", f"{round(height / hsum * 100)}%")
+    niri("focus-window", "--id", str(wins[0]["id"]))
+    return width_of(entry)
+
+
+def is_scrolling(value):
+    entry = find(value)
+    return bool(entry and entry.get("key") == "scrolling")
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "list"
+    # niri supports only its native scrolling mode; every other layout is
+    # refused here, even when called outside the settings UI.
+    if cmd in ("set", "default", "arrange") and len(args) > 1 and not is_scrolling(args[1]):
+        print("aequalyn-niri-layout: only the niri scrolling layout is available", file=sys.stderr)
+        return 2
+    if cmd in ("next", "prev", "cycle"):
+        print("aequalyn-niri-layout: layout cycling is not available on niri", file=sys.stderr)
+        return 2
+    ws_arg = args[args.index("--workspace") + 1] if "--workspace" in args else None
+    if cmd == "list":
+        out = []
+        for entry in catalogue():
+            out.append({"id": entry.get("id"), "key": entry.get("key"),
+                        "name": entry.get("name"), "group": entry.get("group"),
+                        "hint": entry.get("hint", ""), "width": width_of(entry)})
+        print(json.dumps(out))
+    elif cmd == "current":
+        print(current(ws_arg))
+    elif cmd == "status":
+        data = settings()
+        lay = niri_layout(data)
+        print(json.dumps({"active": True, "compositor": "niri",
+                          "default": lay.get("default") or "scrolling",
+                          "width": width_for(lay.get("default") or "scrolling"),
+                          "workspaces": lay.get("workspaces", {}), "cycle": lay.get("cycle", []),
+                          "mode": data.get("niri", {}).get("layout", "scrolling")}))
+    elif cmd == "set":
+        if len(args) < 2 or not find(args[1]):
+            print("aequalyn-niri-layout: unknown layout", file=sys.stderr)
+            return 2
+        ws = ws_arg or focused_workspace()
+        data = settings()
+        lay = niri_layout(data)
+        if ws_arg:
+            lay.setdefault("workspaces", {})[str(ws)] = args[1]
+        else:
+            lay["default"] = args[1]
+        save(data)
+        if ws_arg:
+            arrange(args[1], ws)
+        else:
+            apply(width_for(args[1]), default=True)
+        print("ok")
+    elif cmd == "default":
+        if len(args) < 2:
+            print("usage: aequalyn-niri-layout default <layout>", file=sys.stderr)
+            return 2
+        data = settings()
+        data.setdefault("niri", {})["layout"] = args[1]
+        data.setdefault("niri", {}).setdefault("layouts", {})["default"] = args[1]
+        save(data)
+        subprocess.run(["aequalyn-niri-apply"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("ok")
+    elif cmd in ("next", "prev"):
+        ws = ws_arg or focused_workspace()
+        data = settings()
+        lay = niri_layout(data)
+        cycle = lay.get("cycle") or [e["id"] for e in catalogue()]
+        try:
+            at = cycle.index(current(ws))
+        except ValueError:
+            at = 0
+        at = (at + (1 if cmd == "next" else -1)) % len(cycle)
+        data = settings()
+        niri_layout(data).setdefault("workspaces", {})[str(ws)] = cycle[at]
+        save(data)
+        arrange(cycle[at], ws)
+        print(cycle[at])
+    elif cmd == "cycle":
+        data = settings()
+        lay = niri_layout(data)
+        if len(args) > 1:
+            lay["cycle"] = args[1:]
+            save(data)
+        print("\n".join(lay.get("cycle") or []))
+    elif cmd == "width":
+        if len(args) < 2:
+            print("usage: aequalyn-niri-layout width <0.15..1>", file=sys.stderr)
+            return 2
+        try:
+            value = round(float(args[1]), 4)
+        except ValueError:
+            value = 0
+        if not 0.15 <= value <= 1.0:
+            print("aequalyn-niri-layout: width must be between 0.15 and 1", file=sys.stderr)
+            return 2
+        data = settings()
+        data.setdefault("niri", {})["columnWidth"] = value
+        save(data)
+        subprocess.run(["aequalyn-niri-apply"], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        all_windows = windows()
+        focused = next((w["id"] for w in all_windows if w.get("is_focused")), None)
+        for w in all_windows:
+            niri("focus-window", "--id", str(w["id"]))
+            niri("reset-window-height")
+            niri("set-column-width", f"{round(value * 100)}%")
+        if focused is not None:
+            niri("focus-window", "--id", str(focused))
+        print("ok")
+    elif cmd == "apply":
+        width = float(args[1]) if len(args) > 1 and args[1].replace(".", "", 1).isdigit() else None
+        print(f"{apply(width):.4f}")
+    elif cmd == "arrange":
+        value = args[1] if len(args) > 1 else current(ws_arg)
+        print(f"{arrange(value, ws_arg):.4f}")
+    elif cmd == "apply-workspace":
+        ws = args[1] if len(args) > 1 else focused_workspace()
+        print(f"{apply(width_for('scrolling')):.4f} scrolling")
+    else:
+        print("usage: aequalyn-niri-layout {list|current|status|set|default|next|prev|cycle|apply|arrange|apply-workspace}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

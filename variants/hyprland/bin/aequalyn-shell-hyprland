@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Launch the Hyprland variant of the Aequalyn shell under the one watchdog.
+set -euo pipefail
+export AEQUALYN_COMPOSITOR=hyprland
+export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell}
+exec aequalyn-watchdog "$@"

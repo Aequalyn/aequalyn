@@ -1,0 +1,35 @@
+#!/bin/sh
+# Universal clipboard keys on niri: Super+C/V/X/A become the app's Ctrl (or
+# Ctrl+Shift in a terminal) shortcut. niri has no synthetic-key action, so a
+# short detached wtype injection is used after the Mod key has been released.
+set -u
+key=${1:-}
+case "$key" in
+    c|v|x|a) ;;
+    *) echo "usage: aequalyn-universal {c|v|x|a}" >&2; exit 2 ;;
+esac
+
+# Terminals use Ctrl+Shift+C/V for copy/paste; other apps use Ctrl+C/V.
+mods="ctrl"
+if [ "$key" = c ] || [ "$key" = v ]; then
+    app=$(niri msg -j focused-window 2>/dev/null \
+          | python3 -c 'import sys,json
+try:
+    d=json.load(sys.stdin); print(str((d or {}).get("app_id") or "").lower())
+except Exception:
+    print("")' 2>/dev/null || true)
+    case "$app" in
+        *kitty*|*foot*|*alacritty*|*ghostty*|*wezterm*|*contour*|*rio*|*terminator*|*xterm*)
+            mods="ctrl shift" ;;
+    esac
+fi
+
+# Detach so neither niri nor the shell waits on the injected keystroke. The
+# small delay lets the physically held Super come up before wtype sends Ctrl.
+set -- $mods
+if [ "$#" -eq 2 ]; then
+    ( sleep 0.12; wtype -M "$1" -M "$2" "$key" ) </dev/null >/dev/null 2>&1 &
+else
+    ( sleep 0.12; wtype -M "$1" "$key" ) </dev/null >/dev/null 2>&1 &
+fi
+exit 0

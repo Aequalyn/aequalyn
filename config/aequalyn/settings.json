@@ -204,5 +204,8 @@
     "docks",
     "fm",
     "settings"
-  ]
+  ],
+  "session": {
+    "compositor": "hyprland"
+  }
 }

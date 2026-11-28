@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# aequalyn-qt-screen-fix -- rebuild the patched Qt Wayland client used by the
+# shell. Qt 6.12 can segfault in QWaylandWindow::handleScreensChanged() when niri
+# reconfigures an output (theme and wallpaper changes rewrite an included KDL
+# file). A copy of the library with that handler turned into a no-op keeps the
+# shell alive; only QuickShell gets it, via the watchdog's LD_LIBRARY_PATH.
+#
+# Safe to run at any time. It verifies the function prologue before patching,
+# so a Qt update that moves or changes the function stops the patch instead of
+# corrupting the library. The original is kept beside the copy as .orig so the
+# watchdog can tell when Qt changed and needs this run again.
+set -uo pipefail
+
+src=$(ldconfig -p 2>/dev/null | awk '/libQt6WaylandClient\.so\.6 /{print $NF; exit}')
+[[ -n $src && -f $src ]] || { echo "aequalyn-qt-screen-fix: system libQt6WaylandClient not found" >&2; exit 1; }
+off=$(nm -D --defined-only "$src" 2>/dev/null | awk '/_ZN15QtWaylandClient14QWaylandWindow20handleScreensChangedEv/{print $1}')
+[[ $off =~ ^[0-9a-f]+$ ]] || { echo "aequalyn-qt-screen-fix: handler symbol not found" >&2; exit 1; }
+
+dir=${HOME}/.local/lib/aequalyn-qtfix
+dest=$dir/libQt6WaylandClient.so.6
+tmp=$dir/.lib.$$.tmp
+mkdir -p "$dir" || exit 1
+cp "$src" "$tmp" || exit 1
+python3 - "$tmp" "$off" <<'PY' || { rm -f "$tmp"; exit 1; }
+import sys
+p, off = sys.argv[1], int(sys.argv[2], 16)
+d = bytearray(open(p, "rb").read())
+# endbr64; push rbp; mov rbp,rsp -- the start of handleScreensChanged in Qt 6.12
+if bytes(d[off:off+8]) != bytes.fromhex("f30f1efa554889e5"):
+    sys.exit("unexpected handler prologue; leaving the system library alone")
+d[off+4] = 0xC3  # ret, after endbr64 and before the prologue
+open(p, "wb").write(d)
+PY
+mv "$tmp" "$dest" || exit 1
+cp "$src" "$dir/libQt6WaylandClient.so.6.orig" || exit 1
+chmod 755 "$dest"
+echo "aequalyn-qt-screen-fix: patched copy ready in $dir"

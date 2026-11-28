@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# aequalyn-compositor -- resolve which Wayland runner this session uses.
+# Shared by session scripts, the shell wrappers and helper scripts so no other
+# file has to guess from pgrep or hardcode a compositor name.
+set -euo pipefail
+
+detect() {
+    if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]]; then
+        echo niri
+    elif [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+        echo hyprland
+    else
+        local s=${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/settings.json
+        local r
+        r=$(jq -r '.session.compositor // "hyprland"' "$s" 2>/dev/null || true)
+        [[ $r == niri || $r == hyprland ]] || r=hyprland
+        echo "$r"
+    fi
+}
+
+runner=$(detect)
+case "${1:-}" in
+    "")            echo "$runner" ;;
+    --shell-bin)   echo "aequalyn-shell-$runner" ;;
+    --config-dir)
+        case "$runner" in
+            niri)     echo "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-niri" ;;
+            hyprland) echo "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell" ;;
+        esac ;;
+    --data-dir)
+        echo "${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/$runner" ;;
+    --outputs)
+        if [[ $runner == niri ]] && command -v niri >/dev/null 2>&1; then
+            niri msg --json outputs 2>/dev/null | jq -r 'keys[]' 2>/dev/null
+        elif command -v hyprctl >/dev/null 2>&1; then
+            hyprctl monitors -j 2>/dev/null | jq -r '.[].name' 2>/dev/null
+        fi ;;
+    --reload)
+        if [[ $runner == niri ]]; then niri msg action reload-config >/dev/null 2>&1 || true
+        else hyprctl reload >/dev/null 2>&1 || true; fi ;;
+    --stop)
+        if [[ $runner == niri ]]; then niri msg action quit --skip-confirmation >/dev/null 2>&1 || true
+        else hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || true; fi ;;
+    *) echo "usage: aequalyn-compositor [--shell-bin|--config-dir|--data-dir|--outputs|--reload|--stop]" >&2; exit 2 ;;
+esac

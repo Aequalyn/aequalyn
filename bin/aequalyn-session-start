@@ -18,10 +18,25 @@ fi
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
+# Which Wayland runner is driving this session. Both shell variants and the
+# helper scripts read the same answer; no pgrep guessing.
+RUNNER=hyprland
+if command -v aequalyn-compositor >/dev/null 2>&1; then RUNNER=$(aequalyn-compositor); fi
+export AEQUALYN_COMPOSITOR="$RUNNER"
+
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn"
 SESSION_LOG="$STATE_DIR/session.log"
 log() { printf '[aequalyn-session] %s\n' "$*" >> "$SESSION_LOG" 2>/dev/null || true; }
 mkdir -p "$STATE_DIR" 2>/dev/null || true
+
+# Resolve the shared user theme for this runner BEFORE the shell starts. The
+# resolver drops details this compositor cannot honour, validates the generated
+# config and rolls back to the last good set on failure. The shell only ever
+# reads the resolved view, never raw shared keys.
+if command -v aequalyn-theme-resolve >/dev/null 2>&1; then
+    aequalyn-theme-resolve --variant "$RUNNER" >/dev/null 2>&1 \
+        || log "theme resolution failed; using built-in defaults"
+fi
 
 # 0. An automatic login on a disk that is not encrypted: lock at once. Without a disk
 #    password typed at boot, autologin would hand the desktop to whoever turns the
@@ -34,7 +49,7 @@ on_encrypted() { # <path>: true when it lives on a dm-crypt device
     [[ $src == /dev/* ]] || return 1
     lsblk -nrso TYPE "$src" 2>/dev/null | grep -qx crypt
 }
-AUTOLOCK_MARK="$XDG_RUNTIME_DIR/aequalyn-autolock-${HYPRLAND_INSTANCE_SIGNATURE:-session}"
+AUTOLOCK_MARK="$XDG_RUNTIME_DIR/aequalyn-autolock-${XDG_SESSION_ID:-session}"
 if [[ ! -e $AUTOLOCK_MARK && ! -d /run/archiso ]] \
         && grep -qsx "User=$(id -un)" /etc/sddm.conf.d/aequalyn-autologin.conf \
         && ! { on_encrypted / && on_encrypted "$HOME"; }; then
@@ -62,7 +77,9 @@ if command -v systemctl >/dev/null 2>&1; then
     else
         systemctl --user start hyprpolkitagent.service >/dev/null 2>&1 || true
     fi
-    systemctl --user start xdg-desktop-portal-hyprland.service >/dev/null 2>&1 || true
+    if [[ $RUNNER == hyprland ]]; then
+        systemctl --user start xdg-desktop-portal-hyprland.service >/dev/null 2>&1 || true
+    fi
     systemctl --user start xdg-desktop-portal-gtk.service     >/dev/null 2>&1 || true
 fi
 
@@ -73,7 +90,7 @@ fi
 
 # A leftover hyprpaper from a previous Hyprland setup would fight awww for the
 # background layer (and keep an old wallpaper on screen). Aequalyn owns wallpapers.
-if pgrep -x hyprpaper >/dev/null 2>&1; then
+if [[ $RUNNER == hyprland ]] && pgrep -x hyprpaper >/dev/null 2>&1; then
     pkill -x hyprpaper 2>/dev/null || true
     log "stopped leftover hyprpaper"
 fi
@@ -119,7 +136,15 @@ fi
 #    launcher and Hyprland's executor can disagree about XDG_CONFIG_HOME, in
 #    which case qs silently finds no configuration at all. Its output is
 #    kept in the log so a QML/load failure is diagnosable.
-QS_CONFIG="$XDG_CONFIG_HOME/quickshell"
+SHELL_BIN=aequalyn-watchdog
+QS_CONFIG=${AEQUALYN_QS_CONFIG:-$XDG_CONFIG_HOME/quickshell}
+if command -v aequalyn-compositor >/dev/null 2>&1; then
+    # An explicit AEQUALYN_QS_CONFIG (set by the niri config or a dev wrapper)
+    # always wins; the compositor's default is only a fallback.
+    [[ -n ${AEQUALYN_QS_CONFIG:-} ]] || QS_CONFIG=$(aequalyn-compositor --config-dir)
+    SHELL_BIN=$(aequalyn-compositor --shell-bin)
+fi
+export AEQUALYN_QS_CONFIG="$QS_CONFIG"
 if command -v aequalyn-watchdog >/dev/null 2>&1; then
     # On the live ISO two callers reach this at once: hyprland.lua's
     # hyprland.start hook and aequalyn-live-session's start_shell. Serialise
@@ -129,7 +154,7 @@ if command -v aequalyn-watchdog >/dev/null 2>&1; then
         if flock -n 8; then
             # 8>&- : the daemon must not inherit the lock fd, or the
             # flock would stay held after this script exits.
-            if aequalyn-watchdog start >>"$SESSION_LOG" 2>&1 8>&-; then
+            if "$SHELL_BIN" start >>"$SESSION_LOG" 2>&1 8>&-; then
                 log "watchdog started (shell config $QS_CONFIG)"
             elif aequalyn-watchdog status >/dev/null 2>&1; then
                 # "start" gave up waiting, but the daemon did come up after
@@ -150,7 +175,7 @@ if command -v aequalyn-watchdog >/dev/null 2>&1; then
         exec 8>&-
     else
         log "cannot open $QS_LOCK; starting the watchdog without the guard"
-        aequalyn-watchdog start >>"$SESSION_LOG" 2>&1 || log "watchdog failed to start"
+        "$SHELL_BIN" start >>"$SESSION_LOG" 2>&1 || log "watchdog failed to start"
     fi
 elif command -v qs >/dev/null 2>&1; then
     log "aequalyn-watchdog not found; launching the shell unsupervised"
@@ -161,7 +186,26 @@ fi
 
 # 5. Idle / lock -- aequalyn-idle generates the hypridle config from the user's
 #    Power settings (lock / display-off / suspend can each be disabled).
-if command -v aequalyn-idle >/dev/null 2>&1; then
+if [[ $RUNNER == niri ]]; then
+    # Regenerate the included keybind file. The user's own user-keys.kdl is
+    # never touched, so this is safe on every login and after updates.
+    if command -v aequalyn-niri-keys >/dev/null 2>&1; then
+        aequalyn-niri-keys >/dev/null 2>&1 || log "aequalyn-niri-keys failed"
+    fi
+    # niri 25.08+ integrates X11 apps through xwayland-satellite. Its user
+    # service ships with the package; start it here so X11 apps get a DISPLAY
+    # before the shell launches them (the watchdog also recovers it later).
+    if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then
+        systemctl --user start xwayland-satellite.service >/dev/null 2>&1 \
+            || log "could not start xwayland-satellite.service"
+    elif command -v xwayland-satellite >/dev/null 2>&1; then
+        pgrep -u "$UID" -x xwayland-satellite >/dev/null 2>&1 \
+            || setsid xwayland-satellite >/dev/null 2>&1 </dev/null &
+    fi
+    if command -v aequalyn-idle-niri >/dev/null 2>&1; then
+        aequalyn-idle-niri >/dev/null 2>&1 || log "aequalyn-idle-niri failed"
+    fi
+elif command -v aequalyn-idle >/dev/null 2>&1; then
     aequalyn-idle >/dev/null 2>&1 || log "aequalyn-idle failed"
 elif command -v hypridle >/dev/null 2>&1; then
     pgrep -u "$UID" -x hypridle >/dev/null 2>&1 || hypridle >/dev/null 2>&1 &
@@ -170,7 +214,7 @@ fi
 # Load the optional floating titlebar plugin only after Hyprland and the shell
 # are fully up. Loading it earlier (config parse / startup) crashes Hyprland.
 # aequalyn-hyprbars makes it for this Hyprland first, if it has to.
-if command -v aequalyn-hyprbars >/dev/null 2>&1; then
+if [[ $RUNNER == hyprland ]] && command -v aequalyn-hyprbars >/dev/null 2>&1; then
     ( sleep 10; aequalyn-hyprbars load >/dev/null 2>&1 ) &
 fi
 
