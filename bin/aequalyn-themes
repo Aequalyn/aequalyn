@@ -218,6 +218,13 @@ cmd_install() {
     [[ -f "$dest/theme.json" || -f "$dest/colors.toml" || -d "$dest/backgrounds" ]] \
         || { rm -rf "$dest"; die "$src has no theme.json, colors.toml or backgrounds/"; }
     printf 'installed %s\n' "$name"
+    # A new theme brings backgrounds: make their picker thumbnails now, not
+    # later when somebody opens Atelier and waits for a full-size decode.
+    if command -v aequalyn-wallpaper >/dev/null 2>&1; then
+        while IFS= read -r f; do
+            [[ -n "$f" ]] && aequalyn-wallpaper thumb "$f" >/dev/null 2>&1 || true
+        done < <(backgrounds_of "$dest")
+    fi
     command -v qs >/dev/null 2>&1 && qs ipc call theme reload >/dev/null 2>&1 || true
 }
 

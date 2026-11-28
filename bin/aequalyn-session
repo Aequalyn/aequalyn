@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# aequalyn-session -- the Aequalyn desktop session (SDDM's "Aequalyn" entry,
-# assets/wayland-sessions/aequalyn.desktop).
+# aequalyn-session -- the Aequalyn desktop session (SDDM's "Aequalyn" and
+# "Aequalyn (niri)" entries).
 #
-# Runs start-hyprland. When it ends, so does the login and SDDM shows its
+# --runner hyprland|niri selects start-hyprland or niri-session. When the
+# compositor ends, so does the login and SDDM shows its
 # greeter. This always exits 0: sddm-helper exits with the session's code, and
 # SDDM reads 1 as an authentication error and never restarts the greeter.
 # SDDM's Relogin stays off, so a desktop that crashes or cannot start
@@ -16,14 +17,23 @@
 
 main() {
     set -u
-    local run marker state here launcher
+    local run marker state here launcher runner
+    runner=${AEQUALYN_RUNNER:-}
+    while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
+    [[ $runner == niri || $runner == hyprland ]] || runner=hyprland
+    export AEQUALYN_COMPOSITOR="$runner"
     run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     marker=$run/aequalyn-relogin
     state=$run/aequalyn-session.pid
     here=$(dirname "$(readlink -f "$0")")
     while :; do
         rm -f "$marker"
-        start-hyprland "$@" &
+        if [[ $runner == niri ]]; then
+            if command -v niri-session >/dev/null 2>&1; then niri-session "$@" &
+            else niri --session "$@" & fi
+        else
+            start-hyprland "$@" &
+        fi
         launcher=$!
         printf '%s %s %s\n' "$$" "$launcher" "${XDG_SESSION_ID:-}" > "$state"
         wait "$launcher"

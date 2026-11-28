@@ -31,7 +31,13 @@ stage_gate() { # <json>
 }
 
 session_name() {
-    if [[ -f /usr/share/wayland-sessions/aequalyn.desktop ]]; then echo aequalyn
+    local runner=${AEQUALYN_RUNNER:-}
+    if [[ -z $runner ]] && command -v aequalyn-compositor >/dev/null 2>&1; then
+        runner=$(aequalyn-compositor 2>/dev/null || true)
+    fi
+    if [[ $runner == niri && -f /usr/share/wayland-sessions/aequalyn-niri.desktop ]]; then
+        echo aequalyn-niri
+    elif [[ -f /usr/share/wayland-sessions/aequalyn.desktop ]]; then echo aequalyn
     elif [[ -f /usr/share/wayland-sessions/hyprland.desktop ]]; then echo hyprland
     else echo hyprland; fi
 }

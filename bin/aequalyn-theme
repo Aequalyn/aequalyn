@@ -93,6 +93,9 @@ if ! command -v matugen >/dev/null 2>&1; then
     exit 1
 fi
 CORE_CONF="$CONF_DIR/matugen/config.toml"
+[[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]] \
+    && [[ -f "$CONF_DIR/matugen/niri-config.toml" ]] \
+    && CORE_CONF="$CONF_DIR/matugen/niri-config.toml"
 APPS_CONF="$CONF_DIR/matugen/apps.toml"
 # Light / dark: .palette.mode is dark | light | auto (by the clock); the older
 # .appearance.themeMode == "light" still works.
@@ -124,8 +127,12 @@ if ! matugen image "$IMG" -c "$CORE_CONF" "${MATUGEN_ARGS[@]}"; then
         || { warn "matugen failed on core templates"; exit 1; }
 fi
 
-# Ensure lock screen uses the current wallpaper (blurred), even if template vars differ.
-if [[ -f "$CONF_DIR/hypr/hyprlock.conf" ]]; then
+# Hyprland's lock screen config does not exist on niri: the niri session uses
+# the shell's ext-session-lock client (or swaylock), not hyprlock designs.
+NIRI_SESSION=0
+[[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]] && NIRI_SESSION=1
+
+if [[ $NIRI_SESSION -eq 0 && -f "$CONF_DIR/hypr/hyprlock.conf" ]]; then
     tmp_hl=$(mktemp)
     awk -v p="$IMG" '
         BEGIN { in_bg=0 }
@@ -138,7 +145,7 @@ fi
 
 # The lock screen design chosen in Settings, over what matugen just wrote (that one is
 # kept as the "classic" design)
-if [[ -f "$CONF_DIR/hypr/hyprlock.conf" ]] && command -v aequalyn-lockscreen >/dev/null 2>&1; then
+if [[ $NIRI_SESSION -eq 0 && -f "$CONF_DIR/hypr/hyprlock.conf" ]] && command -v aequalyn-lockscreen >/dev/null 2>&1; then
     mkdir -p "$CONF_DIR/hypr/lockscreens"
     cp -f "$CONF_DIR/hypr/hyprlock.conf" "$CONF_DIR/hypr/lockscreens/.classic"
     aequalyn-lockscreen apply || warn "lock screen design not applied"

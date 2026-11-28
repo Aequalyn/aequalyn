@@ -63,7 +63,21 @@ do_start() {
     local args=("$@")
     # sensible defaults if none provided
     if [[ ${#args[@]} -eq 0 ]]; then
-        args=(-w portal -f 60 -a default_output -o "$out")
+        if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]] \
+           && command -v niri >/dev/null 2>&1; then
+            # niri exposes the focused output over IPC; gpu-screen-recorder can
+            # capture a monitor directly through DRM/KMS, without the portal
+            # screencast backend (which needs xdg-desktop-portal-gnome).
+            local mon size
+            mon=$(niri msg --json focused-output 2>/dev/null | jq -r '.name // empty')
+            [[ -n $mon ]] || mon=$(aequalyn-compositor --outputs 2>/dev/null | head -1)
+            size=$(niri msg --json outputs 2>/dev/null \
+                   | jq -r --arg m "$mon" '.[$m].logical | "\((.width|floor))x\((.height|floor))"' 2>/dev/null)
+            [[ $size =~ ^[0-9]+x[0-9]+$ ]] || size=1920x1080
+            args=(-w "$mon" -s "$size" -f 60 -o "$out")
+        else
+            args=(-w portal -f 60 -a default_output -o "$out")
+        fi
     else
         # ensure output file is set
         local has_o=0

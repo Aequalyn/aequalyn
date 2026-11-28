@@ -82,4 +82,4 @@ fi
 if [[ -n ${XDG_SESSION_ID:-} ]] && loginctl terminate-session "$XDG_SESSION_ID" 2>/dev/null; then
     exit 0
 fi
-exec hyprctl dispatch 'hl.dsp.exit()'
+exec aequalyn-compositor --stop

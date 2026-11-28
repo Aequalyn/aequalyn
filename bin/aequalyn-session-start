@@ -29,10 +29,9 @@ SESSION_LOG="$STATE_DIR/session.log"
 log() { printf '[aequalyn-session] %s\n' "$*" >> "$SESSION_LOG" 2>/dev/null || true; }
 mkdir -p "$STATE_DIR" 2>/dev/null || true
 
-# Resolve the shared user theme for this runner BEFORE the shell starts. The
+# Resolve the shared user theme for this runner before the shell starts. The
 # resolver drops details this compositor cannot honour, validates the generated
-# config and rolls back to the last good set on failure. The shell only ever
-# reads the resolved view, never raw shared keys.
+# config and restores the last good set on failure.
 if command -v aequalyn-theme-resolve >/dev/null 2>&1; then
     aequalyn-theme-resolve --variant "$RUNNER" >/dev/null 2>&1 \
         || log "theme resolution failed; using built-in defaults"
@@ -187,14 +186,12 @@ fi
 # 5. Idle / lock -- aequalyn-idle generates the hypridle config from the user's
 #    Power settings (lock / display-off / suspend can each be disabled).
 if [[ $RUNNER == niri ]]; then
-    # Regenerate the included keybind file. The user's own user-keys.kdl is
-    # never touched, so this is safe on every login and after updates.
+    # Regenerate the included keybind file; user-keys.kdl is never touched.
     if command -v aequalyn-niri-keys >/dev/null 2>&1; then
         aequalyn-niri-keys >/dev/null 2>&1 || log "aequalyn-niri-keys failed"
     fi
-    # niri 25.08+ integrates X11 apps through xwayland-satellite. Its user
-    # service ships with the package; start it here so X11 apps get a DISPLAY
-    # before the shell launches them (the watchdog also recovers it later).
+    # niri integrates X11 apps through xwayland-satellite; start it before the
+    # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then
         systemctl --user start xwayland-satellite.service >/dev/null 2>&1 \
             || log "could not start xwayland-satellite.service"

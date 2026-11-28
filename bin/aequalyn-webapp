@@ -506,7 +506,28 @@ def chromium_app_class(app: dict, browser: str = None) -> str:
     return f"{prefix}-{host}__-Default" if host else ""
 
 
+def niri_windows() -> list:
+    """niri has no focus-grab API, but its IPC lists windows with app ids."""
+    if not have("niri") or not os.environ.get("NIRI_SOCKET"):
+        return []
+    try:
+        out = subprocess.run(["niri", "msg", "-j", "windows"], capture_output=True,
+                             text=True, timeout=5)
+        return json.loads(out.stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+
+
 def matching_windows(app: dict, browser: str) -> list:
+    wanted = {window_class(app, browser)}
+    # niri's app id for a Chromium --app window is derived from the URL, not
+    # the --class we also pass for X11.
+    niri_ids = wanted | {chromium_app_class(app, browser)}
+    hits = [{"address": str(w.get("id")), "app_id": w.get("app_id")}
+            for w in niri_windows() if str(w.get("app_id") or "") in niri_ids]
+    if hits:
+        return hits
+
     if not have("hyprctl") or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return []
     try:
@@ -516,7 +537,6 @@ def matching_windows(app: dict, browser: str) -> list:
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []
 
-    wanted = {window_class(app, browser)}
     chrome_prefix = ""
     if BROWSERS[browser][1] == "chromium":
         host = host_of(app["url"])
@@ -532,6 +552,9 @@ def matching_windows(app: dict, browser: str) -> list:
 
 
 def focus_window(address: str) -> bool:
+    if have("niri") and os.environ.get("NIRI_SOCKET") and address.isdigit():
+        return run(["niri", "msg", "action", "focus-window", "--id", address],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) is not None
     # Hyprland 0.57's CLI dispatch speaks the Lua API; address is the only
     # stable identifier (classes can be regex-hostile).
     lua = ("local target=%s; for _, w in ipairs(hl.get_windows()) do "
