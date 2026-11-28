@@ -11,6 +11,7 @@ if [[ -r $run/aequalyn-watchdog.pid ]]; then
     pid=$(aequalyn-watchdog status 2>/dev/null | awk '/^shell[[:space:]]/{print $4}')
 fi
 if [[ -z $pid || ! $pid =~ ^[0-9]+$ ]]; then
+    pid=""   # the watchdog prints "-" while the shell is down
     for p in $(pgrep -x qs || true); do
         args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
         case "$args" in
