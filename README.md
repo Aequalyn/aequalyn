@@ -4,7 +4,7 @@ Aequalyn is an Arch Linux ISO and desktop built around a [QuickShell](https://qu
 shell for [Hyprland](https://hyprland.org/), with wallpaper-driven
 [matugen](https://github.com/InioX/matugen) colours applied systemwide.
 
-![The desktop](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/docs/screenshots/desktop.jpg)
+![The desktop](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/desktop.jpg)
 
 - **Bar and docks** — a bar on any edge, its widgets in three regions (**left / center /
   right**) you reorder by dragging, with a quick panel under most of them. It is painted as
