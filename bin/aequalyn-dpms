@@ -14,6 +14,12 @@ case "$state" in
     *) echo "usage: aequalyn-dpms on|off [MONITOR]" >&2; exit 2 ;;
 esac
 
+# niri powers all monitors together. Its per-output "off" removes the output,
+# which Qt's Wayland client does not survive, so MONITOR is ignored there.
+if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]]; then
+    exec niri msg action "power-$state-monitors"
+fi
+
 if [[ -n "$monitor" ]]; then
     exec hyprctl dispatch "hl.dsp.dpms({action = \"$state\", monitor = \"$monitor\"})"
 fi
