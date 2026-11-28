@@ -174,14 +174,21 @@ done
 _niri_src="$SHELL_SRC/variants/niri/config/niri/aequalyn.kdl"
 if [[ -f $_niri_src ]]; then
     install -Dm644 "$_niri_src" "$TARGET/.config/niri/aequalyn.kdl"
-    if [[ ! -f "$TARGET/.config/niri/config.kdl" ]]; then
-        _niri_include="$TARGET/.config/niri/aequalyn.kdl"
-        # --skel seeds the ISO's live user, whose home is /home/live, not /etc/skel.
-        [[ $SKEL -eq 1 ]] && _niri_include=/home/live/.config/niri/aequalyn.kdl
-        cat > "$TARGET/.config/niri/config.kdl" <<KDL
+    _niri_cfg="$TARGET/.config/niri/config.kdl"
+    if [[ ! -f "$_niri_cfg" ]]; then
+        cat > "$_niri_cfg" <<'KDL'
 // Aequalyn niri session: the compositor config lives in the shell variant.
-include "$_niri_include"
+// Relative to this file: niri resolves includes against the config's own
+// directory, so the same line works for /etc/skel, /home/live and every
+// installed user. Never bake in /mnt/home/<user> -- that only exists while
+// the installer is running and leaves the installed session broken.
+include "aequalyn.kdl"
 KDL
+    elif grep -Eq '^[[:space:]]*include[[:space:]]+"[^"]*aequalyn\.kdl"' "$_niri_cfg"; then
+        # Repair configs written by older installers: they pointed at the
+        # live installer's mount path (or an absolute home) and niri could
+        # not load them after the reboot.
+        sed -Ei 's|^([[:space:]]*include[[:space:]]+)"[^"]*aequalyn\.kdl"|\1"aequalyn.kdl"|' "$_niri_cfg"
     fi
 fi
 

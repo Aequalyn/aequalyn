@@ -3,6 +3,11 @@
 set -euo pipefail
 export AEQUALYN_COMPOSITOR=niri
 export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-niri}
+# `qs ipc` selects the instance by config path. Without this every child of the
+# shell (the dock's installer launcher, Cc.ipc, the watchdog daemon) talks to
+# the *default* quickshell config, which does not exist in a niri session, so
+# the IPC call fails (and no root approval window can ever be opened).
+export QS_CONFIG_PATH="$AEQUALYN_QS_CONFIG"
 
 # A watchdog crash/restart can leave an earlier shell orphaned (ppid 1). Two
 # shells drawing the same layer surfaces look like a "crash" and make IPC
