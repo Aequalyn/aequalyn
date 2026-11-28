@@ -33,7 +33,10 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/aequalyn"
 STATE="$STATE_DIR/wallpaper.json"
 WALL_CONF="$CONF/quickshell/wallpaper.conf"
-THEME_CONF="$CONF/quickshell/theme.conf"
+# the shell variant in use (~/.config/quickshell-niri on niri): its theme.conf
+QS_DIR=${AEQUALYN_QS_CONFIG:-$(aequalyn-compositor --config-dir 2>/dev/null || true)}
+QS_DIR=${QS_DIR:-$CONF/quickshell}
+THEME_CONF="$QS_DIR/theme.conf"
 SETTINGS="$CONF/aequalyn/settings.json"
 CURRENT_THEME="$CONF/aequalyn/current/theme"
 mkdir -p "$CACHE/thumbs" "$STATE_DIR" "$DATA/generated" "$CONF/quickshell"

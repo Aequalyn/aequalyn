@@ -221,7 +221,7 @@ case "$cmd" in
         fi
         # hide the Settings panel so the preview is visible (greeter is fullscreen
         # on both outputs in test mode, but sits below layer-shell surfaces)
-        qs ipc call aequalyn closeSettings >/dev/null 2>&1 || true
+        aequalyn-qs-ipc call aequalyn closeSettings >/dev/null 2>        qs ipc call aequalyn closeSettings >/dev/null 2>&1 || true1 || true
         sleep 0.3
         sddm-greeter-qt6 --test-mode --theme "$THEMES_DIR/$name" &
         greeter_pid=$!
@@ -230,7 +230,7 @@ case "$cmd" in
         kill -9 "$greeter_pid" 2>/dev/null || true
         wait "$greeter_pid" 2>/dev/null || true
         # bring Settings back
-        qs ipc call aequalyn openSettings >/dev/null 2>&1 || true
+        aequalyn-qs-ipc call aequalyn openSettings >/dev/null 2>        qs ipc call aequalyn openSettings >/dev/null 2>&1 || true1 || true
         wait "$greeter_pid" 2>/dev/null || true
         echo "preview done"
         ;;

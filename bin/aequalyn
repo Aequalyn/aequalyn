@@ -17,7 +17,7 @@ fi
 
 sub=$1; shift
 if [[ "$sub" == "atelier" ]]; then
-    exec qs ipc call atelier open "${1:-themes}"
+    exec aequalyn-qs-ipc call atelier open "${1:-themes}"
 fi
 command -v "aequalyn-$sub" >/dev/null 2>&1 || { printf 'aequalyn: unknown command: %s\n' "$sub" >&2; exit 1; }
 exec "aequalyn-$sub" "$@"

@@ -140,9 +140,14 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+qs_dir() { # the shell variant in use (~/.config/quickshell-niri on niri)
+    local d=${AEQUALYN_QS_CONFIG:-$(aequalyn-compositor --config-dir 2>/dev/null || true)}
+    echo "${d:-$HOME/.config/quickshell}"
+}
+
 current_color() {
     local tc id="" c=""
-    tc=$(cat "$HOME/.config/quickshell/theme.conf" 2>/dev/null || true)
+    tc=$(cat "$(qs_dir)/theme.conf" 2>/dev/null || true)
     # theme.conf is authoritative: in wallpaper mode `aequalyn-themes current`
     # stays at the last folder theme, which would publish a stale colour.
     if [[ $tc == theme:* ]]; then
@@ -170,7 +175,7 @@ current_color() {
 # the theme's colours for Firefox, when the shell did not say them
 current_palette() {
     local tc id keys='[.bgBase, .bgSurface, .bgHover, .bgBorder, .textPrimary, .textMuted, .accentPrimary] | map(. // "") | join(",")'
-    tc=$(cat "$HOME/.config/quickshell/theme.conf" 2>/dev/null || true)
+    tc=$(cat "$(qs_dir)/theme.conf" 2>/dev/null || true)
     if [[ $tc == theme:* ]]; then
         id=${tc#theme:}
         aequalyn-themes list --json 2>/dev/null | jq -r --arg id "$id" "(.[]? | select(.id == \$id) | .palette // {}) | $keys" 2>/dev/null | head -1 || true

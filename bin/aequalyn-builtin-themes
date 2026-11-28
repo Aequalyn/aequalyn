@@ -55,7 +55,9 @@ done < "$CLONE/builtin.list"
 worn() { # worn <id>
     local home f
     for home in "${HOMES[@]}"; do
-        [[ "$(cat "$home/.config/quickshell/theme.conf" 2>/dev/null)" == "theme:$1" ]] && return 0
+        for f in .config/quickshell/theme.conf .config/quickshell-niri/theme.conf; do
+            [[ "$(cat "$home/$f" 2>/dev/null)" == "theme:$1" ]] && return 0
+        done
         [[ "$(readlink "$home/.config/aequalyn/current/theme" 2>/dev/null)" == */themes/"$1" ]] && return 0
         for f in .config/quickshell/wallpaper.conf .config/aequalyn/settings.json .local/state/aequalyn/wallpaper.json; do
             grep -qF "/themes/$1/" "$home/$f" 2>/dev/null && return 0
