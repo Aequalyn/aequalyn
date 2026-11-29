@@ -99,8 +99,16 @@ media_in() { # media_in <dir> [regex]
 }
 
 theme_backgrounds() {
-    [[ -e "$CURRENT_THEME" ]] || return 0
-    media_in "$(readlink -f "$CURRENT_THEME")/backgrounds"
+    # Resolve the active theme's backgrounds, tolerating a current/theme symlink
+    # that points somewhere without them (e.g. mid-switch during first boot):
+    # try the symlink target, then the user-local copy, then the system copy.
+    local t cand
+    for cand in "$CURRENT_THEME" "$HOME/.local/share/aequalyn/themes/aequalyn" /usr/share/aequalyn/themes/aequalyn; do
+        [[ -e "$cand" ]] || continue
+        t=$(media_in "$(readlink -f "$cand")/backgrounds")
+        [[ -n "$t" ]] && { printf '%s\n' "$t"; return 0; }
+    done
+    return 0
 }
 
 daytime_phase() { # prints dawn|day|dusk|night for the current hour
