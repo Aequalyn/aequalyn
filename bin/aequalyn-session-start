@@ -24,6 +24,37 @@ RUNNER=hyprland
 if command -v aequalyn-compositor >/dev/null 2>&1; then RUNNER=$(aequalyn-compositor); fi
 export AEQUALYN_COMPOSITOR="$RUNNER"
 
+# Kill GUI apps left from a previous compositor session. They keep the old
+# WAYLAND_DISPLAY / compositor socket / session id in their environment and
+# can no longer show, but linger in the background (and hold resources) when
+# switching between niri and Hyprland. Compositors, the watchdog and wallpaper
+# daemons are left alone; they are handled separately.
+_current_wd="${WAYLAND_DISPLAY:-}"
+_current_niri="${NIRI_SOCKET:-}"
+_current_hypr="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+for _pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+    [[ "$_pid" == "$$" ]] && continue
+    _envf="/proc/$_pid/environ"
+    [[ -r "$_envf" ]] || continue
+    _cmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)
+    # never touch compositor / watchdog / wallpaper-daemon processes
+    case "$_cmd" in
+        *niri*|*Hyprland*|*awww-daemon*|*aequalyn-watchdog*) continue ;;
+    esac
+    _wd=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
+    _niri=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^NIRI_SOCKET=//p')
+    _hypr=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+    # only processes that actually belonged to a graphical session
+    [[ -z "$_wd" && -z "$_niri" && -z "$_hypr" ]] && continue
+    _stale=0
+    [[ -n "$_current_wd" && -n "$_wd" && "$_wd" != "$_current_wd" ]] && _stale=1
+    [[ -n "$_current_niri" && -n "$_niri" && "$_niri" != "$_current_niri" ]] && _stale=1
+    [[ -n "$_current_hypr" && -n "$_hypr" && "$_hypr" != "$_current_hypr" ]] && _stale=1
+    if [[ "$_stale" -eq 1 ]]; then
+        kill "$_pid" 2>/dev/null || true
+    fi
+done
+
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn"
 SESSION_LOG="$STATE_DIR/session.log"
 log() { printf '[aequalyn-session] %s\n' "$*" >> "$SESSION_LOG" 2>/dev/null || true; }
