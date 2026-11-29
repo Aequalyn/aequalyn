@@ -17,6 +17,9 @@
 -- The display manager writes monitors.lua; the `dofile` call below is what its
 -- persistence check looks for.
 
+-- Startup log on stdout too, so it lands in SDDM's wayland-session.log.
+hl.config({ debug = { enable_stdout_logs = 1 } })
+
 local HOME = os.getenv("HOME") or ""
 
 local function include(rel)
