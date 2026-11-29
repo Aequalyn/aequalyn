@@ -120,6 +120,11 @@ fi
 mkdir -p "$(dirname "$OUT")"
 printf '%s\n' "$CONF" > "$OUT"
 
-if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
-    hyprctl reload >/dev/null 2>&1 || printf 'aequalyn-hypr-apply: hyprctl reload failed\n' >&2
+# When invoked by aequalyn-theme-resolve the resolve step performs a single
+# validated reload afterwards, so skip the reload here to avoid a duplicate
+# (and a second config.reloaded pass). Standalone calls still reload.
+if [[ -z "${AEQUALYN_THEME_RESOLVE:-}" ]]; then
+    if command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1; then
+        hyprctl reload >/dev/null 2>&1 || printf 'aequalyn-hypr-apply: hyprctl reload failed\n' >&2
+    fi
 fi

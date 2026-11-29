@@ -117,7 +117,14 @@ local function sweep_soon()
   hl.timer(function() pending = false; pcall(T.sweep) end, { timeout = 60, type = "oneshot" })
 end
 
-local function loaded() pcall(T.rules); sweep_soon() end
+local function do_loaded() pcall(T.rules); sweep_soon() end
+local function loaded()
+  if type(hl.timer) == "function" then
+    local ok = pcall(hl.timer, do_loaded, { timeout = 100, type = "oneshot" })
+    if ok then return end
+  end
+  do_loaded()
+end
 hl.on("config.reloaded", loaded)
 hl.on("hyprland.start", loaded)
 for _, ev in ipairs({ "window.open", "window.move_to_workspace", "window.update_state", "workspace.active" }) do

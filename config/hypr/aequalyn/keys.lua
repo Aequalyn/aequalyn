@@ -261,8 +261,16 @@ function K.apply()
 end
 
 -- after the whole config has loaded (start and every reload), so hyprland.lua's own
--- bindings for these keys are replaced, not doubled
-hl.on("config.reloaded", function() K.apply() end)
-hl.on("hyprland.start", function() K.apply() end)
+-- bindings for these keys are replaced, not doubled. Defer so we don't call
+-- hl.bind/hl.unbind from inside the config.reloaded handler (config mutex).
+local function apply_deferred()
+  if type(hl.timer) == "function" then
+    local ok = pcall(hl.timer, K.apply, { timeout = 100, type = "oneshot" })
+    if ok then return end
+  end
+  K.apply()
+end
+hl.on("config.reloaded", apply_deferred)
+hl.on("hyprland.start", apply_deferred)
 
 return K

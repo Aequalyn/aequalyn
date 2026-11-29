@@ -232,7 +232,11 @@ def main():
     # helper still gets a resolved theme and the validation gate below.
     helper = "aequalyn-niri-apply" if variant == "niri" else "aequalyn-hypr-apply"
     if shutil.which(helper):
+        # Tell the helper not to reload itself; this step owns the (validated)
+        # reload below, so there is only one config.reloaded pass.
+        os.environ["AEQUALYN_THEME_RESOLVE"] = "1"
         r = run(helper)
+        os.environ.pop("AEQUALYN_THEME_RESOLVE", None)
         if r is not None and r.returncode != 0:
             warn(f"{helper} exited {r.returncode}: {r.stderr.strip()[:200]}")
 
@@ -257,6 +261,10 @@ def main():
                     path.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(target, path)
             warn("restored last-good compositor config; using built-in safe theme")
+            # Re-apply the restored (known-good) config so Hyprland isn't left
+            # on the broken one.
+            if validator:
+                run(validator)
         else:
             warn("no last-good config to restore; remove the invalid generated files manually")
     else:
