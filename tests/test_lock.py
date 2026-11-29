@@ -18,6 +18,7 @@ def run(style, reply="ok", hyprlock=False, plugin=False, held=False, works=True,
         f = d / "home/.local/bin" / name; f.write_text("#!/bin/bash\n" + body + "\n"); f.chmod(0o755)
     stub("qs", f'm="${{@: -1}}"; if [[ $m == status ]]; then [[ -e {d}/pl ]] && b=true || b=false; echo "{{\\"locked\\":true,\\"requested\\":$b,\\"sessionLocked\\":$b,\\"secure\\":$b}}"; exit; fi; '
                f'echo plugin >> {log}; [[ -z "{reply}" ]] && exit 255; [[ "{reply}" == ok ]] && touch {d}/pl {d}/held; echo "{reply}"')
+    stub("aequalyn-qs-ipc", 'exec qs ipc "$@"')
     stub("pgrep", f'[[ -e {d}/hl ]]')
     stub("pkill", f'rm -f {d}/hl')
     stub("hyprlock", f'echo hyprlock >> {log}; sleep {slow}; ' + (f'touch {d}/hl {d}/held; sleep 2; rm -f {d}/hl {d}/held' if works else 'exit 1'))

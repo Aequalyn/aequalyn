@@ -11,6 +11,9 @@ import json, os, pathlib, re, shutil, subprocess, sys, tempfile, textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SHELL = pathlib.Path(os.environ.get("AQ_SHELL_SRC", ROOT.parent / "aequalyn-shell"))
+# the Hyprland shell lives in its variant tree since the compositor split
+if (SHELL / "variants/hyprland").is_dir():
+    SHELL = SHELL / "variants/hyprland"
 CLI = ROOT / "bin/aequalyn-layout"
 CATALOGUE = ROOT / "config/aequalyn/layouts.json"
 MIGRATION = ROOT / "migrations/20261121-1.sh"
