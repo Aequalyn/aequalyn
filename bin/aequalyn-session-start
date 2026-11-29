@@ -28,13 +28,13 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn"
 SESSION_LOG="$STATE_DIR/session.log"
 log() { printf '[aequalyn-session] %s\n' "$*" >> "$SESSION_LOG" 2>/dev/null || true; }
 mkdir -p "$STATE_DIR" 2>/dev/null || true
+# Timestamped steps, so a slow login can be located from session.log alone.
+trace() { printf '[aequalyn-trace] %s %s\n' "$(date '+%T')" "$*" >> "$SESSION_LOG" 2>/dev/null || true; }
 
-# Resolve the shared user theme for this runner before the shell starts. The
-# resolver drops details this compositor cannot honour, validates the generated
-# config and restores the last good set on failure.
-if command -v aequalyn-theme-resolve >/dev/null 2>&1; then
-    aequalyn-theme-resolve --variant "$RUNNER" >/dev/null 2>&1 \
-        || log "theme resolution failed; using built-in defaults"
+# Under Hyprland the shell config is always the Hyprland one: a value inherited
+# from an earlier niri login must not point the shell at the niri variant.
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    export AEQUALYN_QS_CONFIG="$XDG_CONFIG_HOME/quickshell"
 fi
 
 # 0. An automatic login on a disk that is not encrypted: lock at once. Without a disk
@@ -61,6 +61,7 @@ if [[ ! -e $AUTOLOCK_MARK && ! -d /run/archiso ]] \
 fi
 
 # 1. Desktop services (Polkit, portals, keyring)
+trace "desktop services start"
 if command -v systemctl >/dev/null 2>&1; then
     # hyprpolkitagent SIGSEGVs on some GPUs (notably virtio-gpu VMs) when it
     # renders its password dialog, which breaks pkexec completely. Prefer
@@ -77,14 +78,14 @@ if command -v systemctl >/dev/null 2>&1; then
         systemctl --user start hyprpolkitagent.service >/dev/null 2>&1 || true
     fi
     if [[ $RUNNER == hyprland ]]; then
-        systemctl --user start xdg-desktop-portal-hyprland.service >/dev/null 2>&1 || true
+        systemctl --user --no-block start xdg-desktop-portal-hyprland.service >/dev/null 2>&1 || true
     fi
-    systemctl --user start xdg-desktop-portal-gtk.service     >/dev/null 2>&1 || true
+    systemctl --user --no-block start xdg-desktop-portal-gtk.service >/dev/null 2>&1 || true
 fi
 
 # 1b. The keyring, on an automatic login: nothing is typed that would unlock it
 if command -v aequalyn-keyring >/dev/null 2>&1; then
-    aequalyn-keyring session >/dev/null 2>&1 || log "aequalyn-keyring failed"
+    timeout 10 aequalyn-keyring session >/dev/null 2>&1 || log "aequalyn-keyring failed"
 fi
 
 # A leftover hyprpaper from a previous Hyprland setup would fight awww for the
@@ -98,16 +99,6 @@ fi
 if command -v awww-daemon >/dev/null 2>&1; then
     pgrep -x awww-daemon >/dev/null 2>&1 || { awww-daemon >/dev/null 2>&1 & }
     sleep 0.5
-fi
-
-# 3. Restore what was showing: an image, a theme background or a live video,
-#    on every output. aequalyn-wallpaper regenerates the systemwide palette
-#    only when colours follow the wallpaper (a fixed theme re-applies itself
-#    when the shell starts).
-if command -v aequalyn-wallpaper >/dev/null 2>&1; then
-    aequalyn-wallpaper restore >/dev/null 2>&1 || log "wallpaper restore failed"
-elif command -v aequalyn-theme >/dev/null 2>&1; then
-    aequalyn-theme >/dev/null 2>&1 || log "aequalyn-theme failed"
 fi
 
 # 3b. Aequalyn FM: a fresh home -- an install's, or the live ISO's -- carries
@@ -135,6 +126,7 @@ fi
 #    launcher and Hyprland's executor can disagree about XDG_CONFIG_HOME, in
 #    which case qs silently finds no configuration at all. Its output is
 #    kept in the log so a QML/load failure is diagnosable.
+trace "shell start (config ${AEQUALYN_QS_CONFIG:-default})"
 SHELL_BIN=aequalyn-watchdog
 QS_CONFIG=${AEQUALYN_QS_CONFIG:-$XDG_CONFIG_HOME/quickshell}
 if command -v aequalyn-compositor >/dev/null 2>&1; then
@@ -182,6 +174,30 @@ elif command -v qs >/dev/null 2>&1; then
 else
     log "neither aequalyn-watchdog nor qs found in PATH"
 fi
+
+trace "shell step done"
+
+# Resolve the shared user theme for this runner, in the background: it validates
+# the generated config with a compositor reload, which is slow on a cold start
+# and must not keep the desktop blank. The resolver drops details this
+# compositor cannot honour and restores the last good set on failure.
+if command -v aequalyn-theme-resolve >/dev/null 2>&1; then
+    ( timeout 30 aequalyn-theme-resolve --variant "$RUNNER" >/dev/null 2>&1 \
+        || log "theme resolution failed; using built-in defaults" ) &
+    trace "theme resolution queued"
+fi
+
+# 4b. Restore what was showing: an image, a theme background or a live video,
+#    on every output. aequalyn-wallpaper regenerates the systemwide palette
+#    only when colours follow the wallpaper (a fixed theme re-applies itself
+#    when the shell starts).
+if command -v aequalyn-wallpaper >/dev/null 2>&1; then
+    timeout 15 aequalyn-wallpaper restore >/dev/null 2>&1 || log "wallpaper restore failed"
+elif command -v aequalyn-theme >/dev/null 2>&1; then
+    timeout 15 aequalyn-theme >/dev/null 2>&1 || log "aequalyn-theme failed"
+fi
+
+trace "wallpaper restore done"
 
 # 5. Idle / lock -- aequalyn-idle generates the hypridle config from the user's
 #    Power settings (lock / display-off / suspend can each be disabled).
