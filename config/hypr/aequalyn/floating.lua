@@ -511,24 +511,13 @@ if fn("unbind") and fn("bind") then
 end
 
 -- ---------------------------------------------------------------- lifecycle
--- Heavy work must never run synchronously inside a config.reloaded handler:
--- Hyprland holds the config mutex during a reload, so re-entering it deadlocks
--- (EDEADLK / ABRT). Defer the body with a timer so it runs after reload.
-local function do_loaded()
+local function loaded()
   if fn("workspace_rule") then
     pcall(hl.workspace_rule, { workspace = "special:minimized", persistent = false })
   end
   F.load_decorations()
   F.setup_resize_hooks()
   F.apply()
-end
-
-local function loaded()
-  if fn("timer") then
-    local ok = pcall(hl.timer, do_loaded, { timeout = 100, type = "oneshot" })
-    if ok then return end
-  end
-  do_loaded()
 end
 
 if fn("on") then
