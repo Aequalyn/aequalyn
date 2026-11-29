@@ -153,7 +153,14 @@ stop_live() { pkill -x mpvpaper >/dev/null 2>&1 || true; }
 
 ensure_awww() {
     command -v awww >/dev/null 2>&1 || die "awww is not installed"
-    if ! pgrep -x awww-daemon >/dev/null 2>&1; then
+    # Only reuse a daemon bound to *this* compositor's display; a leftover
+    # from another session (niri) cannot paint this one's outputs.
+    _need=1
+    for _p in $(pgrep -x awww-daemon 2>/dev/null); do
+        _wd=$(tr '\0' '\n' < /proc/$_p/environ 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
+        if [[ "$_wd" == "${WAYLAND_DISPLAY:-}" ]]; then _need=0; break; fi
+    done
+    if [[ $_need -eq 1 ]]; then
         awww-daemon >/dev/null 2>&1 &
         sleep 0.6
     fi

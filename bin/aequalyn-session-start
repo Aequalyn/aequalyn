@@ -97,7 +97,15 @@ fi
 
 # 2. Wallpaper daemon
 if command -v awww-daemon >/dev/null 2>&1; then
-    pgrep -x awww-daemon >/dev/null 2>&1 || { awww-daemon >/dev/null 2>&1 & }
+    # A daemon left from another compositor (niri) is bound to a different
+    # WAYLAND_DISPLAY and cannot serve this session: only skip starting one when
+    # a daemon for *this* display is already running.
+    _need_awww=1
+    for _p in $(pgrep -x awww-daemon 2>/dev/null); do
+        _wd=$(tr '\0' '\n' < /proc/$_p/environ 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
+        if [[ "$_wd" == "${WAYLAND_DISPLAY:-}" ]]; then _need_awww=0; break; fi
+    done
+    if [[ $_need_awww -eq 1 ]]; then awww-daemon >/dev/null 2>&1 & fi
     sleep 0.5
 fi
 
