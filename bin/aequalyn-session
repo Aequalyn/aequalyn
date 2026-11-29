@@ -2,7 +2,7 @@
 # aequalyn-session -- the Aequalyn desktop session (SDDM's "Aequalyn" and
 # "Aequalyn (niri)" entries).
 #
-# --runner hyprland|niri selects start-hyprland or niri-session. When the
+# --runner hyprland|niri selects Hyprland or niri-session. When the
 # compositor ends, so does the login and SDDM shows its
 # greeter. This always exits 0: sddm-helper exits with the session's code, and
 # SDDM reads 1 as an authentication error and never restarts the greeter.
@@ -32,7 +32,10 @@ main() {
             if command -v niri-session >/dev/null 2>&1; then niri-session "$@" &
             else niri --session "$@" & fi
         else
-            start-hyprland "$@" &
+            # Hyprland itself, not start-hyprland: that watchdog aborts
+            # ("Resource deadlock avoided") when SIGTERM reaches it at log
+            # out or shutdown, and SDDM then reports a crashed session.
+            Hyprland "$@" &
         fi
         launcher=$!
         printf '%s %s %s\n' "$$" "$launcher" "${XDG_SESSION_ID:-}" > "$state"

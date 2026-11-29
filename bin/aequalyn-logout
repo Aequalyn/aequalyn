@@ -22,7 +22,7 @@ set -u
 
 run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 marker=$run/aequalyn-relogin       # "start a fresh desktop", read by the wrapper
-state=$run/aequalyn-session.pid    # "<wrapper pid> <start-hyprland pid> <session id>"
+state=$run/aequalyn-session.pid    # "<wrapper pid> <compositor pid> <session id>"
 
 # SDDM autologin is on for this user: an [Autologin] User= line naming them.
 autologin_on() {
@@ -74,7 +74,7 @@ read -r wpid lpid wsid < "$state" 2>/dev/null || true
 if [[ $wpid =~ ^[0-9]+$ && $lpid =~ ^[0-9]+$ && $wsid == "${XDG_SESSION_ID:-}" ]] \
     && kill -0 "$wpid" 2>/dev/null; then
     autologin_on && : > "$marker"
-    # start-hyprland passes the TERM on to Hyprland (a clean exit) and quits;
+    # TERM makes the compositor exit cleanly;
     # the wrapper then starts a fresh desktop (marker) or exits for the greeter.
     kill -TERM "$lpid" 2>/dev/null && exit 0
     rm -f "$marker"

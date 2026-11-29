@@ -23,6 +23,10 @@ hl.config({
         -- Let the restarted Quickshell lock plugin re-acquire a lock left by a
         -- dead client. The plugin checks for other lockers before taking it.
         allow_session_lock_restore = true,
+        -- The session launches Hyprland directly, not through start-hyprland
+        -- (it aborts with "Resource deadlock avoided" on SIGTERM); the
+        -- Aequalyn session wrapper and watchdog take its place.
+        disable_watchdog_warning = true,
     },
     layers = {
         allow_new_top_layers_over_existing_fullscreen = true,
