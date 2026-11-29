@@ -14,6 +14,9 @@ end
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
+-- Drop a socket inherited from an earlier niri login, so nothing started from
+-- here mistakes this session for niri.
+hl.env("NIRI_SOCKET", "")
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 -- Aequalyn FM serves every app's Open/Save dialog through the portal; GTK 3
