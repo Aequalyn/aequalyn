@@ -357,6 +357,10 @@ except OSError:
     pass
 subprocess.run(['pkill','-USR1','-x','kitty'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 subprocess.run(['pkill','-SIGUSR1','foot'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# Fastfetch's logo, when it follows the theme's colours, is painted in the new ones
+_ff = os.path.join(os.path.expanduser('~'), '.local', 'bin', 'aequalyn-fastfetch')
+if os.path.isfile(_ff) and os.access(_ff, os.X_OK):
+    subprocess.run([_ff, 'apply'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 # Nautilus palette from applied theme/preset palette
 try:

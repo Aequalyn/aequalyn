@@ -59,6 +59,51 @@ with tempfile.TemporaryDirectory() as tmp:
     c = json.loads(cfg.read_text())
     check(c["logo"]["type"] == "kitty" and c["logo"]["position"] == "top", "a picture is shown by kitty, above the details")
 
+    run(home, "set", "mark-braille")
+    for where in ("right", "top", "left"):
+        run(home, "position", where)
+        lg = json.loads(cfg.read_text())["logo"]
+        check(lg.get("position", "left") == where, f"the logo can go {where} of the details")
+    run(home, "position", "auto")
+    run(home, "set", "wordmark-half")
+    check(json.loads(cfg.read_text())["logo"].get("position") == "top", "automatic puts a wide logo above the details")
+    check(run(home, "position", "bottom").returncode != 0, "below the details is refused: Fastfetch cannot do it")
+    run(home, "position", "right")
+    shutil.copy(SHIPPED / "config.jsonc", cfg)
+    run(home, "apply")
+    check(json.loads(cfg.read_text())["logo"].get("position") == "right", "the layout comes back after an update")
+    run(home, "position", "auto")
+    # colours that follow the theme, and gradients
+    kc = home / ".config/kitty/aequalyn-colors.conf"
+    kc.parent.mkdir(parents=True, exist_ok=True)
+    kc.write_text("background #101010\ncursor #4fc1b0\ncolor2 #99c14f\ncolor6 #6fb7d8\n")
+    run(home, "set", "mark-half")
+    run(home, "color", "theme")
+    check(json.loads(cfg.read_text())["logo"]["color"] == {"1": "38;2;79;193;176"}, "the theme colour is the theme's exact accent")
+    r = run(home, "gradient", "theme", "--direction", "horizontal")
+    lg = json.loads(cfg.read_text())["logo"]
+    painted = home / ".config/aequalyn/fastfetch/logo.txt"
+    check(r.returncode == 0 and lg["source"] == "~/.config/aequalyn/fastfetch/logo.txt" and len(lg["color"]) == 9,
+          "a gradient paints a copy of the logo in nine steps")
+    check(lg["color"]["1"] == "38;2;79;193;176" and lg["color"]["9"] == "38;2;153;193;79", "the theme gradient runs over the theme's colours")
+    txt = painted.read_text()
+    check("$1" in txt and "$9" in txt, "the painted logo carries the colour marks")
+    check(painted.read_text().replace("$", "").replace("1", "") != "", "the painted logo keeps its drawing")
+    kc.write_text("background #101010\ncursor #ff0000\ncolor2 #0000ff\ncolor6 #00ff00\n")  # the theme changes
+    run(home, "apply")
+    check(json.loads(cfg.read_text())["logo"]["color"]["1"] == "38;2;255;0;0", "a new theme paints the logo again")
+    r = run(home, "gradient", "custom", "#112233", "#aabbcc", "--direction", "diagonal")
+    lg = json.loads(cfg.read_text())["logo"]
+    check(r.returncode == 0 and lg["color"]["1"] == "38;2;17;34;51" and lg["color"]["9"] == "38;2;170;187;204", "a gradient of your own colours")
+    check(run(home, "gradient", "custom", "#112233").returncode != 0, "a custom gradient needs two colours at least")
+    check(run(home, "gradient", "rainbow").returncode != 0, "an unknown gradient is refused")
+    run(home, "gradient", "sunset")
+    run(home, "set", "builtin-arch")
+    check("color" not in json.loads(cfg.read_text())["logo"], "Arch Linux's logo keeps its own colours")
+    run(home, "set", "mark-half")
+    run(home, "color", "green")
+    lg = json.loads(cfg.read_text())["logo"]
+    check(lg["color"] == {"1": "green"} and lg["source"].endswith("mark-half.txt"), "choosing one colour turns the gradient off")
     check(run(home, "set", "nope").returncode != 0, "an unknown logo is refused")
     check(run(home, "color", "pink").returncode != 0, "an unknown colour is refused")
 

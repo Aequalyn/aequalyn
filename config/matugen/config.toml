@@ -28,7 +28,8 @@ post_hook = "command -v hyprctl >/dev/null 2>&1 && hyprctl reload >/dev/null 2>&
 [templates.kitty]
 input_path = "~/.config/matugen/templates/kitty-colors.conf"
 output_path = "~/.config/kitty/aequalyn-colors.conf"
-post_hook = "rm -f ~/.config/kitty/theme-preview.conf; pkill -USR1 -x kitty 2>/dev/null; true"
+# ... and Fastfetch's logo is painted again when it follows the theme's colours
+post_hook = "rm -f ~/.config/kitty/theme-preview.conf; pkill -USR1 -x kitty 2>/dev/null; f=$HOME/.local/bin/aequalyn-fastfetch; [ -x $f ] && $f apply >/dev/null 2>&1; true"
 
 [templates.foot]
 input_path = "~/.config/matugen/templates/foot-colors.ini"

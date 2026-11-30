@@ -5,14 +5,27 @@
   aequalyn-fastfetch current           the chosen logo and its colour
   aequalyn-fastfetch set <id> [--color <colour>]
                                        choose a logo (and its colour) and put it in Fastfetch's config
-  aequalyn-fastfetch color <colour>    the colour of the Aequalyn text logos: blue, cyan, green,
-                                       magenta, red, yellow, white or default (the terminal's text colour)
+  aequalyn-fastfetch color <colour>    the colour of the Aequalyn text logos: theme (the theme's own
+                                       accent), blue, cyan, green, magenta, red, yellow, white or
+                                       default (the terminal's text colour)
+  aequalyn-fastfetch gradient <name> [--direction vertical|horizontal|diagonal]
+                                       colour them in a gradient instead: theme (the theme's colours,
+                                       changing with it), aurora, sunset, ocean, ember, forest, candy,
+                                       or off to go back to one colour
+  aequalyn-fastfetch gradient custom <#rrggbb> <#rrggbb> [...] [--direction ...]
+                                       a gradient of your own colours, two to nine of them
+  aequalyn-fastfetch direction <vertical|horizontal|diagonal>
+  aequalyn-fastfetch position <where>  where the logo goes: auto (wide logos above the details,
+                                       the others beside them), left, right or top
   aequalyn-fastfetch apply             put the saved choice in Fastfetch's config again (install.sh
                                        does this after an update brings a new config)
 
 The choice is kept in ~/.config/aequalyn/fastfetch.json, which updates never touch. Only the
 "logo" part of ~/.config/fastfetch/config.jsonc is changed; everything else in it stays as it is.
-The colours are the terminal's own, so a text logo follows the theme. Pictures need kitty.
+The named colours are the terminal's own, so they follow the theme too; "theme" and the theme
+gradient take its exact colours, and are painted again whenever the theme changes. A gradient
+writes a coloured copy of the logo to ~/.config/aequalyn/fastfetch/logo.txt (Fastfetch takes
+at most nine colours, so it goes in up to nine steps). Pictures need kitty.
 """
 import json
 import os
@@ -25,8 +38,18 @@ FF = HOME / ".config/fastfetch"
 CATALOG = FF / "logos/catalog.json"
 CONFIG = FF / "config.jsonc"
 STATE = HOME / ".config/aequalyn/fastfetch.json"
-COLORS = ["blue", "cyan", "green", "magenta", "red", "yellow", "white", "default"]
-DEFAULT = {"logo": "ae", "color": "blue"}
+PAINTED = HOME / ".config/aequalyn/fastfetch/logo.txt"
+THEME_COLORS = HOME / ".config/kitty/aequalyn-colors.conf"  # written by every theme and wallpaper change
+COLORS = ["theme", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "default"]
+GRADIENTS = {  # name: its colours ("theme" is read from the active theme)
+    "theme": None,
+    "aurora": ["#4fc1b0", "#6fb7d8", "#9b8cff"], "sunset": ["#ff7e5f", "#feb47b", "#ffd86f"],
+    "ocean": ["#00c6ff", "#0072ff"], "ember": ["#f12711", "#f5af19"],
+    "forest": ["#a8e063", "#56ab2f"], "candy": ["#f78ca0", "#c471ed", "#12c2e9"],
+}
+DIRECTIONS = ["vertical", "horizontal", "diagonal"]
+POSITIONS = ["auto", "left", "right", "top"]  # Fastfetch puts a logo left, right or above, never below
+DEFAULT = {"logo": "ae", "color": "blue", "position": "auto", "gradient": "off", "direction": "vertical"}
 
 
 def fail(msg):
@@ -49,16 +72,88 @@ def state():
     out = dict(DEFAULT)
     if isinstance(s, dict):
         out.update({k: v for k, v in s.items() if k in DEFAULT and isinstance(v, str)})
+        stops = s.get("stops")
+        out["stops"] = [c for c in stops if isinstance(c, str) and HEX.match(c)][:9] if isinstance(stops, list) else []
+    else:
+        out["stops"] = []
+    if out["gradient"] not in GRADIENTS and not (out["gradient"] == "custom" and len(out["stops"]) >= 2):
+        out["gradient"] = "off"
+    if out["direction"] not in DIRECTIONS:
+        out["direction"] = DEFAULT["direction"]
     if out["color"] not in COLORS:
         out["color"] = DEFAULT["color"]
+    if out["position"] not in POSITIONS:
+        out["position"] = DEFAULT["position"]
     return out
 
 
 def save(s):
+    s = {k: v for k, v in s.items() if k != "stops" or s.get("gradient") == "custom"}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
     tmp.write_text(json.dumps(s, indent=2) + "\n")
     tmp.replace(STATE)
+
+
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def theme_colors():
+    """the active theme's accent and the two colours after it, from the terminal colours every
+    theme change writes (the cursor is the accent); None when there is no theme yet"""
+    try:
+        conf = dict(l.split(None, 1) for l in THEME_COLORS.read_text().splitlines() if l.strip() and not l.startswith("#") and " " in l.strip())
+    except OSError:
+        return None
+    picked = [conf.get(k, "").strip() for k in ("cursor", "color6", "color2")]
+    return picked if all(HEX.match(c) for c in picked) else None
+
+
+def ansi(hexcolor):
+    """#rrggbb as the raw colour code Fastfetch takes"""
+    r, g, b = (int(hexcolor[i:i + 2], 16) for i in (1, 3, 5))
+    return f"38;2;{r};{g};{b}"
+
+
+def blend(stops, n):
+    """n colours spread evenly over the stops"""
+    rgb = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in stops]
+    out = []
+    for k in range(n):
+        t = k / (n - 1) if n > 1 else 0
+        pos = t * (len(rgb) - 1)
+        i = min(int(pos), len(rgb) - 2)
+        f = pos - i
+        out.append("#" + "".join(f"{round(a + (b - a) * f):02x}" for a, b in zip(rgb[i], rgb[i + 1])))
+    return out
+
+
+def gradient_stops(s):
+    if s["gradient"] == "custom":
+        return s["stops"]
+    if s["gradient"] == "theme":
+        return theme_colors() or GRADIENTS["aurora"]
+    return GRADIENTS.get(s["gradient"])
+
+
+def paint(text, n, direction):
+    """the logo's text with Fastfetch's colour marks ($1 .. $n) laid over it as a gradient"""
+    lines = text.replace("$", "$$").rstrip("\n").split("\n")
+    rows, cols = len(lines), max((len(l) for l in lines), default=1)
+    out = []
+    for r, line in enumerate(lines):
+        cur, s = None, ""
+        for c, ch in enumerate(line):
+            tr = r / (rows - 1) if rows > 1 else 0
+            tc = c / (cols - 1) if cols > 1 else 0
+            t = tr if direction == "vertical" else tc if direction == "horizontal" else (tr + tc) / 2
+            k = 1 + round(t * (n - 1))
+            if k != cur and ch != " ":
+                s += f"${k}"
+                cur = k
+            s += ch
+        out.append(s)
+    return "\n".join(out) + "\n"
 
 
 def strip_comments(text):
@@ -88,10 +183,11 @@ def strip_comments(text):
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
-def logo_block(item, color):
+def logo_block(item, color, position="auto", painted=None):
     """the "logo" object Fastfetch reads for this catalogue entry"""
-    top = item.get("top", False)
-    pad = {"top": 1, "left": 2} if top else {"top": 1, "left": 1, "right": 3}
+    where = ("top" if item.get("top") else "left") if position == "auto" else position
+    top = where == "top"
+    pad = {"top": 1, "left": 2} if top else ({"top": 1, "left": 3, "right": 1} if where == "right" else {"top": 1, "left": 1, "right": 3})
     if item["kind"] == "builtin":
         block = {"type": "builtin", "source": item["source"], "padding": pad}
     elif item["kind"] == "picture":
@@ -100,12 +196,18 @@ def logo_block(item, color):
     else:
         rel = item["file"][3:] if item["file"].startswith("../") else f"logos/{item['file']}"
         block = {"type": "file", "source": f"~/.config/fastfetch/{rel}", "padding": pad}
-        if item["id"] == "ae":  # the shipped logo, placed as it always was
-            block["padding"] = {"top": 7, "left": 1, "right": 3}
-        if color != "default":
+        if item["id"] == "ae" and where != "top":  # the shipped logo, placed as it always was
+            block["padding"] = {"top": 7, "left": 3, "right": 1} if where == "right" else {"top": 7, "left": 1, "right": 3}
+        if painted:  # a gradient: the painted copy and its colours
+            block["source"], colors = painted
+            block["color"] = {str(k + 1): ansi(c) for k, c in enumerate(colors)}
+        elif color == "theme":
+            accent = (theme_colors() or [None])[0]
+            block["color"] = {"1": ansi(accent) if accent else "blue"}
+        elif color != "default":
             block["color"] = {"1": color}
-    if top:
-        block["position"] = "top"
+    if where != "left":  # left is Fastfetch's own default, as the shipped config has it
+        block["position"] = where
     return block
 
 
@@ -118,7 +220,17 @@ def apply(s):
         fail(f"no Fastfetch config at {CONFIG}")
     except ValueError as ex:
         fail(f"{CONFIG} is not valid JSON(C): {ex}")
-    want = logo_block(item, s["color"])
+    painted = None
+    stops = gradient_stops(s) if item["kind"] == "text" and s["gradient"] != "off" else None
+    if stops:
+        n = 9
+        src = FF / (item["file"][3:] if item["file"].startswith("../") else "logos/" + item["file"])
+        PAINTED.parent.mkdir(parents=True, exist_ok=True)
+        text = paint(src.read_text(), n, s["direction"])
+        if not PAINTED.exists() or PAINTED.read_text() != text:
+            PAINTED.write_text(text)
+        painted = ("~/.config/aequalyn/fastfetch/logo.txt", blend(stops, n))
+    want = logo_block(item, s["color"], s["position"], painted)
     if cfg.get("logo") == want:
         return
     cfg = {"$schema": cfg["$schema"], "logo": want, **{k: v for k, v in cfg.items() if k not in ("$schema", "logo")}} \
@@ -145,13 +257,18 @@ def main(argv):
                     row["preview"] = ""
             out.append(row)
         if "--json" in args:
-            print(json.dumps({"logos": out, "color": s["color"], "colors": COLORS}, ensure_ascii=False))
+            print(json.dumps({"logos": out, "color": s["color"], "colors": COLORS,
+                              "position": s["position"], "positions": POSITIONS,
+                              "gradient": s["gradient"], "direction": s["direction"], "directions": DIRECTIONS,
+                              "stops": s["stops"], "theme": theme_colors() or [],
+                              "gradients": {k: (v or theme_colors() or GRADIENTS["aurora"]) for k, v in GRADIENTS.items()}},
+                             ensure_ascii=False))
         else:
             for r in out:
                 print(f"{'*' if r['current'] else ' '} {r['id']:<22} {r['name']} ({r['style']})")
         return 0
     if cmd == "current":
-        s = state(); print(s["logo"], s["color"]); return 0
+        s = state(); print(s["logo"], s["color"], s["position"]); return 0
     if cmd == "set":
         if not args:
             fail("usage: set <id> [--color <colour>]")
@@ -168,7 +285,35 @@ def main(argv):
     if cmd == "color":
         if not args or args[0] not in COLORS:
             fail(f"usage: color <{'|'.join(COLORS)}>")
-        s = state(); s["color"] = args[0]; save(s); apply(s); return 0
+        s = state(); s["color"] = args[0]; s["gradient"] = "off"; save(s); apply(s); return 0
+    if cmd == "gradient":
+        direction = None
+        if "--direction" in args:
+            i = args.index("--direction")
+            direction = args[i + 1] if i + 1 < len(args) else ""
+            args = args[:i] + args[i + 2:]
+            if direction not in DIRECTIONS:
+                fail(f"direction must be one of: {', '.join(DIRECTIONS)}")
+        if not args or (args[0] not in GRADIENTS and args[0] not in ("off", "custom")):
+            fail(f"usage: gradient <off|{'|'.join(GRADIENTS)}|custom #rrggbb #rrggbb ...> [--direction ...]")
+        s = state()
+        if args[0] == "custom":
+            stops = args[1:]
+            if not 2 <= len(stops) <= 9 or not all(HEX.match(c) for c in stops):
+                fail("a custom gradient takes two to nine colours like #4fc1b0")
+            s["stops"] = [c.lower() for c in stops]
+        s["gradient"] = args[0]
+        if direction:
+            s["direction"] = direction
+        save(s); apply(s); return 0
+    if cmd == "direction":
+        if not args or args[0] not in DIRECTIONS:
+            fail(f"usage: direction <{'|'.join(DIRECTIONS)}>")
+        s = state(); s["direction"] = args[0]; save(s); apply(s); return 0
+    if cmd == "position":
+        if not args or args[0] not in POSITIONS:
+            fail(f"usage: position <{'|'.join(POSITIONS)}> (Fastfetch cannot put a logo below the details)")
+        s = state(); s["position"] = args[0]; save(s); apply(s); return 0
     if cmd == "apply":
         apply(state()); return 0
     fail(f"unknown command '{cmd}' (see: aequalyn-fastfetch --help)")
