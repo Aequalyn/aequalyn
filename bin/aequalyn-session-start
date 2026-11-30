@@ -165,6 +165,21 @@ fi
 #    launcher and Hyprland's executor can disagree about XDG_CONFIG_HOME, in
 #    which case qs silently finds no configuration at all. Its output is
 #    kept in the log so a QML/load failure is diagnosable.
+# labwc: a leftover shell from another variant (e.g. a Hyprland shell using
+# ~/.config/quickshell) keeps the same WAYLAND_DISPLAY and is not caught by the
+# stale-session cleanup above, so it would draw extra bars. Drop those foreign
+# main shells now; the labwc shell launcher handles its own config.
+if [[ $RUNNER == labwc ]]; then
+    for _pid in $(pgrep -x qs 2>/dev/null || true); do
+        [[ "$_pid" == "$$" ]] && continue
+        _pcmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null || true)
+        case "$_pcmd" in
+            *watchdog/hosts*|*quickshell-labwc*) continue ;;
+            *quickshell*) kill "$_pid" 2>/dev/null || true ;;
+        esac
+    done
+fi
+
 trace "shell start (config ${AEQUALYN_QS_CONFIG:-default})"
 SHELL_BIN=aequalyn-watchdog
 QS_CONFIG=${AEQUALYN_QS_CONFIG:-$XDG_CONFIG_HOME/quickshell}
