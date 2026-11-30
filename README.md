@@ -253,6 +253,8 @@ aequalyn-fastfetch list                     # Fastfetch's logos: Aequalyn's, as 
 aequalyn-fastfetch set wordmark-braille --color cyan   # also Control Center → Look → Fastfetch
 aequalyn-fastfetch color default            # the text logos in the terminal's own text colour
 aequalyn-fastfetch position right           # auto | left | right | top: the logo beside or above the details
+aequalyn-fastfetch run                      # Fastfetch with a right-hand logo kept beside the details
+                                            # (typing fastfetch in bash or zsh does this while the logo is right)
 aequalyn-fastfetch color theme              # the theme's own accent, painted again on every theme change
 aequalyn-fastfetch gradient theme --direction diagonal   # or aurora, sunset, ocean, ember, forest, candy, off
 aequalyn-fastfetch gradient custom '#4fc1b0' '#9b8cff'   # a gradient of your own colours

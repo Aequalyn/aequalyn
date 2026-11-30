@@ -112,14 +112,44 @@ with tempfile.TemporaryDirectory() as tmp:
         lg = json.loads(cfg.read_text())["logo"]
         item = next(i for i in cat if i["id"] == lid)
         rows = item["rows"] if item["kind"] == "picture" else len((SHIPPED / "logos" / item["file"]).read_text().rstrip("\n").split("\n"))
-        check(lg["padding"]["top"] == max(0, -(-(info - rows) // 2)) and lg["padding"]["right"] == 3,
-              f"{lid} is centred against the details, three columns from them")
+        check(lg["padding"]["top"] == max(0, -(-(info - rows) // 2)) and lg["padding"]["right"] == 1,
+              f"{lid} is centred against the details, one column from them")
     for i in cat:
         if i["kind"] == "picture":
             from PIL import Image
             w, h = Image.open(SHIPPED / "logos" / i["file"]).size
             check(abs(i["cols"] / i["rows"] / 2 - w / h) / (w / h) < 0.05 and i["cols"] * 10 <= w,
                   f"{i['id']} keeps its proportions and is never drawn larger than it is")
+    run(home, "position", "auto")
+    # the logo on the right: glued to the details by `run`, through a shell function while it is there
+    bashrc = home / ".bashrc"
+    bashrc.write_text("alias ll='ls -l'\n")
+    fake = home / "bin"; fake.mkdir(exist_ok=True)
+    (fake / "fastfetch").write_text("#!/bin/sh\n"
+        "case \"$*\" in *'--logo none'*) printf 'OS: Aequalyn\\nKernel: a fairly long line of forty chars\\n';; "
+        "*) echo \"ARGS $*\" > \"$HOME/ff-args\";; esac\n")
+    (fake / "fastfetch").chmod(0o755)
+    run(home, "set", "mark-braille"); run(home, "position", "right")
+    shell_fn = home / ".config/aequalyn/fastfetch/shell.sh"
+    check(shell_fn.is_file() and "aequalyn-fastfetch run" in shell_fn.read_text(), "with the logo on the right, fastfetch goes through run")
+    check(bashrc.read_text().startswith("alias ll='ls -l'") and bashrc.read_text().count("# Aequalyn: Fastfetch") == 1,
+          "~/.bashrc keeps what it had and gains one line that loads it")
+    run(home, "apply")
+    check(bashrc.read_text().count("# Aequalyn: Fastfetch") == 1, "the line is added only once")
+    env = {**os.environ, "HOME": str(home), "PATH": f"{fake}:{os.environ['PATH']}", "COLUMNS": "120", "LINES": "40"}
+    subprocess.run([sys.executable, str(CLI), "run"], env=env)
+    args = (home / "ff-args").read_text().split()
+    logo_w = max(len(l) for l in (SHIPPED / "logos/mark-braille.txt").read_text().split("\n"))
+    info_w = len("Kernel: a fairly long line of forty chars")
+    check(args[1:3] == ["--logo-padding-right", str(120 - info_w - 1 - logo_w)], "run puts the logo one column after the details")
+    env["COLUMNS"] = "60"
+    subprocess.run([sys.executable, str(CLI), "run"], env=env)
+    check((home / "ff-args").read_text().split()[1:3] == ["--logo-position", "top"], "with no room beside them, the logo goes above")
+    run(home, "position", "left")
+    check(not shell_fn.exists() and bashrc.read_text().count("# Aequalyn: Fastfetch") == 1, "moving the logo back removes the function")
+    env["COLUMNS"] = "120"
+    subprocess.run([sys.executable, str(CLI), "run"], env=env)
+    check((home / "ff-args").read_text().split() == ["ARGS"], "on the left, run is plain fastfetch")
     run(home, "position", "auto")
     check(run(home, "set", "nope").returncode != 0, "an unknown logo is refused")
     check(run(home, "color", "pink").returncode != 0, "an unknown colour is refused")
