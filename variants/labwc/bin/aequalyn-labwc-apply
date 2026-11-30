@@ -234,6 +234,53 @@ lines = [
     '</labwc_config>',
 ]
 
+
+DEFAULT_CONTEXT_MENU = [
+    {"label": "Terminal", "command": "kitty", "separator": False},
+    {"label": "Files", "command": "nautilus --new-window", "separator": False},
+    {"label": "Browser", "command": "chromium", "separator": False},
+    {"separator": True},
+    {"label": "App launcher", "command": "aequalyn-qs-ipc call launcher toggle", "separator": False},
+    {"label": "Control center", "command": "aequalyn-qs-ipc call aequalyn settings", "separator": False},
+    {"label": "Themes", "command": "aequalyn-qs-ipc call atelier toggle themes", "separator": False},
+    {"label": "Wallpapers", "command": "aequalyn-qs-ipc call atelier toggle wallpapers", "separator": False},
+    {"label": "Screenshot region", "command": "aequalyn-screenshot region-clip", "separator": False},
+    {"separator": True},
+    {"label": "Arrange screens", "command": "aequalyn-qs-ipc call monitors toggle", "separator": False},
+    {"label": "Keyboard shortcuts", "command": "aequalyn-qs-ipc call aequalyn page keybinds", "separator": False},
+    {"separator": True},
+    {"label": "Reconfigure labwc", "command": "labwc --reconfigure", "separator": False},
+    {"label": "Log out", "command": "aequalyn-logout", "separator": False},
+]
+
+ctx = lab.get("contextMenu", None)
+if ctx is None:
+    deco = lab.get("windowDecoration", {}) or {}
+    ctx = deco.get("contextMenu", None)
+if not isinstance(ctx, list) or not ctx:
+    ctx = DEFAULT_CONTEXT_MENU
+
+menu_path = CONF / "labwc" / "menu.xml"
+menu_path.parent.mkdir(parents=True, exist_ok=True)
+menu_lines = ['<?xml version="1.0"?>', '<openbox_menu>', '  <menu id="root-menu" label="Aequalyn">']
+for entry in ctx:
+    if entry.get("separator"):
+        menu_lines.append('    <separator />')
+        continue
+    label = xml_escape(entry.get("label", ""))
+    command = xml_escape(entry.get("command", ""))
+    icon = entry.get("icon", "")
+    if icon:
+        menu_lines.append('    <item label="{}" icon="{}">'.format(label, xml_escape(icon)))
+    else:
+        menu_lines.append('    <item label="{}">'.format(label))
+    menu_lines.append('      <action name="Execute" command="{}" />'.format(command))
+    menu_lines.append('    </item>')
+menu_lines.append('  </menu>')
+menu_lines.append('</openbox_menu>')
+menu_path.write_text("\n".join(menu_lines) + "\n", encoding="utf-8")
+print(f"wrote {menu_path}")
+
 OUT.parent.mkdir(parents=True, exist_ok=True)
 rendered = "\n".join(lines) + "\n"
 if DRY:
