@@ -1,35 +1,45 @@
 #!/usr/bin/env python3
-"""aequalyn-labwc-workspace -- switch labwc workspace via shell IPC.
+"""aequalyn-labwc-workspace -- switch labwc workspace from scroll/gesture input.
 
-Switching through the shell (not labwc's native GoToDesktop) keeps
-LabwcService.focusedWorkspace in sync, so the bar's active workspace pill
-reflects the real workspace after a gesture or key-driven switch.
+This is the small entry point used by labwc's Scroll mousebinds and by
+aequalyn-gestures (3-finger swipe). It reads the *real* workspace state from
+labwc through ext-workspace-v1 (aequalyn-labwc-workspaces) and activates the
+next/previous one through the same protocol.
+
+It deliberately does not depend on the Quickshell shell being up: scrolling
+keeps working while the shell restarts. The bar stays in sync because the shell
+also watches ext-workspace-v1, so it sees every change -- including ones made by
+labwc's own W-1..W-9 keybinds.
 
 Usage:
     aequalyn-labwc-workspace next   # switch to the next workspace
     aequalyn-labwc-workspace prev   # switch to the previous workspace
 """
+import fcntl
 import json
 import os
+import subprocess
 import sys
 import time
-import fcntl
-import subprocess
 
 # A single physical scroll on a touchpad emits a stream of scroll events, and a
 # 3-finger swipe can emit both swipe + scroll. Without throttling, each event
-# spawns aequalyn-labwc-workspace which would advance one workspace -> the bar
-# "loops". Serialize with flock + a debounce timestamp shared across processes.
+# would advance one workspace -> the bar "loops". Serialize with flock + a
+# debounce timestamp shared across processes.
 DEBOUNCE_MS = 220
-LOCKFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "aequalyn-labwc-workspace.lock")
+LOCKFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"),
+                        "aequalyn-labwc-workspace.lock")
+HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                      "aequalyn-labwc-workspaces")
 
 
-def ipc_call(target, fn, *args):
-    # Use aequalyn-qs-ipc so the running shell is found by PID regardless of
-    # which Quickshell config name is active (labwc vs niri).
-    cmd = ["aequalyn-qs-ipc", "call", target, fn] + [str(a) for a in args]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    return result.stdout.strip()
+def workspaces_state():
+    """Return the list of workspaces from labwc's ext-workspace state."""
+    result = subprocess.run([HELPER, "state"], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "workspace helper failed")
+    data = json.loads(result.stdout)
+    return data.get("workspaces") or []
 
 
 def main():
@@ -46,22 +56,24 @@ def main():
         last = float(lock_fd.read().strip() or "0")
         if now_ms - last < DEBOUNCE_MS:
             return  # collapse the scroll stream / swipe+scroll double-fire
-        lock_fd.seek(0); lock_fd.truncate(); lock_fd.write(str(now_ms)); lock_fd.flush()
+        lock_fd.seek(0)
+        lock_fd.truncate()
+        lock_fd.write(str(now_ms))
+        lock_fd.flush()
     except (ValueError, OSError):
         pass
 
-    # re-read state under the lock so serialized calls compute from current workspace
-    state_raw = ipc_call("labwc", "state")
+    # Re-read state under the lock so serialized calls compute from the current
+    # workspace rather than a stale snapshot.
     try:
-        state = json.loads(state_raw)
-    except (ValueError, json.JSONDecodeError):
-        print("could not parse labwc state: " + state_raw, file=sys.stderr)
+        workspaces = workspaces_state()
+    except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+        print("aequalyn-labwc-workspace: %s" % exc, file=sys.stderr)
         sys.exit(1)
 
-    workspaces = state.get("workspaces") or []
     ids = [int(w["id"]) for w in workspaces if "id" in w]
     if not ids:
-        print("no workspaces found", file=sys.stderr)
+        print("aequalyn-labwc-workspace: no workspaces found", file=sys.stderr)
         sys.exit(1)
 
     active = [int(w["id"]) for w in workspaces if w.get("active")]
@@ -73,7 +85,9 @@ def main():
     else:
         target_id = ids[(idx - 1) % len(ids)]
 
-    ipc_call("labwc", "goto", target_id)
+    subprocess.run([HELPER, "goto", str(target_id)],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   check=False)
 
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_UN)

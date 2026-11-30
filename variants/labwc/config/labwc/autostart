@@ -3,5 +3,9 @@
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 bash "$HOME/.local/bin/aequalyn-session-start" >> "$HOME/.local/state/aequalyn/session.log" 2>&1 &
 
-# 3-finger swipe workspace switching (labwc forwards gestures; shell keeps bar in sync)
-aequalyn-gestures >> "$HOME/.local/state/aequalyn/gestures.log" 2>&1 &
+# 3-finger swipe workspace switching. aequalyn-gestures reads /dev/input via
+# libinput and calls aequalyn-labwc-workspace; the shell watches ext-workspace
+# so the bar follows. Guard against duplicates if autostart runs twice.
+if command -v aequalyn-gestures >/dev/null 2>&1 && ! pgrep -f '^aequalyn-gestures$' >/dev/null 2>&1; then
+    aequalyn-gestures >> "$HOME/.local/state/aequalyn/gestures.log" 2>&1 &
+fi
