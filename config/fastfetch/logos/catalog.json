@@ -1,0 +1,355 @@
+{
+ "logos": [
+  {
+   "id": "ae",
+   "name": "ae",
+   "group": "aequalyn",
+   "style": "Original",
+   "kind": "text",
+   "file": "../aequalyn.txt",
+   "about": "The mark as Aequalyn has always shown it."
+  },
+  {
+   "id": "mark-braille",
+   "name": "Mark",
+   "group": "aequalyn",
+   "style": "Braille",
+   "kind": "text",
+   "file": "mark-braille.txt",
+   "top": false
+  },
+  {
+   "id": "mark-blocks",
+   "name": "Mark",
+   "group": "aequalyn",
+   "style": "Blocks",
+   "kind": "text",
+   "file": "mark-blocks.txt",
+   "top": false
+  },
+  {
+   "id": "mark-half",
+   "name": "Mark",
+   "group": "aequalyn",
+   "style": "Half blocks",
+   "kind": "text",
+   "file": "mark-half.txt",
+   "top": false
+  },
+  {
+   "id": "mark-shade",
+   "name": "Mark",
+   "group": "aequalyn",
+   "style": "Shade",
+   "kind": "text",
+   "file": "mark-shade.txt",
+   "top": false
+  },
+  {
+   "id": "mark-ascii",
+   "name": "Mark",
+   "group": "aequalyn",
+   "style": "Classic",
+   "kind": "text",
+   "file": "mark-ascii.txt",
+   "top": false
+  },
+  {
+   "id": "bold-braille",
+   "name": "Bold mark",
+   "group": "aequalyn",
+   "style": "Braille",
+   "kind": "text",
+   "file": "bold-braille.txt",
+   "top": false
+  },
+  {
+   "id": "bold-blocks",
+   "name": "Bold mark",
+   "group": "aequalyn",
+   "style": "Blocks",
+   "kind": "text",
+   "file": "bold-blocks.txt",
+   "top": false
+  },
+  {
+   "id": "bold-half",
+   "name": "Bold mark",
+   "group": "aequalyn",
+   "style": "Half blocks",
+   "kind": "text",
+   "file": "bold-half.txt",
+   "top": false
+  },
+  {
+   "id": "bold-shade",
+   "name": "Bold mark",
+   "group": "aequalyn",
+   "style": "Shade",
+   "kind": "text",
+   "file": "bold-shade.txt",
+   "top": false
+  },
+  {
+   "id": "bold-ascii",
+   "name": "Bold mark",
+   "group": "aequalyn",
+   "style": "Classic",
+   "kind": "text",
+   "file": "bold-ascii.txt",
+   "top": false
+  },
+  {
+   "id": "wordmark-braille",
+   "name": "Wordmark",
+   "group": "aequalyn",
+   "style": "Braille",
+   "kind": "text",
+   "file": "wordmark-braille.txt",
+   "top": true
+  },
+  {
+   "id": "wordmark-blocks",
+   "name": "Wordmark",
+   "group": "aequalyn",
+   "style": "Blocks",
+   "kind": "text",
+   "file": "wordmark-blocks.txt",
+   "top": true
+  },
+  {
+   "id": "wordmark-half",
+   "name": "Wordmark",
+   "group": "aequalyn",
+   "style": "Half blocks",
+   "kind": "text",
+   "file": "wordmark-half.txt",
+   "top": true
+  },
+  {
+   "id": "wordmark-shade",
+   "name": "Wordmark",
+   "group": "aequalyn",
+   "style": "Shade",
+   "kind": "text",
+   "file": "wordmark-shade.txt",
+   "top": true
+  },
+  {
+   "id": "wordmark-ascii",
+   "name": "Wordmark",
+   "group": "aequalyn",
+   "style": "Classic",
+   "kind": "text",
+   "file": "wordmark-ascii.txt",
+   "top": true
+  },
+  {
+   "id": "lockup-braille",
+   "name": "Lockup",
+   "group": "aequalyn",
+   "style": "Braille",
+   "kind": "text",
+   "file": "lockup-braille.txt",
+   "top": true
+  },
+  {
+   "id": "lockup-blocks",
+   "name": "Lockup",
+   "group": "aequalyn",
+   "style": "Blocks",
+   "kind": "text",
+   "file": "lockup-blocks.txt",
+   "top": true
+  },
+  {
+   "id": "lockup-half",
+   "name": "Lockup",
+   "group": "aequalyn",
+   "style": "Half blocks",
+   "kind": "text",
+   "file": "lockup-half.txt",
+   "top": true
+  },
+  {
+   "id": "lockup-shade",
+   "name": "Lockup",
+   "group": "aequalyn",
+   "style": "Shade",
+   "kind": "text",
+   "file": "lockup-shade.txt",
+   "top": true
+  },
+  {
+   "id": "lockup-ascii",
+   "name": "Lockup",
+   "group": "aequalyn",
+   "style": "Classic",
+   "kind": "text",
+   "file": "lockup-ascii.txt",
+   "top": true
+  },
+  {
+   "id": "small-braille",
+   "name": "Small mark",
+   "group": "aequalyn",
+   "style": "Braille",
+   "kind": "text",
+   "file": "small-braille.txt",
+   "top": false
+  },
+  {
+   "id": "small-half",
+   "name": "Small mark",
+   "group": "aequalyn",
+   "style": "Half blocks",
+   "kind": "text",
+   "file": "small-half.txt",
+   "top": false
+  },
+  {
+   "id": "picture-mark",
+   "name": "Mark",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-mark.png",
+   "cols": 22,
+   "rows": 11,
+   "top": false
+  },
+  {
+   "id": "picture-mark-tile",
+   "name": "Mark on a tile",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-mark-tile.png",
+   "cols": 22,
+   "rows": 11,
+   "top": false
+  },
+  {
+   "id": "picture-mark-mono",
+   "name": "Mark, one colour",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-mark-mono.png",
+   "cols": 22,
+   "rows": 11,
+   "top": false
+  },
+  {
+   "id": "picture-mark-bold",
+   "name": "Bold mark on a tile",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-mark-bold.png",
+   "cols": 18,
+   "rows": 9,
+   "top": false
+  },
+  {
+   "id": "picture-wordmark",
+   "name": "Wordmark",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-wordmark.png",
+   "cols": 48,
+   "rows": 12,
+   "top": true
+  },
+  {
+   "id": "picture-wordmark-dark",
+   "name": "Wordmark, dark",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-wordmark-dark.png",
+   "cols": 48,
+   "rows": 12,
+   "top": true
+  },
+  {
+   "id": "picture-lockup",
+   "name": "Lockup",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-lockup.png",
+   "cols": 52,
+   "rows": 13,
+   "top": true
+  },
+  {
+   "id": "picture-lockup-dark",
+   "name": "Lockup, dark",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-lockup-dark.png",
+   "cols": 52,
+   "rows": 13,
+   "top": true
+  },
+  {
+   "id": "picture-horizon",
+   "name": "Horizon",
+   "group": "picture",
+   "style": "Picture",
+   "kind": "picture",
+   "file": "picture-horizon.png",
+   "cols": 40,
+   "rows": 10,
+   "top": true
+  },
+  {
+   "id": "builtin-arch",
+   "name": "Arch Linux",
+   "group": "builtin",
+   "style": "Fastfetch",
+   "kind": "builtin",
+   "source": "arch",
+   "file": "builtin/arch.txt"
+  },
+  {
+   "id": "builtin-arch2",
+   "name": "Arch Linux, outline",
+   "group": "builtin",
+   "style": "Fastfetch",
+   "kind": "builtin",
+   "source": "arch2",
+   "file": "builtin/arch2.txt"
+  },
+  {
+   "id": "builtin-arch3",
+   "name": "Arch Linux, solid",
+   "group": "builtin",
+   "style": "Fastfetch",
+   "kind": "builtin",
+   "source": "arch3",
+   "file": "builtin/arch3.txt"
+  },
+  {
+   "id": "builtin-arch_small",
+   "name": "Arch Linux, small",
+   "group": "builtin",
+   "style": "Fastfetch",
+   "kind": "builtin",
+   "source": "arch_small",
+   "file": "builtin/arch_small.txt"
+  },
+  {
+   "id": "builtin-arch_old",
+   "name": "Arch Linux, classic",
+   "group": "builtin",
+   "style": "Fastfetch",
+   "kind": "builtin",
+   "source": "arch_old",
+   "file": "builtin/arch_old.txt"
+  }
+ ]
+}

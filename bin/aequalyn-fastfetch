@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""aequalyn-fastfetch -- the logo Fastfetch shows, from the catalogue in ~/.config/fastfetch/logos.
+
+  aequalyn-fastfetch list [--json]     every logo; --json adds a preview of each, for the Control Center
+  aequalyn-fastfetch current           the chosen logo and its colour
+  aequalyn-fastfetch set <id> [--color <colour>]
+                                       choose a logo (and its colour) and put it in Fastfetch's config
+  aequalyn-fastfetch color <colour>    the colour of the Aequalyn text logos: blue, cyan, green,
+                                       magenta, red, yellow, white or default (the terminal's text colour)
+  aequalyn-fastfetch apply             put the saved choice in Fastfetch's config again (install.sh
+                                       does this after an update brings a new config)
+
+The choice is kept in ~/.config/aequalyn/fastfetch.json, which updates never touch. Only the
+"logo" part of ~/.config/fastfetch/config.jsonc is changed; everything else in it stays as it is.
+The colours are the terminal's own, so a text logo follows the theme. Pictures need kitty.
+"""
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME", str(Path.home())))
+FF = HOME / ".config/fastfetch"
+CATALOG = FF / "logos/catalog.json"
+CONFIG = FF / "config.jsonc"
+STATE = HOME / ".config/aequalyn/fastfetch.json"
+COLORS = ["blue", "cyan", "green", "magenta", "red", "yellow", "white", "default"]
+DEFAULT = {"logo": "ae", "color": "blue"}
+
+
+def fail(msg):
+    print(f"aequalyn-fastfetch: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def catalog():
+    try:
+        return json.loads(CATALOG.read_text())["logos"]
+    except (OSError, ValueError, KeyError):
+        fail(f"no logo catalogue at {CATALOG} (an update or install.sh puts it there)")
+
+
+def state():
+    try:
+        s = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        s = {}
+    out = dict(DEFAULT)
+    if isinstance(s, dict):
+        out.update({k: v for k, v in s.items() if k in DEFAULT and isinstance(v, str)})
+    if out["color"] not in COLORS:
+        out["color"] = DEFAULT["color"]
+    return out
+
+
+def save(s):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(s, indent=2) + "\n")
+    tmp.replace(STATE)
+
+
+def strip_comments(text):
+    """JSONC to JSON: drop // and /* */ comments that are not inside strings"""
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1]); i += 2; continue
+            if c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True; out.append(c)
+        elif text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def logo_block(item, color):
+    """the "logo" object Fastfetch reads for this catalogue entry"""
+    top = item.get("top", False)
+    pad = {"top": 1, "left": 2} if top else {"top": 1, "left": 1, "right": 3}
+    if item["kind"] == "builtin":
+        block = {"type": "builtin", "source": item["source"], "padding": pad}
+    elif item["kind"] == "picture":
+        block = {"type": "kitty", "source": f"~/.config/fastfetch/logos/{item['file']}",
+                 "width": item["cols"], "height": item["rows"], "preserveAspectRatio": True, "padding": pad}
+    else:
+        rel = item["file"][3:] if item["file"].startswith("../") else f"logos/{item['file']}"
+        block = {"type": "file", "source": f"~/.config/fastfetch/{rel}", "padding": pad}
+        if item["id"] == "ae":  # the shipped logo, placed as it always was
+            block["padding"] = {"top": 7, "left": 1, "right": 3}
+        if color != "default":
+            block["color"] = {"1": color}
+    if top:
+        block["position"] = "top"
+    return block
+
+
+def apply(s):
+    items = {i["id"]: i for i in catalog()}
+    item = items.get(s["logo"]) or items[DEFAULT["logo"]]
+    try:
+        cfg = json.loads(strip_comments(CONFIG.read_text()))
+    except OSError:
+        fail(f"no Fastfetch config at {CONFIG}")
+    except ValueError as ex:
+        fail(f"{CONFIG} is not valid JSON(C): {ex}")
+    want = logo_block(item, s["color"])
+    if cfg.get("logo") == want:
+        return
+    cfg = {"$schema": cfg["$schema"], "logo": want, **{k: v for k, v in cfg.items() if k not in ("$schema", "logo")}} \
+        if "$schema" in cfg else {"logo": want, **{k: v for k, v in cfg.items() if k != "logo"}}
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(CONFIG)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip()); return 0
+    cmd, args = argv[0], argv[1:]
+    if cmd == "list":
+        s, out = state(), []
+        for i in catalog():
+            row = {k: i[k] for k in ("id", "name", "group", "style", "kind") if k in i}
+            row["path"] = str(FF / ("logos/" + i["file"] if not i["file"].startswith("../") else i["file"][3:]))
+            row["current"] = i["id"] == s["logo"]
+            if "--json" in args and i["kind"] != "picture":
+                try:
+                    row["preview"] = Path(row["path"]).read_text()
+                except OSError:
+                    row["preview"] = ""
+            out.append(row)
+        if "--json" in args:
+            print(json.dumps({"logos": out, "color": s["color"], "colors": COLORS}, ensure_ascii=False))
+        else:
+            for r in out:
+                print(f"{'*' if r['current'] else ' '} {r['id']:<22} {r['name']} ({r['style']})")
+        return 0
+    if cmd == "current":
+        s = state(); print(s["logo"], s["color"]); return 0
+    if cmd == "set":
+        if not args:
+            fail("usage: set <id> [--color <colour>]")
+        ids = {i["id"] for i in catalog()}
+        if args[0] not in ids:
+            fail(f"no logo '{args[0]}' (see: aequalyn-fastfetch list)")
+        s = state(); s["logo"] = args[0]
+        if "--color" in args:
+            c = args[args.index("--color") + 1] if args.index("--color") + 1 < len(args) else ""
+            if c not in COLORS:
+                fail(f"colour must be one of: {', '.join(COLORS)}")
+            s["color"] = c
+        save(s); apply(s); return 0
+    if cmd == "color":
+        if not args or args[0] not in COLORS:
+            fail(f"usage: color <{'|'.join(COLORS)}>")
+        s = state(); s["color"] = args[0]; save(s); apply(s); return 0
+    if cmd == "apply":
+        apply(state()); return 0
+    fail(f"unknown command '{cmd}' (see: aequalyn-fastfetch --help)")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

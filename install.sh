@@ -275,6 +275,13 @@ for dir in hypr kitty foot fuzzel qt6ct gtk-3.0 gtk-4.0 btop matugen fastfetch a
 done
 info "config -> $TARGET/.config (what you changed stays as it is)"
 
+# The Fastfetch logo chosen in the Control Center is kept in ~/.config/aequalyn/fastfetch.json;
+# the config.jsonc just copied is the shipped one, so put that choice back into it.
+if [[ -f "$TARGET/.config/aequalyn/fastfetch.json" ]]; then
+    HOME="$TARGET" python3 "$ROOT/bin/aequalyn-fastfetch" apply >/dev/null 2>&1 \
+        || info "could not put the chosen Fastfetch logo back (run aequalyn-fastfetch apply)"
+fi
+
 # 2b. Updates leave the user's hyprland.lua alone (above), but Aequalyn's own layout
 #     modules are part of Aequalyn, not something people tune by hand (that's user.lua):
 #     keep them current, and reload Hyprland so the running session uses them.

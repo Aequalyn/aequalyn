@@ -249,6 +249,12 @@ aequalyn-settings set-str .palette.scheme scheme-expressive
 ```
 
 ```sh
+aequalyn-fastfetch list                     # Fastfetch's logos: Aequalyn's, as text or pictures, and Arch Linux's
+aequalyn-fastfetch set wordmark-braille --color cyan   # also Control Center → Look → Fastfetch
+aequalyn-fastfetch color default            # the text logos in the terminal's own text colour
+```
+
+```sh
 aequalyn-layout list                        # all 38, including Floating
 aequalyn-layout set portrait                # focused workspace
 aequalyn-layout set floating --workspace 2  # windows you place yourself
