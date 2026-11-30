@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+import json, re, sys, xml.etree.ElementTree as ET
+from pathlib import Path
+conf = Path(__import__("os").environ.get("XDG_CONFIG_HOME", str(Path.home()/".config")))
+rc = conf/"labwc/rc.xml"
+out=[]
+try:
+    tree = ET.parse(rc)
+    for kb in tree.getroot().findall("./keyboard/keybind"):
+        key = kb.get("key","")
+        action = kb.find("action")
+        name = action.get("name","") if action is not None else ""
+        cmd = action.get("command","") if action is not None else ""
+        out.append({"keys": key, "action": f"{name} {cmd}".strip()})
+except Exception:
+    pass
+if len(sys.argv)>1 and sys.argv[1]=="status":
+    print(json.dumps({"active": True, "compositor": "labwc", "config": str(rc), "count": len(out)}))
+else:
+    print(json.dumps(out))

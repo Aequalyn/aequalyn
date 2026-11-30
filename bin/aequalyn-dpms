@@ -20,6 +20,14 @@ if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]]; then
     exec niri msg action "power-$state-monitors"
 fi
 
+if [[ ${XDG_CURRENT_DESKTOP:-} == labwc || ${AEQUALYN_COMPOSITOR:-} == labwc ]]; then
+    if command -v wlopm >/dev/null 2>&1; then
+        exec wlopm --"$state" '*'
+    fi
+    # labwc has no native DPMS command; nothing to do.
+    exit 0
+fi
+
 if [[ -n "$monitor" ]]; then
     exec hyprctl dispatch "hl.dsp.dpms({action = \"$state\", monitor = \"$monitor\"})"
 fi

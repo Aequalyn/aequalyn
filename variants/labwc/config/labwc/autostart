@@ -1,0 +1,7 @@
+#!/bin/sh
+# Aequalyn labwc autostart
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+bash "$HOME/.local/bin/aequalyn-session-start" >> "$HOME/.local/state/aequalyn/session.log" 2>&1 &
+
+# 3-finger swipe workspace switching (labwc forwards gestures; shell keeps bar in sync)
+aequalyn-gestures >> "$HOME/.local/state/aequalyn/gestures.log" 2>&1 &

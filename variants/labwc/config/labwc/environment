@@ -1,0 +1,9 @@
+# Aequalyn labwc environment
+XDG_CURRENT_DESKTOP=labwc
+XDG_SESSION_TYPE=wayland
+PATH=~/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
+QT_QPA_PLATFORMTHEME=qt6ct
+GTK_USE_PORTAL=1
+GTK_THEME=adw-gtk3-dark
+XCURSOR_THEME=Bibata-Modern-Ice
+XCURSOR_SIZE=24

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Aequalyn (labwc)
+Comment=Aequalyn desktop (labwc + QuickShell)
+Exec=/usr/share/aequalyn/bin/aequalyn-session --runner labwc
+TryExec=/usr/share/aequalyn/bin/aequalyn-session
+Type=Application
+DesktopNames=labwc
+Keywords=labwc;wayland;

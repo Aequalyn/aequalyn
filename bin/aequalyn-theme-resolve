@@ -39,17 +39,19 @@ def resolve_variant(explicit):
     if explicit:
         return explicit
     env = os.environ.get("AEQUALYN_COMPOSITOR", "")
-    if env in ("hyprland", "niri"):
+    if env in ("hyprland", "niri", "labwc"):
         return env
     # The shell is not up yet, so socket detection is the reliable signal.
     if os.environ.get("NIRI_SOCKET") or os.environ.get("XDG_CURRENT_DESKTOP") == "niri":
         return "niri"
+    if os.environ.get("XDG_CURRENT_DESKTOP") == "labwc" or os.environ.get("AEQUALYN_COMPOSITOR") == "labwc":
+        return "labwc"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return "hyprland"
     try:
         settings = json.loads((XDG_CONFIG / "aequalyn/settings.json").read_text())
         value = settings.get("session", {}).get("compositor", "hyprland")
-        if value in ("hyprland", "niri"):
+        if value in ("hyprland", "niri", "labwc"):
             return value
     except (OSError, ValueError, AttributeError):
         pass
@@ -62,7 +64,7 @@ def resolve_config_dir(variant, explicit):
     env = os.environ.get("AEQUALYN_QS_CONFIG", "")
     if env:
         return pathlib.Path(env)
-    return XDG_CONFIG / ("quickshell" if variant == "hyprland" else "quickshell-niri")
+    return XDG_CONFIG / ("quickshell" if variant == "hyprland" else "quickshell-labwc" if variant == "labwc" else "quickshell-niri")
 
 
 def data_dir(variant):
@@ -175,7 +177,7 @@ def run(cmd):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--variant", choices=("hyprland", "niri"), help="override runner detection")
+    ap.add_argument("--variant", choices=("hyprland", "niri", "labwc"), help="override runner detection")
     ap.add_argument("--config-dir", help="override the shell config dir (where the contract lives)")
     ap.add_argument("--dry-run", action="store_true", help="report decisions without writing anything")
     args = ap.parse_args()
@@ -230,7 +232,7 @@ def main():
     # Ask the variant's helper to regenerate look/colour snippets. It is
     # deliberately optional at this stage: an older install without the new
     # helper still gets a resolved theme and the validation gate below.
-    helper = "aequalyn-niri-apply" if variant == "niri" else "aequalyn-hypr-apply"
+    helper = "aequalyn-niri-apply" if variant == "niri" else "aequalyn-labwc-apply" if variant == "labwc" else "aequalyn-hypr-apply"
     if shutil.which(helper):
         # Tell the helper not to reload itself; this step owns the (validated)
         # reload below, so there is only one config.reloaded pass.

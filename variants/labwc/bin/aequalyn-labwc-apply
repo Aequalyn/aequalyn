@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""aequalyn-labwc-apply -- render the labwc rc.xml from settings.json."""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+SETTINGS = CONF / "aequalyn/settings.json"
+OUT = CONF / "labwc/rc.xml"
+DRY = "--dry-run" in __import__("sys").argv
+
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+settings = load(SETTINGS, {})
+lab = settings.get("labwc", {}) or settings.get("niri", {}) or settings.get("hyprland", {})
+hypr = settings.get("hyprland", {})
+
+
+def get(key, fallback=None, default=""):
+    value = lab.get(key, None)
+    if value is None and fallback is not None:
+        value = hypr.get(fallback, default)
+    return default if value is None else value
+
+
+def num(key, fallback, default, lo, hi):
+    try:
+        value = float(get(key, fallback, default))
+    except (TypeError, ValueError):
+        value = float(default)
+    value = max(lo, min(hi, value))
+    return int(value) if float(value).is_integer() else round(value, 4)
+
+
+def boolean(key, fallback, default):
+    value = get(key, fallback, default)
+    if isinstance(value, bool):
+        return value
+    return str(value).lower() in ("true", "1", "yes", "on")
+
+
+gaps = num("gaps", "gapsIn", 8, 0, 100)
+workspace_count = num("workspaceCount", None, 10, 1, 10)
+border = num("borderSize", "borderSize", 2, 0, 20)
+rounding = num("rounding", "rounding", 12, 0, 64)
+kb_layout = str(get("kbLayout", "kbLayout", "us"))
+natural = boolean("naturalScroll", "naturalScroll", True)
+
+term = os.environ.get("XDG_TERMINAL", "kitty")
+files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
+browser = os.environ.get("XDG_BROWSER", "chromium")
+if files.endswith("nautilus") or files == "nautilus":
+    files = files + " --new-window"
+
+def keybind(key, action_xml):
+    return f'  <keybind key="{key}">\n    {action_xml}\n  </keybind>'
+
+kb = []
+def xml_escape(value):
+    return (str(value).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+def exec_action(cmd):
+    return f'<action name="Execute" command="{xml_escape(cmd)}" />' 
+
+term = os.environ.get("XDG_TERMINAL", "kitty")
+files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
+browser = os.environ.get("XDG_BROWSER", "chromium")
+if files.endswith("nautilus") or files == "nautilus":
+    files = files + " --new-window"
+
+kb.append(keybind("W-Return", exec_action(term)))
+kb.append(keybind("W-e", exec_action(files)))
+kb.append(keybind("W-A-f", exec_action('aequalyn-qs-ipc call aequalyn-fm open $HOME')))
+kb.append(keybind("W-b", exec_action(browser)))
+kb.append(keybind("W-Space", exec_action("aequalyn-qs-ipc call programs toggle")))
+kb.append(keybind("W-d", exec_action("aequalyn-qs-ipc call launcher toggle")))
+kb.append(keybind("A-Tab", exec_action("aequalyn-qs-ipc call altscape toggle")))
+kb.append(keybind("W-o", exec_action("aequalyn-qs-ipc call monitors toggle")))
+kb.append(keybind("W-S-o", exec_action("aequalyn-qs-ipc call monitors refresh")))
+kb.append(keybind("W-v", exec_action("aequalyn-universal v")))
+kb.append(keybind("W-c", exec_action("aequalyn-universal c")))
+kb.append(keybind("W-x", exec_action("aequalyn-universal x")))
+kb.append(keybind("W-a", exec_action("aequalyn-universal a")))
+kb.append(keybind("W-C-v", exec_action("aequalyn-qs-ipc call clipscape toggle")))
+kb.append(keybind("W-A-a", exec_action("aequalyn-qs-ipc call defaults toggle")))
+kb.append(keybind("W-A-s", exec_action("aequalyn-qs-ipc call store toggle")))
+kb.append(keybind("W-Comma", exec_action("aequalyn-qs-ipc call aequalyn settings")))
+kb.append(keybind("W-C-Period", exec_action("aequalyn-qs-ipc call fonts toggle")))
+kb.append(keybind("W-t", exec_action("aequalyn-qs-ipc call atelier toggle themes")))
+kb.append(keybind("W-w", exec_action("aequalyn-qs-ipc call atelier toggle wallpapers")))
+kb.append(keybind("W-S-w", exec_action("aequalyn-qs-ipc call aequalyn page rotation")))
+kb.append(keybind("W-C-Space", exec_action("aequalyn-wallpaper next")))
+kb.append(keybind("W-C-S-Space", exec_action("aequalyn-qs-ipc call atelier toggle themes")))
+kb.append(keybind("W-C-b", exec_action("aequalyn-qs-ipc call quickLooks bar")))
+kb.append(keybind("W-C-d", exec_action("aequalyn-qs-ipc call quickLooks dock")))
+kb.append(keybind("W-C-k", exec_action("aequalyn-qs-ipc call quickLooks lock")))
+kb.append(keybind("W-C-g", exec_action("aequalyn-qs-ipc call quickLooks login")))
+kb.append(keybind("W-C-c", exec_action("aequalyn-qs-ipc call quickLooks cursor")))
+kb.append(keybind("W-C-w", exec_action("aequalyn-qs-ipc call quickLooks showcase")))
+kb.append(keybind("W-C-m", exec_action("aequalyn-qs-ipc call quickLooks all")))
+kb.append(keybind("W-S-c", exec_action("aequalyn-qs-ipc call idle toggle")))
+kb.append(keybind("W-C-S-l", exec_action("aequalyn-lock lock")))
+kb.append(keybind("W-i", exec_action("aequalyn-qs-ipc call installMenu toggle")))
+kb.append(keybind("W-r", exec_action("aequalyn-qs-ipc call removeMenu toggle")))
+kb.append(keybind("W-n", exec_action("aequalyn-qs-ipc call notifications dismiss_all")))
+kb.append(keybind("W-S-n", exec_action("aequalyn-qs-ipc call notifications dnd_toggle")))
+kb.append(keybind("W-C-n", exec_action("aequalyn-qs-ipc call notifications history")))
+kb.append(keybind("W-C-r", exec_action("aequalyn-record toggle")))
+kb.append(keybind("W-S-r", exec_action("aequalyn-record toggle")))
+kb.append(keybind("W-Slash", exec_action("aequalyn-qs-ipc call keyHints toggle")))
+kb.append(keybind("W-F1", exec_action("aequalyn-qs-ipc call manual toggle")))
+kb.append(keybind("W-S-Space", exec_action("aequalyn-qs-ipc call palette toggle")))
+kb.append(keybind("W-A-c", exec_action("aequalyn-qs-ipc call calculator toggle")))
+kb.append(keybind("W-Period", exec_action("aequalyn-qs-ipc call emoji toggle")))
+kb.append(keybind("W-A-n", exec_action("aequalyn-qs-ipc call notes toggle")))
+kb.append(keybind("W-S-Escape", exec_action("aequalyn-qs-ipc call sysmon toggle")))
+kb.append(keybind("W-A-t", exec_action("aequalyn-qs-ipc call timer toggle")))
+kb.append(keybind("W-A-k", exec_action("aequalyn-qs-ipc call aequalyn page keybinds")))
+kb.append(keybind("W-A-l", exec_action("aequalyn-qs-ipc call aequalyn page arrange")))
+kb.append(keybind("W-S-p", exec_action("aequalyn-qs-ipc call colorPicker pick")))
+kb.append(keybind("W-A-x", exec_action("aequalyn-qs-ipc call screenText capture")))
+kb.append(keybind("W-q", '<action name="Close" />'))
+kb.append(keybind("W-f", '<action name="ToggleMaximize" />'))
+kb.append(keybind("W-S-f", '<action name="ToggleFullscreen" />'))
+kb.append(keybind("W-Left", '<action name="SnapToEdge" direction="left" />'))
+kb.append(keybind("W-Right", '<action name="SnapToEdge" direction="right" />'))
+kb.append(keybind("W-Up", '<action name="SnapToEdge" direction="up" />'))
+kb.append(keybind("W-Down", '<action name="SnapToEdge" direction="down" />'))
+kb.append(keybind("W-S-Left", '<action name="SnapToEdge" direction="up-left" combine="yes" />'))
+kb.append(keybind("W-S-Right", '<action name="SnapToEdge" direction="up-right" combine="yes" />'))
+# Workspace navigation stays labwc-NATIVE so `wtype`-driven re-entry cannot loop:
+# LabwcService.activateWorkspace() synthesizes Super+N (wtype) to make labwc
+# switch; if W-N keybinds were shell-mediated (goto -> activateWorkspace ->
+# wtype -> W-N ...) that would re-enter forever. Bar sync comes from the shell
+# calling activateWorkspace itself for scroll/gesture, NOT from re-binding W-N.
+kb.append(keybind("W-Page_Down", exec_action("aequalyn-labwc-workspace next")))
+kb.append(keybind("W-Page_Up", exec_action("aequalyn-labwc-workspace prev")))
+kb.append(keybind("W-S-Page_Down", '<action name="SendToDesktop" to="right" follow="no" />'))
+kb.append(keybind("W-S-Page_Up", '<action name="SendToDesktop" to="left" follow="no" />'))
+kb.append(keybind("W-S-m", exec_action("aequalyn-qs-ipc call power toggle")))
+for i in ["1","2","3","4","5","6","7","8","9"]:
+    kb.append(keybind(f"W-{i}", f'<action name="GoToDesktop" to="{i}" />'))
+    kb.append(keybind(f"W-S-{i}", f'<action name="SendToDesktop" to="{i}" follow="no" />'))
+kb.append(keybind("Print", exec_action("grim -g \"$(slurp)\" - | wl-copy")))
+kb.append(keybind("S-Print", exec_action("grim - | wl-copy")))
+kb.append(keybind("A-Print", exec_action("grim -g \"$(slurp -o)\" - | wl-copy")))
+kb.append(keybind("W-Print", exec_action("grim - | wl-copy")))
+kb.append(keybind("W-C-s", exec_action("aequalyn-screenshot region-clip")))
+kb.append(keybind("W-C-S-s", exec_action("aequalyn-screenshot screen-clip")))
+kb.append(keybind("XF86SelectiveScreenshot", exec_action("aequalyn-screenshot region-clip")))
+kb.append(keybind("XF86AudioRaiseVolume", exec_action("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+")))
+kb.append(keybind("XF86AudioLowerVolume", exec_action("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")))
+kb.append(keybind("XF86AudioMute", exec_action("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")))
+kb.append(keybind("XF86AudioMicMute", exec_action("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle")))
+kb.append(keybind("XF86AudioStop", exec_action("playerctl stop")))
+kb.append(keybind("XF86AudioPlay", exec_action("playerctl play-pause")))
+kb.append(keybind("XF86AudioNext", exec_action("playerctl next")))
+kb.append(keybind("XF86AudioPrev", exec_action("playerctl previous")))
+kb.append(keybind("XF86MonBrightnessUp", exec_action("brightnessctl -e4 -n2 set 5%+")))
+kb.append(keybind("XF86MonBrightnessDown", exec_action("brightnessctl -e4 -n2 set 5%-")))
+
+keybinds_xml = "\n".join(kb)
+keybinds_xml = "\n".join(kb)
+
+deco = lab.get("windowDecoration", {}) or {}
+_titlebar = []
+_layout = str(lab.get("titlebarLayout", deco.get("titlebarLayout", "icon:iconify,max,close")))
+if _layout != "":
+    _titlebar.append('      <layout>{}</layout>'.format(xml_escape(_layout)))
+_show_title = lab.get("showTitle", deco.get("showTitle", True))
+_titlebar.append('      <showTitle>{}</showTitle>'.format("yes" if _show_title in (True, "yes", "true", 1, "1", "on") else "no"))
+theme_extra = []
+if _titlebar:
+    theme_extra.append('    <titlebar>')
+    theme_extra.extend(_titlebar)
+    theme_extra.append('    </titlebar>')
+_keep_border = lab.get("keepBorder", deco.get("keepBorder", True))
+theme_extra.append('    <keepBorder>{}</keepBorder>'.format("yes" if _keep_border in (True, "yes", "true", 1, "1", "on") else "no"))
+_max_dec = str(lab.get("maximizedDecoration", deco.get("maximizedDecoration", "titlebar")))
+theme_extra.append('    <maximizedDecoration>{}</maximizedDecoration>'.format("none" if _max_dec == "none" else "titlebar"))
+_drop = lab.get("dropShadows", deco.get("dropShadows", False))
+theme_extra.append('    <dropShadows>{}</dropShadows>'.format("yes" if _drop in (True, "yes", "true", 1, "1", "on") else "no"))
+
+lines = [
+    '<?xml version="1.0"?>',
+    '<labwc_config>',
+    '  <core>',
+    '    <gap>{}</gap>'.format(gaps),
+    '    <decoration>server</decoration>',
+    '  </core>',
+    '  <theme>',
+    '    <name>Aequalyn</name>',
+    '    <cornerRadius>{}</cornerRadius>'.format(rounding),
+    *theme_extra,
+    '  </theme>',
+    '  <desktops number="{}">'.format(workspace_count),
+    '    <popupTime>0</popupTime>',
+    '  </desktops>',
+    '  <mouse>',
+    '    <default />',
+    '    <context name="Desktop">',
+    # Rebind labwc's default scroll-on-desktop workspace switch to shell-mediated
+    # aequalyn-labwc-workspace so LabwcService + the bar stay in sync. Unbind the
+    # built-in native scroll binds first (empty mousebind removes them).
+    '      <mousebind direction="Up" action="Scroll" />',
+    '      <mousebind direction="Down" action="Scroll" />',
+    '      <mousebind direction="Up" action="Scroll">',
+    '        <action name="Execute" command="aequalyn-labwc-workspace prev" />',
+    '      </mousebind>',
+    '      <mousebind direction="Down" action="Scroll">',
+    '        <action name="Execute" command="aequalyn-labwc-workspace next" />',
+    '      </mousebind>',
+    '    </context>',
+    '  </mouse>',
+    '  <keyboard>',
+    keybinds_xml,
+    '  </keyboard>',
+    '  <windowRules />',
+    '</labwc_config>',
+]
+
+OUT.parent.mkdir(parents=True, exist_ok=True)
+rendered = "\n".join(lines) + "\n"
+if DRY:
+    print(rendered, end="")
+else:
+    tmp = OUT.with_suffix(".xml.tmp")
+    tmp.write_text(rendered)
+    os.replace(tmp, OUT)
+    print(f"wrote {OUT}")
+
+palette_path = CONF / "aequalyn" / "lock-palette.json"
+theme_dir = Path.home() / ".themes" / "Aequalyn" / "openbox-3"
+theme_dir.mkdir(parents=True, exist_ok=True)
+theme_out = theme_dir / "themerc"
+palette_path = CONF / "aequalyn" / "lock-palette.json"
+if palette_path.is_file():
+    try:
+        palette = json.loads(palette_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError):
+        palette = {}
+else:
+    palette = {}
+def g(k, d="#000000"):
+    v = palette.get(k, d)
+    return str(v).strip() if v is not None else d
+bgBase=g("bgBase"); bgSurface=g("bgSurface", bgBase); bgSelected=g("bgSelected", bgSurface)
+bgBorder=g("bgBorder", bgBase); textPrimary=g("textPrimary"); textMuted=g("textMuted", textPrimary)
+accentPrimary=g("accentPrimary", textPrimary)
+doc = Path("/usr/share/doc/labwc/themerc")
+if doc.is_file():
+    lines = doc.read_text(encoding="utf-8").splitlines()
+    repl = {
+        "window.active.border.color:": bgBorder,
+        "window.inactive.border.color:": bgBorder,
+        "window.active.title.bg.color:": bgSurface,
+        "window.inactive.title.bg.color:": bgBase,
+        "window.active.label.text.color:": textPrimary,
+        "window.inactive.label.text.color:": textPrimary,
+        "menu.border.color:": bgBorder,
+        "menu.items.bg.color:": bgBase,
+        "menu.items.text.color:": textPrimary,
+        "menu.items.active.bg.color:": bgSelected,
+        "menu.items.active.text.color:": textPrimary,
+        "menu.title.bg.color:": bgSurface,
+        "menu.title.text.color:": textPrimary,
+        "menu.separator.color:": textMuted,
+        "osd.bg.color:": bgBase,
+        "osd.border.color:": bgBorder,
+        "osd.label.text.color:": textPrimary,
+    }
+    out_lines = []
+    for line in lines:
+        stripped = line.strip()
+        key = stripped.split(":", 1)[0] + ":" if ":" in stripped and not stripped.startswith("#") else None
+        if key in repl:
+            out_lines.append(key + " " + repl[key])
+        else:
+            out_lines.append(line)
+    lines = out_lines
+else:
+    lines = [
+        "# Generated by aequalyn-labwc-apply. Do not edit.",
+        "menu.items.bg: Solid",
+        "menu.items.bg.color: " + bgBase,
+        "menu.items.text.color: " + textPrimary,
+        "menu.items.active.bg: Solid",
+        "menu.items.active.bg.color: " + bgSelected,
+        "menu.items.active.text.color: " + textPrimary,
+        "menu.title.bg: Solid",
+        "menu.title.bg.color: " + bgSurface,
+        "menu.title.text.color: " + textPrimary,
+        "menu.border.color: " + bgBorder,
+        "menu.separator.color: " + textMuted,
+        "osd.bg: Solid",
+        "osd.bg.color: " + bgBase,
+        "osd.border.color: " + bgBorder,
+        "osd.label.text.color: " + textPrimary,
+    ]
+theme_out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(f"wrote {theme_out}")
+
+
+if palette_path.is_file():
+    try:
+        palette = json.loads(palette_path.read_text(encoding="utf-8"))
+        theme_out = CONF / "labwc" / "themerc-override"
+        theme_out.parent.mkdir(parents=True, exist_ok=True)
+        def g(k, d="#000000"):
+            v = palette.get(k, d)
+            return str(v).strip() if v is not None else d
+        bgBase = g("bgBase"); bgSurface = g("bgSurface", bgBase); bgSelected = g("bgSelected", bgSurface)
+        bgBorder = g("bgBorder", bgBase); textPrimary = g("textPrimary"); textMuted = g("textMuted", textPrimary)
+        lines = [
+            "# Generated by aequalyn-labwc-apply. Do not edit.",
+            "menu.items.bg: Solid",
+            "menu.items.bg.color: " + bgBase,
+            "menu.items.text.color: " + textPrimary,
+            "menu.items.active.bg: Solid",
+            "menu.items.active.bg.color: " + bgSelected,
+            "menu.items.active.text.color: " + textPrimary,
+            "menu.title.bg: Solid",
+            "menu.title.bg.color: " + bgSurface,
+            "menu.title.text.color: " + textPrimary,
+            "menu.border.color: " + bgBorder,
+            "menu.separator.color: " + textMuted,
+            "osd.bg: Solid",
+            "osd.bg.color: " + bgBase,
+            "osd.border.color: " + bgBorder,
+            "osd.label.text.color: " + textPrimary,
+        ]
+        theme_out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"wrote {theme_out}")
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"theme override skipped: {exc}")

@@ -245,6 +245,10 @@ if [[ $RUNNER == niri ]]; then
     if command -v aequalyn-niri-keys >/dev/null 2>&1; then
         aequalyn-niri-keys >/dev/null 2>&1 || log "aequalyn-niri-keys failed"
     fi
+elif [[ $RUNNER == labwc ]]; then
+    if command -v aequalyn-labwc-apply >/dev/null 2>&1; then
+        aequalyn-labwc-apply >/dev/null 2>&1 || log "aequalyn-labwc-apply failed"
+    fi
     # niri integrates X11 apps through xwayland-satellite; start it before the
     # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then
@@ -257,6 +261,8 @@ if [[ $RUNNER == niri ]]; then
     if command -v aequalyn-idle-niri >/dev/null 2>&1; then
         aequalyn-idle-niri >/dev/null 2>&1 || log "aequalyn-idle-niri failed"
     fi
+elif [[ $RUNNER == labwc ]] && command -v aequalyn-idle-labwc >/dev/null 2>&1; then
+    aequalyn-idle-labwc >/dev/null 2>&1 || log "aequalyn-idle-labwc failed"
 elif command -v aequalyn-idle >/dev/null 2>&1; then
     aequalyn-idle >/dev/null 2>&1 || log "aequalyn-idle failed"
 elif command -v hypridle >/dev/null 2>&1; then

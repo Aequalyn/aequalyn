@@ -20,7 +20,7 @@ main() {
     local run marker state here launcher runner
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
-    [[ $runner == niri || $runner == hyprland ]] || runner=hyprland
+    [[ $runner == niri || $runner == hyprland || $runner == labwc ]] || runner=hyprland
     export AEQUALYN_COMPOSITOR="$runner"
     run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     marker=$run/aequalyn-relogin
@@ -31,6 +31,8 @@ main() {
         if [[ $runner == niri ]]; then
             if command -v niri-session >/dev/null 2>&1; then niri-session "$@" &
             else niri --session "$@" & fi
+        elif [[ $runner == labwc ]]; then
+            labwc "$@" &
         else
             # Hyprland itself, not start-hyprland: that watchdog aborts
             # ("Resource deadlock avoided") when SIGTERM reaches it at log

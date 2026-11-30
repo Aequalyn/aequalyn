@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Launch the labwc variant of the Aequalyn shell under the one watchdog.
+set -euo pipefail
+export AEQUALYN_COMPOSITOR=labwc
+export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-labwc}
+export QS_CONFIG_PATH="$AEQUALYN_QS_CONFIG"
+
+# A previous session can leave a shell whose parent is no longer pid 1
+# (for example reparented to the user manager). Drop every quickshell that
+# belongs to this config before starting, so two bars can never accumulate.
+for p in $(pgrep -x qs 2>/dev/null || true); do
+    args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+    case "$args" in
+        *quickshell-labwc*) kill -TERM "$p" 2>/dev/null || true ;;
+    esac
+done
+sleep 0.2
+for p in $(pgrep -x qs 2>/dev/null || true); do
+    args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+    case "$args" in
+        *quickshell-labwc*) kill -KILL "$p" 2>/dev/null || true ;;
+    esac
+done
+
+exec aequalyn-watchdog "$@"

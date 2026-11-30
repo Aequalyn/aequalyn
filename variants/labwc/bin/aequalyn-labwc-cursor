@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# aequalyn-labwc-cursor -- cursor theme/size for labwc (environment file).
+set -uo pipefail
+DIR=${XDG_CONFIG_HOME:-$HOME/.config}/labwc
+OUT=$DIR/environment
+case "${1:-status}" in
+    status)
+        printf '%s\n' '{"effects":false,"reason":"labwc has no cursor-position IPC","theme":"from environment","size":"from environment"}'
+        ;;
+    apply)
+        [[ $# -ge 3 ]] || { echo "usage: aequalyn-labwc-cursor apply <theme> <size>" >&2; exit 2; }
+        theme=${2//\"/}; size=$3
+        [[ $size =~ ^[0-9]+$ ]] || size=24
+        mkdir -p "$DIR"
+        # Preserve other environment lines if present.
+        tmp=$(mktemp)
+        if [[ -f "$OUT" ]]; then
+            grep -v -E '^(XCURSOR_THEME|XCURSOR_SIZE)=' "$OUT" > "$tmp" 2>/dev/null || true
+        fi
+        printf 'XCURSOR_THEME=%s\nXCURSOR_SIZE=%s\n' "$theme" "$size" >> "$tmp"
+        mv -f "$tmp" "$OUT"
+        echo ok
+        ;;
+    *) echo "usage: aequalyn-labwc-cursor {status|apply <theme> <size>}" >&2; exit 2 ;;
+esac

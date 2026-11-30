@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""aequalyn-labwc-theme -- write labwc themerc-override from an Aequalyn palette."""
+import json, os, subprocess, sys
+from pathlib import Path
+
+src = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None
+if src is None:
+    data = json.load(sys.stdin)
+else:
+    # Allow a file path or a JSON string.
+    try:
+        data = json.loads(src)
+    except json.JSONDecodeError:
+        with open(src, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+def g(k, d="#000000"):
+    v = data.get(k, d)
+    return str(v).strip() if v is not None else d
+
+bgBase = g("bgBase")
+bgSurface = g("bgSurface", bgBase)
+bgHover = g("bgHover", bgSurface)
+bgSelected = g("bgSelected", bgHover)
+bgBorder = g("bgBorder", bgBase)
+textPrimary = g("textPrimary")
+textSecondary = g("textSecondary", textPrimary)
+textMuted = g("textMuted", textSecondary)
+accentPrimary = g("accentPrimary", textPrimary)
+accentRed = g("accentRed", accentPrimary)
+accentCyan = g("accentCyan", accentPrimary)
+accentGreen = g("accentGreen", accentPrimary)
+accentOrange = g("accentOrange", accentPrimary)
+
+conf = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+out = conf / "labwc" / "themerc-override"
+# Window-decoration customisation (Control Center editor). Stored in
+# settings.json `labwc.windowDecoration`; keys are labwc themerc names
+# (window.button.width, window.active.title.bg.color, border.width, ...).
+custom = {}
+_settings = conf / "aequalyn" / "settings.json"
+if _settings.is_file():
+    try:
+        _lab = json.loads(_settings.read_text(encoding="utf-8")).get("labwc", {}) or {}
+        custom = _lab.get("windowDecoration", {}) or {}
+    except (OSError, ValueError, json.JSONDecodeError):
+        custom = {}
+out.parent.mkdir(parents=True, exist_ok=True)
+theme_dir = Path.home() / ".themes" / "Aequalyn" / "openbox-3"
+theme_dir.mkdir(parents=True, exist_ok=True)
+theme_out = theme_dir / "themerc"
+doc = Path("/usr/share/doc/labwc/themerc")
+
+if doc.is_file():
+    lines = doc.read_text(encoding="utf-8").splitlines()
+    repl = {
+        # active window highlighted with the accent; inactive uses the border.
+        # inactive labels dimmed (textSecondary/textMuted) -- helps light themes.
+        "window.active.border.color:": accentPrimary,
+        "window.inactive.border.color:": bgBorder,
+        # titlebar uses the theme base color PLUS an accent gradient so it
+        # pops out (esp. on light themes): active titlebar = Vertical gradient
+        # bgBase -> accentPrimary; inactive titlebar = solid bgBase. Label/border
+        # contrast is preserved. `window.*.title.bg` is left untouched.
+        "window.active.title.bg.color:": bgBase,
+        "window.inactive.title.bg.color:": bgBase,
+        "window.active.title.bg:": "Gradient Vertical",
+        "window.inactive.title.bg:": "Solid",
+        "window.active.title.bg.colorTo:": accentPrimary,
+        "window.active.label.text.color:": textPrimary,
+        "window.inactive.label.text.color:": textSecondary,
+        "window.active.indicator.toggled-keybind.color:": accentPrimary,
+        # titlebar buttons: ink from text; inactive dimmed; close -> accentRed;
+        # hover background from bgHover. (per-type supported too)
+        "window.active.button.unpressed.image.color:": textPrimary,
+        "window.inactive.button.unpressed.image.color:": textMuted,
+        "window.active.button.close.unpressed.image.color:": accentRed,
+        "window.inactive.button.close.unpressed.image.color:": textMuted,
+        "window.button.hover.bg.color:": bgHover,
+        "menu.border.color:": bgBorder,
+        "menu.items.bg.color:": bgBase,
+        "menu.items.text.color:": textPrimary,
+        "menu.items.active.bg.color:": bgSelected,
+        "menu.items.active.text.color:": textPrimary,
+        "menu.title.bg.color:": bgSurface,
+        "menu.title.text.color:": textPrimary,
+        "menu.separator.color:": textMuted,
+        "osd.bg.color:": bgBase,
+        "osd.border.color:": bgBorder,
+        "osd.label.text.color:": textPrimary,
+    }
+    out_lines = []
+    seen = set()
+    for line in lines:
+        stripped = line.strip()
+        key = stripped.split(":", 1)[0] + ":" if ":" in stripped and not stripped.startswith("#") else None
+        if key in repl:
+            out_lines.append(key + " " + repl[key])
+            seen.add(key)
+        else:
+            out_lines.append(line)
+    # labwc supports keys not in the shipped template. Append palette-derived
+    # repl keys that weren't present as uncommented lines.
+    seen_now = set()
+    for line in out_lines:
+        stripped = line.strip()
+        if ":" in stripped and not stripped.startswith("#"):
+            seen_now.add(stripped.split(":", 1)[0] + ":")
+    for k, v in repl.items():
+        if k not in seen_now:
+            out_lines.append(k + " " + v)
+    # apply user customisation LAST so it overrides everything, replacing any
+    # existing line and appending keys not present.
+    for k, v in custom.items():
+        key = str(k).rstrip(":")
+        if not key:
+            continue
+        ck = key + ":"
+        cv = str(v)
+        replaced = False
+        for i, line in enumerate(out_lines):
+            stripped = line.strip()
+            if stripped.split(":", 1)[0] + ":" == ck and not stripped.startswith("#"):
+                out_lines[i] = ck + " " + cv
+                replaced = True
+        if not replaced:
+            out_lines.append(ck + " " + cv)
+    lines = out_lines
+else:
+    lines = [
+        "# Generated by aequalyn-labwc-theme. Do not edit.",
+        "menu.items.bg: Solid",
+        "menu.items.bg.color: " + bgBase,
+        "menu.items.text.color: " + textPrimary,
+        "menu.items.active.bg: Solid",
+        "menu.items.active.bg.color: " + bgSelected,
+        "menu.items.active.text.color: " + textPrimary,
+        "menu.title.bg: Solid",
+        "menu.title.bg.color: " + bgSurface,
+        "menu.title.text.color: " + textPrimary,
+        "menu.border.color: " + bgBorder,
+        "menu.separator.color: " + textMuted,
+        "osd.bg: Solid",
+        "osd.bg.color: " + bgBase,
+        "osd.border.color: " + bgBorder,
+        "osd.label.text.color: " + textPrimary,
+    ]
+out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+theme_out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(f"wrote {out}")
+print(f"wrote {theme_out}")
+try:
+    subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except (OSError, subprocess.SubprocessError):
+    pass

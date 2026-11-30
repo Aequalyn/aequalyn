@@ -5,20 +5,17 @@
 set -euo pipefail
 
 detect() {
-    # The compositor actually driving this session wins over anything
-    # inherited: a NIRI_SOCKET left over from an earlier niri login must not
-    # select the niri shell under Hyprland.
-    if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} \
-          || ${XDG_CURRENT_DESKTOP:-} == Hyprland \
-          || ${XDG_CURRENT_DESKTOP:-} == hyprland ]]; then
-        echo hyprland
-    elif [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]]; then
+    if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]]; then
         echo niri
+    elif [[ ${XDG_CURRENT_DESKTOP:-} == labwc || ${AEQUALYN_COMPOSITOR:-} == labwc ]]; then
+        echo labwc
+    elif [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+        echo hyprland
     else
         local s=${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/settings.json
         local r
         r=$(jq -r '.session.compositor // "hyprland"' "$s" 2>/dev/null || true)
-        [[ $r == niri || $r == hyprland ]] || r=hyprland
+        [[ $r == niri || $r == hyprland || $r == labwc ]] || r=hyprland
         echo "$r"
     fi
 }
@@ -30,6 +27,7 @@ case "${1:-}" in
     --config-dir)
         case "$runner" in
             niri)     echo "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-niri" ;;
+            labwc)    echo "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-labwc" ;;
             hyprland) echo "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell" ;;
         esac ;;
     --data-dir)
@@ -37,14 +35,18 @@ case "${1:-}" in
     --outputs)
         if [[ $runner == niri ]] && command -v niri >/dev/null 2>&1; then
             niri msg --json outputs 2>/dev/null | jq -r 'keys[]' 2>/dev/null
+        elif [[ $runner == labwc ]] && command -v wlr-randr >/dev/null 2>&1; then
+            wlr-randr --json 2>/dev/null | jq -r '.[].name' 2>/dev/null
         elif command -v hyprctl >/dev/null 2>&1; then
             hyprctl monitors -j 2>/dev/null | jq -r '.[].name' 2>/dev/null
         fi ;;
     --reload)
-        if [[ $runner == niri ]]; then niri msg action reload-config >/dev/null 2>&1 || true
+        if [[ $runner == niri ]]; then niri msg action load-config-file >/dev/null 2>&1 || true
+        elif [[ $runner == labwc ]]; then labwc --reconfigure >/dev/null 2>&1 || true
         else hyprctl reload >/dev/null 2>&1 || true; fi ;;
     --stop)
         if [[ $runner == niri ]]; then niri msg action quit --skip-confirmation >/dev/null 2>&1 || true
+        elif [[ $runner == labwc ]]; then pkill -x labwc >/dev/null 2>&1 || true
         else hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || true; fi ;;
     *) echo "usage: aequalyn-compositor [--shell-bin|--config-dir|--data-dir|--outputs|--reload|--stop]" >&2; exit 2 ;;
 esac

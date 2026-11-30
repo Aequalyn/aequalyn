@@ -15,7 +15,7 @@ if [[ -z $pid || ! $pid =~ ^[0-9]+$ ]]; then
     for p in $(pgrep -x qs || true); do
         args=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
         case "$args" in
-            *quickshell-niri*|*"$HOME/.config/quickshell "*) pid=$p; break ;;
+            *quickshell-labwc*|*quickshell-niri*|*"$HOME/.config/quickshell "*) pid=$p; break ;;
         esac
     done
 fi

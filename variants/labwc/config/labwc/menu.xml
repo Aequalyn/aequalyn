@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<openbox_menu>
+  <menu id="root-menu" label="Aequalyn">
+    <item label="Terminal">
+      <action name="Execute" command="kitty" />
+    </item>
+    <item label="Files">
+      <action name="Execute" command="nautilus --new-window" />
+    </item>
+    <item label="Browser">
+      <action name="Execute" command="chromium" />
+    </item>
+    <separator />
+    <item label="App launcher">
+      <action name="Execute" command="aequalyn-qs-ipc call launcher toggle" />
+    </item>
+    <item label="Control center">
+      <action name="Execute" command="aequalyn-qs-ipc call aequalyn settings" />
+    </item>
+    <item label="Themes">
+      <action name="Execute" command="aequalyn-qs-ipc call atelier toggle themes" />
+    </item>
+    <item label="Wallpapers">
+      <action name="Execute" command="aequalyn-qs-ipc call atelier toggle wallpapers" />
+    </item>
+    <item label="Screenshot region">
+      <action name="Execute" command="aequalyn-screenshot region-clip" />
+    </item>
+    <separator />
+    <item label="Arrange screens">
+      <action name="Execute" command="aequalyn-qs-ipc call monitors toggle" />
+    </item>
+    <item label="Keyboard shortcuts">
+      <action name="Execute" command="aequalyn-qs-ipc call aequalyn page keybinds" />
+    </item>
+    <separator />
+    <item label="Reconfigure labwc">
+      <action name="Execute" command="labwc --reconfigure" />
+    </item>
+    <item label="Log out">
+      <action name="Execute" command="aequalyn-logout" />
+    </item>
+  </menu>
+</openbox_menu>

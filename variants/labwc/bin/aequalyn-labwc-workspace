@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""aequalyn-labwc-workspace -- switch labwc workspace via shell IPC.
+
+Switching through the shell (not labwc's native GoToDesktop) keeps
+LabwcService.focusedWorkspace in sync, so the bar's active workspace pill
+reflects the real workspace after a gesture or key-driven switch.
+
+Usage:
+    aequalyn-labwc-workspace next   # switch to the next workspace
+    aequalyn-labwc-workspace prev   # switch to the previous workspace
+"""
+import json
+import os
+import sys
+import time
+import fcntl
+import subprocess
+
+# A single physical scroll on a touchpad emits a stream of scroll events, and a
+# 3-finger swipe can emit both swipe + scroll. Without throttling, each event
+# spawns aequalyn-labwc-workspace which would advance one workspace -> the bar
+# "loops". Serialize with flock + a debounce timestamp shared across processes.
+DEBOUNCE_MS = 220
+LOCKFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "aequalyn-labwc-workspace.lock")
+
+
+def ipc_call(target, fn, *args):
+    # Use aequalyn-qs-ipc so the running shell is found by PID regardless of
+    # which Quickshell config name is active (labwc vs niri).
+    cmd = ["aequalyn-qs-ipc", "call", target, fn] + [str(a) for a in args]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    return result.stdout.strip()
+
+
+def main():
+    direction = sys.argv[1] if len(sys.argv) > 1 else "next"
+    if direction not in ("next", "prev"):
+        print("usage: aequalyn-labwc-workspace next|prev", file=sys.stderr)
+        sys.exit(2)
+
+    now_ms = time.time() * 1000.0
+    lock_fd = open(LOCKFILE, "a+")
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    try:
+        lock_fd.seek(0)
+        last = float(lock_fd.read().strip() or "0")
+        if now_ms - last < DEBOUNCE_MS:
+            return  # collapse the scroll stream / swipe+scroll double-fire
+        lock_fd.seek(0); lock_fd.truncate(); lock_fd.write(str(now_ms)); lock_fd.flush()
+    except (ValueError, OSError):
+        pass
+
+    # re-read state under the lock so serialized calls compute from current workspace
+    state_raw = ipc_call("labwc", "state")
+    try:
+        state = json.loads(state_raw)
+    except (ValueError, json.JSONDecodeError):
+        print("could not parse labwc state: " + state_raw, file=sys.stderr)
+        sys.exit(1)
+
+    workspaces = state.get("workspaces") or []
+    ids = [int(w["id"]) for w in workspaces if "id" in w]
+    if not ids:
+        print("no workspaces found", file=sys.stderr)
+        sys.exit(1)
+
+    active = [int(w["id"]) for w in workspaces if w.get("active")]
+    current_id = active[0] if active else ids[0]
+    idx = ids.index(current_id)
+
+    if direction == "next":
+        target_id = ids[(idx + 1) % len(ids)]
+    else:
+        target_id = ids[(idx - 1) % len(ids)]
+
+    ipc_call("labwc", "goto", target_id)
+
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+    lock_fd.close()
+
+
+if __name__ == "__main__":
+    main()
