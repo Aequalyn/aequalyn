@@ -158,6 +158,7 @@ install_shell_variant() {
 }
 install_shell_variant hyprland "$TARGET/.config/quickshell"
 install_shell_variant niri "$TARGET/.config/quickshell-niri"
+install_shell_variant labwc "$TARGET/.config/quickshell-labwc"
 
 # First-run seeds for the niri shell: the same theme/wallpaper choice as the
 # Hyprland shell, so switching sessions never starts with a different look.
@@ -167,6 +168,39 @@ for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
     mkdir -p "$(dirname "$TARGET/.config/quickshell-niri/$_keep")"
     [[ -f "$TARGET/.config/quickshell-niri/$_keep" ]] || cp "$_seed" "$TARGET/.config/quickshell-niri/$_keep"
 done
+
+# First-run seeds for the labwc shell: same theme/wallpaper choice.
+for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
+    _seed="$ROOT/config/quickshell/$_keep"
+    [[ -f $_seed ]] || continue
+    mkdir -p "$(dirname "$TARGET/.config/quickshell-labwc/$_keep")"
+    [[ -f "$TARGET/.config/quickshell-labwc/$_keep" ]] || cp "$_seed" "$TARGET/.config/quickshell-labwc/$_keep"
+done
+
+# Mirror the finished first-run state into the labwc shell, like niri.
+for _keep in theme.conf wallpaper.conf; do
+    _src="$TARGET/.config/quickshell/$_keep"
+    _dst="$TARGET/.config/quickshell-labwc/$_keep"
+    mkdir -p "$(dirname "$_dst")"
+    if [[ -f $_src && ! -f $_dst ]]; then
+        cp "$_src" "$_dst"
+    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+        rm -f "$_dst"
+    fi
+done
+
+# The labwc compositor config (autostart, environment, menu) is shipped by the
+# variant. Install it on a fresh home; never clobber a user's edits.
+_labwc_cfg="$TARGET/.config/labwc"
+mkdir -p "$_labwc_cfg"
+for _f in autostart environment menu.xml; do
+    _src="$ROOT/variants/labwc/config/labwc/$_f"
+    [[ -f "$_src" ]] || continue
+    if [[ ! -f "$_labwc_cfg/$_f" ]]; then
+        cp "$_src" "$_labwc_cfg/$_f"
+    fi
+done
+[[ -f "$_labwc_cfg/autostart" ]] && chmod 755 "$_labwc_cfg/autostart"
 
 # The niri compositor config is a thin include shipped by the niri shell
 # variant. Machine-specific files (env, look, colours, keys, outputs, cursor)
@@ -443,6 +477,18 @@ for _keep in theme.conf wallpaper.conf; do
     fi
 done
 
+# Mirror into the labwc shell too.
+for _keep in theme.conf wallpaper.conf; do
+    _src="$TARGET/.config/quickshell/$_keep"
+    _dst="$TARGET/.config/quickshell-labwc/$_keep"
+    mkdir -p "$(dirname "$_dst")"
+    if [[ -f $_src && ! -f $_dst ]]; then
+        cp "$_src" "$_dst"
+    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+        rm -f "$_dst"
+    fi
+done
+
 # 4b. Themes (folder themes with palettes + backgrounds). Packaged installs
 #     ship them in /usr/share/aequalyn/themes; a home install keeps a copy in
 #     ~/.local/share/aequalyn/themes. User themes live in
@@ -542,6 +588,18 @@ if [[ -n "$OWNER" ]]; then
 elif [[ $SKEL -eq 0 && $EUID -eq 0 && -n "${SUDO_USER:-}" ]]; then
     u=$(id -u "$SUDO_USER" 2>/dev/null || true); g=$(id -g "$SUDO_USER" 2>/dev/null || true)
     [[ -n "$u" && -n "$g" ]] && chown -R "$u:$g" "$TARGET/.config" "$TARGET/.local" "$TARGET/Pictures" 2>/dev/null || true
+fi
+
+# labwc session entry: make the greeter offer it on this machine (root installs
+# only; per-user updates get it through the migration that ships with Aequalyn).
+if [[ $EUID -eq 0 ]]; then
+    _labwc_desktop="$ROOT/variants/labwc/assets/wayland-sessions/aequalyn-labwc.desktop"
+    if [[ -f "$_labwc_desktop" ]]; then
+        mkdir -p /usr/share/wayland-sessions /etc/wayland-sessions
+        install -Dm644 "$_labwc_desktop" /usr/share/wayland-sessions/aequalyn-labwc.desktop
+        install -Dm644 "$_labwc_desktop" /etc/wayland-sessions/aequalyn-labwc.desktop
+        info "labwc session entry -> /usr/share/wayland-sessions and /etc/wayland-sessions"
+    fi
 fi
 
 info "done. Start with: qs -n -d   (or log into the Aequalyn Hyprland session)"
