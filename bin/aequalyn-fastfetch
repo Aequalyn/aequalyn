@@ -291,9 +291,22 @@ def logo_height(item):
         return 0
 
 
+def resolve(logo, ids):
+    """a logo chosen before the gallery was tidied up, as the one that took its place: the bold
+    mark became the mark, and the shade and classic styles the solid one"""
+    if logo in ids:
+        return logo
+    new = re.sub(r"^bold-", "mark-", logo)
+    new = re.sub(r"-(shade|ascii)$", "-half", new)
+    return new if new in ids else DEFAULT["logo"]
+
+
 def apply(s):
     items = {i["id"]: i for i in catalog()}
-    item = items.get(s["logo"]) or items[DEFAULT["logo"]]
+    if s["logo"] not in items:
+        s["logo"] = resolve(s["logo"], items)
+        save(s)
+    item = items[s["logo"]]
     try:
         cfg = json.loads(strip_comments(CONFIG.read_text()))
     except OSError:
@@ -327,6 +340,7 @@ def main(argv):
     cmd, args = argv[0], argv[1:]
     if cmd == "list":
         s, out = state(), []
+        s["logo"] = resolve(s["logo"], {i["id"] for i in catalog()})
         for i in catalog():
             row = {k: i[k] for k in ("id", "name", "group", "style", "kind") if k in i}
             row["path"] = str(FF / ("logos/" + i["file"] if not i["file"].startswith("../") else i["file"][3:]))

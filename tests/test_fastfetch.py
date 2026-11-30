@@ -151,6 +151,13 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, str(CLI), "run"], env=env)
     check((home / "ff-args").read_text().split() == ["ARGS"], "on the left, run is plain fastfetch")
     run(home, "position", "auto")
+    # a logo that left the gallery becomes the one that took its place
+    for old_id, new_id in (("bold-shade", "mark-half"), ("wordmark-ascii", "wordmark-half"), ("lockup-shade", "lockup-half"), ("gone", "ae")):
+        st = json.loads((home / ".config/aequalyn/fastfetch.json").read_text())
+        st["logo"] = old_id
+        (home / ".config/aequalyn/fastfetch.json").write_text(json.dumps(st))
+        run(home, "apply")
+        check(json.loads((home / ".config/aequalyn/fastfetch.json").read_text())["logo"] == new_id, f"{old_id} becomes {new_id}")
     check(run(home, "set", "nope").returncode != 0, "an unknown logo is refused")
     check(run(home, "color", "pink").returncode != 0, "an unknown colour is refused")
 

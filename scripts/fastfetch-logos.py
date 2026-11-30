@@ -4,8 +4,8 @@
     scripts/fastfetch-logos.py --src <folder of Aequalyn logo PNGs> --builtin <folder of
                                Fastfetch's own logo .txt files> [--out config/fastfetch/logos]
 
-The Aequalyn logos are drawn from the transparent PNGs of the mark, the wordmark and the
-lockup, in five text styles, in one colour that Fastfetch takes from the terminal (so they
+The Aequalyn text logos are drawn from the mark's own geometry and the wordmark's picture
+(the lockup puts the two side by side), as dots, pixels or solid blocks, in one colour that Fastfetch takes from the terminal (so they
 follow the theme); the PNGs themselves are offered as pictures for kitty. Fastfetch's own
 Arch Linux logos are listed by name and need no file: a plain copy of each (colour codes taken out)
 is kept only for the Control Center's previews. catalog.json lists every logo, in order.
@@ -17,24 +17,27 @@ import re
 import shutil
 from pathlib import Path
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw
 
 # what each Aequalyn picture is, and the text logos drawn from it
+# what each text logo is drawn from: the mark from its own geometry (assets/.../ae-mark.svg),
+# the wordmark from its picture, the lockup from both; and how wide it is drawn
 SHAPES = {
-    "mark":     {"file": "aequalyn-mark-mono-light.png", "name": "Mark", "cols": 32},
-    "bold":     {"file": "aequalyn-mark-mono-light.png", "name": "Bold mark", "cols": 32, "grow": 0.035},
-    "small":    {"file": "aequalyn-mark-mono-light.png", "name": "Small mark", "cols": 18},
-    "wordmark": {"file": "aequalyn-wordmark-light.png", "name": "Wordmark", "cols": 46, "top": True},
-    "lockup":   {"file": "aequalyn-lockup-light.png", "name": "Lockup", "cols": 52, "top": True},
+    "mark":          {"from": "mark", "name": "Mark", "cols": 28},
+    "small":         {"from": "mark", "name": "Small mark", "cols": 16},
+    "large":         {"from": "mark", "name": "Large mark", "cols": 40},
+    "wordmark":      {"from": "wordmark", "name": "Wordmark", "cols": 46, "top": True},
+    "wordmark-large": {"from": "wordmark", "name": "Large wordmark", "cols": 64, "top": True},
+    "lockup":        {"from": "lockup", "name": "Mark and wordmark", "cols": 84, "top": True},
 }
-STYLES = {  # style: (name, cell width in pixels, cell height in pixels)
-    "braille":  ("Braille", 2, 4),
-    "blocks":   ("Blocks", 2, 2),
-    "half":     ("Half blocks", 1, 2),
-    "shade":    ("Shade", 1, 1),
-    "ascii":    ("Classic", 1, 1),
+STYLES = {  # style: (name shown, cell width in pixels, cell height in pixels)
+    "braille":  ("Dots", 2, 4),
+    "blocks":   ("Pixels", 2, 2),
+    "half":     ("Solid", 1, 2),
 }
-DRAWN = [(s, st) for s in ("mark", "bold", "wordmark", "lockup") for st in STYLES] + [("small", "braille"), ("small", "half")]
+DRAWN = [(s, st) for s in ("mark", "wordmark", "lockup") for st in STYLES] + \
+        [("small", "half"), ("small", "braille"), ("large", "half"), ("large", "blocks"),
+         ("wordmark-large", "half"), ("wordmark-large", "blocks")]
 PICTURES = [  # (id, file, name, columns wanted, logo above the details); the rows follow the picture
     ("picture-mark", "aequalyn-mark-light.png", "Mark", 22, False),
     ("picture-mark-tile", "aequalyn-mark-dark.png", "Mark on a tile", 22, False),
@@ -62,8 +65,6 @@ BUILTIN = [
     ("arch", "Arch Linux"), ("arch2", "Arch Linux, outline"), ("arch3", "Arch Linux, solid"),
     ("arch_small", "Arch Linux, small"), ("arch_old", "Arch Linux, classic"),
 ]
-RAMP_ASCII = " .:-=+*#%@"
-RAMP_SHADE = " ░▒▓█"
 QUAD = {  # top-left, top-right, bottom-left, bottom-right
     (0, 0, 0, 0): " ", (1, 0, 0, 0): "▘", (0, 1, 0, 0): "▝", (1, 1, 0, 0): "▀",
     (0, 0, 1, 0): "▖", (1, 0, 1, 0): "▌", (0, 1, 1, 0): "▞", (1, 1, 1, 0): "▛",
@@ -72,13 +73,53 @@ QUAD = {  # top-left, top-right, bottom-left, bottom-right
 }
 
 
-def mask_of(path, grow=0.0):
-    """the logo's shape: its alpha, cropped to what is drawn"""
+def mark_mask(scale=8):
+    """the Aequalyn mark from its own geometry (ae-mark.svg: viewBox 100 130 320 200, the shapes
+    moved down 20.5, strokes 29.7 wide): the a's ring and stem, the e's arc, its round end and bar"""
+    w = 29.7 * scale
+    X = lambda v: (v - 100) * scale
+    Y = lambda v: (v + 20.5 - 130) * scale
+    im = Image.new("L", (int(320 * scale), int(200 * scale)), 0)
+    d = ImageDraw.Draw(im)
+    r = 64 * scale
+    for cx in (188.8, 316.8):  # a ring around each centre; the e keeps 40 to 360 degrees of its own
+        box = [X(cx) - r - w / 2, Y(204.8) - r - w / 2, X(cx) + r + w / 2, Y(204.8) + r + w / 2]
+        if cx == 188.8:
+            d.ellipse(box, outline=255, width=int(w))
+        else:
+            d.arc(box, 40, 360, fill=255, width=int(w))
+    ex, ey = X(365.8), Y(245.9)  # the e's round end
+    d.ellipse([ex - w / 2, ey - w / 2, ex + w / 2, ey + w / 2], fill=255)
+    d.rectangle([X(252.8) - w / 2, Y(204.8), X(252.8) + w / 2, Y(283.6)], fill=255)  # the a's stem
+    d.rectangle([X(252.8), Y(204.8) - w / 2, X(380.8), Y(204.8) + w / 2], fill=255)  # the e's bar
+    return im.crop(im.getbbox())
+
+
+def picture_mask(path):
+    """a logo picture's shape: its alpha, cropped to what is drawn"""
     a = Image.open(path).convert("RGBA").getchannel("A")
-    if grow:
-        size = max(3, int(a.width * grow) | 1)
-        a = a.filter(ImageFilter.MaxFilter(size))
     return a.crop(a.getbbox())
+
+
+def lockup_mask(src):
+    """the mark beside the wordmark: a little shorter than the word, centred on it, a third apart"""
+    word = picture_mask(src / "aequalyn-wordmark-light.png")
+    mark = mark_mask()
+    h = round(word.height * 0.85)
+    mark = mark.resize((round(mark.width * h / mark.height), h), Image.LANCZOS)
+    gap = word.height // 3
+    im = Image.new("L", (mark.width + gap + word.width, word.height), 0)
+    im.paste(mark, (0, (word.height - h) // 2))
+    im.paste(word, (mark.width + gap, 0))
+    return im
+
+
+def shape_mask(kind, src):
+    if kind == "mark":
+        return mark_mask()
+    if kind == "wordmark":
+        return picture_mask(src / "aequalyn-wordmark-light.png")
+    return lockup_mask(src)
 
 
 def draw(mask, cols, style):
@@ -102,9 +143,6 @@ def draw(mask, cols, style):
             elif style == "half":
                 t, b = on(c, r * 2), on(c, r * 2 + 1)
                 line += "█" if t and b else "▀" if t else "▄" if b else " "
-            else:
-                ramp = RAMP_SHADE if style == "shade" else RAMP_ASCII
-                line += ramp[min(len(ramp) - 1, px[c, r] * len(ramp) // 256)]
         lines.append(line.rstrip())
     while lines and not lines[0].strip():
         lines.pop(0)
@@ -133,7 +171,7 @@ def main():
     for shape, style in DRAWN:
         s = SHAPES[shape]
         lid = f"{shape}-{style}"
-        art = draw(mask_of(src / s["file"], s.get("grow", 0)), s["cols"], style)
+        art = draw(shape_mask(s["from"], src), s["cols"], style)
         (out / f"{lid}.txt").write_text(art)
         cat.append({"id": lid, "name": s["name"], "group": "aequalyn", "style": STYLES[style][0], "kind": "text",
                     "file": f"{lid}.txt", "top": bool(s.get("top"))})

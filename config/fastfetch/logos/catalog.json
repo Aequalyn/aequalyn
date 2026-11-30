@@ -13,7 +13,7 @@
    "id": "mark-braille",
    "name": "Mark",
    "group": "aequalyn",
-   "style": "Braille",
+   "style": "Dots",
    "kind": "text",
    "file": "mark-braille.txt",
    "top": false
@@ -22,7 +22,7 @@
    "id": "mark-blocks",
    "name": "Mark",
    "group": "aequalyn",
-   "style": "Blocks",
+   "style": "Pixels",
    "kind": "text",
    "file": "mark-blocks.txt",
    "top": false
@@ -31,79 +31,16 @@
    "id": "mark-half",
    "name": "Mark",
    "group": "aequalyn",
-   "style": "Half blocks",
+   "style": "Solid",
    "kind": "text",
    "file": "mark-half.txt",
-   "top": false
-  },
-  {
-   "id": "mark-shade",
-   "name": "Mark",
-   "group": "aequalyn",
-   "style": "Shade",
-   "kind": "text",
-   "file": "mark-shade.txt",
-   "top": false
-  },
-  {
-   "id": "mark-ascii",
-   "name": "Mark",
-   "group": "aequalyn",
-   "style": "Classic",
-   "kind": "text",
-   "file": "mark-ascii.txt",
-   "top": false
-  },
-  {
-   "id": "bold-braille",
-   "name": "Bold mark",
-   "group": "aequalyn",
-   "style": "Braille",
-   "kind": "text",
-   "file": "bold-braille.txt",
-   "top": false
-  },
-  {
-   "id": "bold-blocks",
-   "name": "Bold mark",
-   "group": "aequalyn",
-   "style": "Blocks",
-   "kind": "text",
-   "file": "bold-blocks.txt",
-   "top": false
-  },
-  {
-   "id": "bold-half",
-   "name": "Bold mark",
-   "group": "aequalyn",
-   "style": "Half blocks",
-   "kind": "text",
-   "file": "bold-half.txt",
-   "top": false
-  },
-  {
-   "id": "bold-shade",
-   "name": "Bold mark",
-   "group": "aequalyn",
-   "style": "Shade",
-   "kind": "text",
-   "file": "bold-shade.txt",
-   "top": false
-  },
-  {
-   "id": "bold-ascii",
-   "name": "Bold mark",
-   "group": "aequalyn",
-   "style": "Classic",
-   "kind": "text",
-   "file": "bold-ascii.txt",
    "top": false
   },
   {
    "id": "wordmark-braille",
    "name": "Wordmark",
    "group": "aequalyn",
-   "style": "Braille",
+   "style": "Dots",
    "kind": "text",
    "file": "wordmark-braille.txt",
    "top": true
@@ -112,7 +49,7 @@
    "id": "wordmark-blocks",
    "name": "Wordmark",
    "group": "aequalyn",
-   "style": "Blocks",
+   "style": "Pixels",
    "kind": "text",
    "file": "wordmark-blocks.txt",
    "top": true
@@ -121,91 +58,91 @@
    "id": "wordmark-half",
    "name": "Wordmark",
    "group": "aequalyn",
-   "style": "Half blocks",
+   "style": "Solid",
    "kind": "text",
    "file": "wordmark-half.txt",
    "top": true
   },
   {
-   "id": "wordmark-shade",
-   "name": "Wordmark",
-   "group": "aequalyn",
-   "style": "Shade",
-   "kind": "text",
-   "file": "wordmark-shade.txt",
-   "top": true
-  },
-  {
-   "id": "wordmark-ascii",
-   "name": "Wordmark",
-   "group": "aequalyn",
-   "style": "Classic",
-   "kind": "text",
-   "file": "wordmark-ascii.txt",
-   "top": true
-  },
-  {
    "id": "lockup-braille",
-   "name": "Lockup",
+   "name": "Mark and wordmark",
    "group": "aequalyn",
-   "style": "Braille",
+   "style": "Dots",
    "kind": "text",
    "file": "lockup-braille.txt",
    "top": true
   },
   {
    "id": "lockup-blocks",
-   "name": "Lockup",
+   "name": "Mark and wordmark",
    "group": "aequalyn",
-   "style": "Blocks",
+   "style": "Pixels",
    "kind": "text",
    "file": "lockup-blocks.txt",
    "top": true
   },
   {
    "id": "lockup-half",
-   "name": "Lockup",
+   "name": "Mark and wordmark",
    "group": "aequalyn",
-   "style": "Half blocks",
+   "style": "Solid",
    "kind": "text",
    "file": "lockup-half.txt",
    "top": true
   },
   {
-   "id": "lockup-shade",
-   "name": "Lockup",
+   "id": "small-half",
+   "name": "Small mark",
    "group": "aequalyn",
-   "style": "Shade",
+   "style": "Solid",
    "kind": "text",
-   "file": "lockup-shade.txt",
-   "top": true
-  },
-  {
-   "id": "lockup-ascii",
-   "name": "Lockup",
-   "group": "aequalyn",
-   "style": "Classic",
-   "kind": "text",
-   "file": "lockup-ascii.txt",
-   "top": true
+   "file": "small-half.txt",
+   "top": false
   },
   {
    "id": "small-braille",
    "name": "Small mark",
    "group": "aequalyn",
-   "style": "Braille",
+   "style": "Dots",
    "kind": "text",
    "file": "small-braille.txt",
    "top": false
   },
   {
-   "id": "small-half",
-   "name": "Small mark",
+   "id": "large-half",
+   "name": "Large mark",
    "group": "aequalyn",
-   "style": "Half blocks",
+   "style": "Solid",
    "kind": "text",
-   "file": "small-half.txt",
+   "file": "large-half.txt",
    "top": false
+  },
+  {
+   "id": "large-blocks",
+   "name": "Large mark",
+   "group": "aequalyn",
+   "style": "Pixels",
+   "kind": "text",
+   "file": "large-blocks.txt",
+   "top": false
+  },
+  {
+   "id": "wordmark-large-half",
+   "name": "Large wordmark",
+   "group": "aequalyn",
+   "style": "Solid",
+   "kind": "text",
+   "file": "wordmark-large-half.txt",
+   "top": true
+  },
+  {
+   "id": "wordmark-large-blocks",
+   "name": "Large wordmark",
+   "group": "aequalyn",
+   "style": "Pixels",
+   "kind": "text",
+   "file": "wordmark-large-blocks.txt",
+   "top": true
   },
   {
    "id": "picture-mark",
