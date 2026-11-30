@@ -145,6 +145,12 @@ if [[ -f $CONF ]] && grep -qE '^[[:space:]]*Mod\+O([[:space:]]|r)' "$CONF"; then
     sed -i -E 's|^([[:space:]]*)(Mod\+O)|\1// \2|' "$CONF"
 fi
 
+# Hide niri's hotkey overlay entirely: skip-at-startup already prevents the
+# pop-up on login, and commenting this bind removes the manual trigger too.
+if [[ -f $CONF ]] && grep -qE '^[[:space:]]*Mod\+Shift\+Slash[[:space:]]' "$CONF"; then
+    sed -i -E 's|^([[:space:]]*)(Mod\+Shift\+Slash)|\1// \2|' "$CONF"
+fi
+
 # One chord, one action: comment stock binds that Aequalyn deliberately
 # overrides (niri would otherwise keep both and last-write-wins by include
 # order, which is confusing in the key-hints list). Idempotent.
