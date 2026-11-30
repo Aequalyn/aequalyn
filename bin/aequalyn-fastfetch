@@ -183,11 +183,15 @@ def strip_comments(text):
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
-def logo_block(item, color, position="auto", painted=None):
-    """the "logo" object Fastfetch reads for this catalogue entry"""
+def logo_block(item, color, position="auto", painted=None, logo_rows=0, info_rows=0):
+    """the "logo" object Fastfetch reads for this catalogue entry. Beside the details the logo
+    is centred against them and kept three columns from them, whatever its size; above them it
+    starts a line down. Nothing is stretched: text logos are drawn as they are, pictures in a
+    box of their own proportions."""
     where = ("top" if item.get("top") else "left") if position == "auto" else position
     top = where == "top"
-    pad = {"top": 1, "left": 2} if top else ({"top": 1, "left": 3, "right": 1} if where == "right" else {"top": 1, "left": 1, "right": 3})
+    down = max(0, -(-(info_rows - logo_rows) // 2)) if logo_rows and info_rows else 1  # half the difference, rounded up
+    pad = {"top": 1, "left": 2} if top else ({"top": down, "left": 3, "right": 1} if where == "right" else {"top": down, "left": 1, "right": 3})
     if item["kind"] == "builtin":
         block = {"type": "builtin", "source": item["source"], "padding": pad}
     elif item["kind"] == "picture":
@@ -196,8 +200,6 @@ def logo_block(item, color, position="auto", painted=None):
     else:
         rel = item["file"][3:] if item["file"].startswith("../") else f"logos/{item['file']}"
         block = {"type": "file", "source": f"~/.config/fastfetch/{rel}", "padding": pad}
-        if item["id"] == "ae" and where != "top":  # the shipped logo, placed as it always was
-            block["padding"] = {"top": 7, "left": 3, "right": 1} if where == "right" else {"top": 7, "left": 1, "right": 3}
         if painted:  # a gradient: the painted copy and its colours
             block["source"], colors = painted
             block["color"] = {str(k + 1): ansi(c) for k, c in enumerate(colors)}
@@ -209,6 +211,17 @@ def logo_block(item, color, position="auto", painted=None):
     if where != "left":  # left is Fastfetch's own default, as the shipped config has it
         block["position"] = where
     return block
+
+
+def logo_height(item):
+    """how many lines the logo takes: its text's lines, or a picture's rows"""
+    if item["kind"] == "picture":
+        return int(item.get("rows", 0))
+    src = FF / (item["file"][3:] if item["file"].startswith("../") else "logos/" + item["file"])
+    try:
+        return len(src.read_text().rstrip("\n").split("\n"))
+    except OSError:
+        return 0
 
 
 def apply(s):
@@ -230,7 +243,7 @@ def apply(s):
         if not PAINTED.exists() or PAINTED.read_text() != text:
             PAINTED.write_text(text)
         painted = ("~/.config/aequalyn/fastfetch/logo.txt", blend(stops, n))
-    want = logo_block(item, s["color"], s["position"], painted)
+    want = logo_block(item, s["color"], s["position"], painted, logo_height(item), len(cfg.get("modules", [])))
     if cfg.get("logo") == want:
         return
     cfg = {"$schema": cfg["$schema"], "logo": want, **{k: v for k, v in cfg.items() if k not in ("$schema", "logo")}} \

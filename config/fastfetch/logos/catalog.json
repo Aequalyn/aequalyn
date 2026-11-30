@@ -258,8 +258,8 @@
    "style": "Picture",
    "kind": "picture",
    "file": "picture-wordmark.png",
-   "cols": 48,
-   "rows": 12,
+   "cols": 49,
+   "rows": 6,
    "top": true
   },
   {
@@ -269,8 +269,8 @@
    "style": "Picture",
    "kind": "picture",
    "file": "picture-wordmark-dark.png",
-   "cols": 48,
-   "rows": 12,
+   "cols": 49,
+   "rows": 6,
    "top": true
   },
   {
@@ -280,8 +280,8 @@
    "style": "Picture",
    "kind": "picture",
    "file": "picture-lockup.png",
-   "cols": 52,
-   "rows": 13,
+   "cols": 48,
+   "rows": 6,
    "top": true
   },
   {
@@ -291,8 +291,8 @@
    "style": "Picture",
    "kind": "picture",
    "file": "picture-lockup-dark.png",
-   "cols": 52,
-   "rows": 13,
+   "cols": 48,
+   "rows": 6,
    "top": true
   },
   {
@@ -302,7 +302,7 @@
    "style": "Picture",
    "kind": "picture",
    "file": "picture-horizon.png",
-   "cols": 40,
+   "cols": 41,
    "rows": 10,
    "top": true
   },

@@ -35,17 +35,28 @@ STYLES = {  # style: (name, cell width in pixels, cell height in pixels)
     "ascii":    ("Classic", 1, 1),
 }
 DRAWN = [(s, st) for s in ("mark", "bold", "wordmark", "lockup") for st in STYLES] + [("small", "braille"), ("small", "half")]
-PICTURES = [  # (id, file, name, columns, rows, logo above the details)
-    ("picture-mark", "aequalyn-mark-light.png", "Mark", 22, 11, False),
-    ("picture-mark-tile", "aequalyn-mark-dark.png", "Mark on a tile", 22, 11, False),
-    ("picture-mark-mono", "aequalyn-mark-mono-light.png", "Mark, one colour", 22, 11, False),
-    ("picture-mark-bold", "aequalyn-mark-small-bold.png", "Bold mark on a tile", 18, 9, False),
-    ("picture-wordmark", "aequalyn-wordmark-light.png", "Wordmark", 48, 12, True),
-    ("picture-wordmark-dark", "aequalyn-wordmark-dark.png", "Wordmark, dark", 48, 12, True),
-    ("picture-lockup", "aequalyn-lockup-light.png", "Lockup", 52, 13, True),
-    ("picture-lockup-dark", "aequalyn-lockup-dark.png", "Lockup, dark", 52, 13, True),
-    ("picture-horizon", "aequalyn-horizon.png", "Horizon", 40, 10, True),
+PICTURES = [  # (id, file, name, columns wanted, logo above the details); the rows follow the picture
+    ("picture-mark", "aequalyn-mark-light.png", "Mark", 22, False),
+    ("picture-mark-tile", "aequalyn-mark-dark.png", "Mark on a tile", 22, False),
+    ("picture-mark-mono", "aequalyn-mark-mono-light.png", "Mark, one colour", 22, False),
+    ("picture-mark-bold", "aequalyn-mark-small-bold.png", "Bold mark on a tile", 18, False),
+    ("picture-wordmark", "aequalyn-wordmark-light.png", "Wordmark", 48, True),
+    ("picture-wordmark-dark", "aequalyn-wordmark-dark.png", "Wordmark, dark", 48, True),
+    ("picture-lockup", "aequalyn-lockup-light.png", "Lockup", 52, True),
+    ("picture-lockup-dark", "aequalyn-lockup-dark.png", "Lockup, dark", 52, True),
+    ("picture-horizon", "aequalyn-horizon.png", "Horizon", 40, True),
 ]
+CELL_PX = 10  # about how wide a terminal cell is in pixels: a picture is never drawn larger than it is
+
+
+def picture_box(path, cols):
+    """columns and rows that hold the picture at its own proportions (a cell is twice as tall as
+    wide), never wider than its own pixels allow, so it is neither stretched nor blown up"""
+    w, h = Image.open(path).size
+    cols = max(4, min(cols, w // CELL_PX))
+    rows = max(1, round(cols * h / w / 2))
+    # rows are whole lines: take the columns back from them, so the box has the picture's shape
+    return max(4, min(round(rows * 2 * w / h), w // CELL_PX)), rows
 # Fastfetch's own logos offered in the gallery: Arch Linux's only, which Aequalyn is built on
 BUILTIN = [
     ("arch", "Arch Linux"), ("arch2", "Arch Linux, outline"), ("arch3", "Arch Linux, solid"),
@@ -126,8 +137,9 @@ def main():
         (out / f"{lid}.txt").write_text(art)
         cat.append({"id": lid, "name": s["name"], "group": "aequalyn", "style": STYLES[style][0], "kind": "text",
                     "file": f"{lid}.txt", "top": bool(s.get("top"))})
-    for lid, f, name, cols, rows, top in PICTURES:
+    for lid, f, name, want, top in PICTURES:
         shutil.copy(src / f, out / f"{lid}.png")
+        cols, rows = picture_box(src / f, want)
         cat.append({"id": lid, "name": name, "group": "picture", "style": "Picture", "kind": "picture",
                     "file": f"{lid}.png", "cols": cols, "rows": rows, "top": top})
     for name, shown in BUILTIN:

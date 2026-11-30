@@ -104,6 +104,23 @@ with tempfile.TemporaryDirectory() as tmp:
     run(home, "color", "green")
     lg = json.loads(cfg.read_text())["logo"]
     check(lg["color"] == {"1": "green"} and lg["source"].endswith("mark-half.txt"), "choosing one colour turns the gradient off")
+    # glued and centred, never stretched
+    run(home, "color", "blue"); run(home, "position", "left")
+    info = len(json.loads(cfg.read_text())["modules"])
+    for lid in ("small-braille", "mark-braille", "builtin-arch", "picture-mark"):
+        run(home, "set", lid)
+        lg = json.loads(cfg.read_text())["logo"]
+        item = next(i for i in cat if i["id"] == lid)
+        rows = item["rows"] if item["kind"] == "picture" else len((SHIPPED / "logos" / item["file"]).read_text().rstrip("\n").split("\n"))
+        check(lg["padding"]["top"] == max(0, -(-(info - rows) // 2)) and lg["padding"]["right"] == 3,
+              f"{lid} is centred against the details, three columns from them")
+    for i in cat:
+        if i["kind"] == "picture":
+            from PIL import Image
+            w, h = Image.open(SHIPPED / "logos" / i["file"]).size
+            check(abs(i["cols"] / i["rows"] / 2 - w / h) / (w / h) < 0.05 and i["cols"] * 10 <= w,
+                  f"{i['id']} keeps its proportions and is never drawn larger than it is")
+    run(home, "position", "auto")
     check(run(home, "set", "nope").returncode != 0, "an unknown logo is refused")
     check(run(home, "color", "pink").returncode != 0, "an unknown colour is refused")
 
