@@ -233,6 +233,14 @@ image_thumb() { # a small cached preview for still wallpapers; now=1 makes it
 
 show_video() { # show_video <file>
     local v=$1 out
+    # The gaming session: the console covers the screen and plays the video itself, and games
+    # cover the rest, so mpvpaper would only decode it unseen. Its still goes under them.
+    if [[ -e "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/gaming" ]]; then
+        stop_live
+        local still; still=$(video_frame "$v" || true)
+        [[ -n "$still" ]] && show_image "$still"
+        return 0
+    fi
     # without mpvpaper a live wallpaper still shows, as its still frame
     if ! command -v mpvpaper >/dev/null 2>&1; then
         warn "live wallpapers move with mpvpaper (pacman -S mpvpaper); showing a still of it"
