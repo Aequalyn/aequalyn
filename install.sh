@@ -570,6 +570,23 @@ StartupNotify=false
 DESKTOP
 chmod 644 "$TARGET/.local/share/applications/btop.desktop" "$TARGET/.local/share/applications/nudu.desktop"
 
+# GParted needs root; grant it access to this X server only for the run.
+cat > "$TARGET/.local/share/applications/gparted.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=GParted
+GenericName=Partition Editor
+Comment=Create, reorganize, and delete partitions
+Icon=gparted
+Exec=$TARGET/.local/bin/aequalyn-gparted
+Terminal=false
+Categories=System;Filesystem;Settings;
+Keywords=partition;disk;format;mount;gparted;
+StartupNotify=true
+DESKTOP
+chmod 644 "$TARGET/.local/share/applications/gparted.desktop"
+
 # 7. Nautilus palette extension (live-reloaded by Aequalyn theme tools)
 if [[ -f "$ROOT/config/nautilus-python/extensions/aequalyn_palette.py" ]]; then
     mkdir -p "$TARGET/.local/share/nautilus-python/extensions"

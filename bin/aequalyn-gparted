@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run GParted as root while letting it reach this user's X server.
+# The matching revoke at the end keeps the access grant from outliving GParted.
+xhost +SI:localuser:root
+sudo gparted "$@"
+status=$?
+xhost -SI:localuser:root
+exit "$status"
