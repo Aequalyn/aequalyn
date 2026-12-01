@@ -61,9 +61,28 @@ do_start() {
     mkdir -p "$HOME/Videos"
     local out="$HOME/Videos/Aequalyn-$(date +%Y%m%d-%H%M%S).mp4"
     local args=("$@")
+    # optional explicit monitor: --output NAME / -m NAME
+    local req_mon=""
+    if [[ ${#args[@]} -ge 2 ]]; then
+        local i
+        for ((i=0; i<${#args[@]}; i++)); do
+            if [[ ${args[$i]} == "--output" || ${args[$i]} == "-m" ]]; then
+                req_mon=${args[$((i+1))]:-}
+                unset 'args[i]' 'args[i+1]'
+                args=("${args[@]}")
+                break
+            fi
+        done
+    fi
     # sensible defaults if none provided
     if [[ ${#args[@]} -eq 0 ]]; then
-        if [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]] \
+        if [[ -n $req_mon ]]; then
+            local size
+            size=$(gpu-screen-recorder --list-monitors 2>/dev/null \
+                   | awk -F'|' -v m="$req_mon" '$1==m{print $2; exit}')
+            [[ $size =~ ^[0-9]+x[0-9]+$ ]] || size=1920x1080
+            args=(-w "$req_mon" -s "$size" -f 60 -o "$out")
+        elif [[ -n ${NIRI_SOCKET:-} || ${XDG_CURRENT_DESKTOP:-} == niri ]] \
            && command -v niri >/dev/null 2>&1; then
             # niri exposes the focused output over IPC; gpu-screen-recorder can
             # capture a monitor directly through DRM/KMS, without the portal
@@ -75,6 +94,21 @@ do_start() {
                    | jq -r --arg m "$mon" '.[$m].logical | "\((.width|floor))x\((.height|floor))"' 2>/dev/null)
             [[ $size =~ ^[0-9]+x[0-9]+$ ]] || size=1920x1080
             args=(-w "$mon" -s "$size" -f 60 -o "$out")
+        elif [[ ${XDG_CURRENT_DESKTOP:-} == labwc || ${AEQUALYN_COMPOSITOR:-} == labwc ]]; then
+            # labwc/wlroots: capture a monitor directly through DRM/KMS.
+            # Portal capture needs xdg-desktop-portal-wlr + ScreenCast, which is
+            # not always available; direct monitor capture is reliable.
+            local mon size
+            mon=$(aequalyn-compositor --outputs 2>/dev/null | head -1)
+            size=$(gpu-screen-recorder --list-monitors 2>/dev/null \
+                   | awk -F'|' -v m="$mon" '$1==m{print $2; exit}')
+            if [[ -z $mon || ! $size =~ ^[0-9]+x[0-9]+$ ]]; then
+                mon=$(gpu-screen-recorder --list-monitors 2>/dev/null | head -1 | cut -d'|' -f1)
+                size=$(gpu-screen-recorder --list-monitors 2>/dev/null | head -1 | cut -d'|' -f2)
+            fi
+            [[ $size =~ ^[0-9]+x[0-9]+$ ]] || size=1920x1080
+            [[ -n $mon ]] && args=(-w "$mon" -s "$size" -f 60 -o "$out") \
+                         || args=(-w screen -f 60 -a default_output -o "$out")
         else
             args=(-w portal -f 60 -a default_output -o "$out")
         fi
