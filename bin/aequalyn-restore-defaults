@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# aequalyn-restore-defaults -- revert theme, bar, fonts and visual style to the
+# Aequalyn ISO defaults.
+#
+# Restores the "style" only: theme, wallpaper, bar style, appearance settings,
+# palette and fonts. Pinned dock apps, layouts, plugins, Hyprland and power
+# settings are left untouched.
+set -euo pipefail
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/aequalyn"
+SETTINGS="$CONF_DIR/aequalyn/settings.json"
+
+# --- resolve the default tree ------------------------------------------------
+DEFAULT_ROOT=""
+for cand in /usr/share/aequalyn /opt/aequalyn; do
+    if [[ -f "$cand/config/aequalyn/settings.json" ]]; then
+        DEFAULT_ROOT="$cand"; break
+    fi
+done
+[[ -n "$DEFAULT_ROOT" ]] || { echo "aequalyn-restore-defaults: default settings not found under /usr/share/aequalyn or /opt/aequalyn" >&2; exit 1; }
+DEFAULT_SETTINGS="$DEFAULT_ROOT/config/aequalyn/settings.json"
+
+WALL="/usr/share/aequalyn/themes/aequalyn/backgrounds/1-night-aequalyn.jpg"
+[[ -f "$WALL" ]] || WALL="$DEFAULT_ROOT/themes/aequalyn/backgrounds/1-night-aequalyn.jpg"
+[[ -f "$WALL" ]] || { echo "aequalyn-restore-defaults: default wallpaper not found" >&2; exit 1; }
+
+[[ $EUID -ne 0 ]] || { echo "aequalyn-restore-defaults: run as your normal user, not root" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "aequalyn-restore-defaults: jq is required" >&2; exit 1; }
+
+echo "Aequalyn restore defaults"
+echo "------------------------"
+echo "This will restore to the Aequalyn ISO defaults:"
+echo "  - theme (Aequalyn) and night wallpaper"
+echo "  - bar style (Islands) and bar widget layout"
+echo "  - appearance settings (bar height/opacity, theme mode, ...)"
+echo "  - palette preferences"
+echo "  - fonts (Inter / JetBrainsMono Nerd Font)"
+echo
+echo "Your pinned dock apps, layouts, plugins, Hyprland and power settings"
+echo "will NOT be changed. Existing wallpapers, themes and fonts are kept;"
+echo "only the active defaults (theme, wallpaper, bar style, fonts) are restored."
+echo
+read -r -p "Continue? [y/N] " ans
+case "$ans" in
+    y|Y|yes|YES) ;;
+    *) echo "Aborted."; exit 0 ;;
+esac
+
+mkdir -p "$CONF_DIR/aequalyn" "$CONF_DIR/quickshell" "$CONF_DIR/quickshell-niri" \
+         "$CONF_DIR/quickshell-labwc" "$CACHE_DIR"
+
+# --- theme + wallpaper config files -----------------------------------------
+for qs in quickshell quickshell-niri quickshell-labwc; do
+    dir="$CONF_DIR/$qs"
+    mkdir -p "$dir" "$dir/theme-switcher"
+    printf 'theme:aequalyn' > "$dir/theme.conf"
+    printf '%s' "$WALL" > "$dir/wallpaper.conf"
+    printf '%s' "$WALL" > "$dir/theme-switcher/wallpaper.conf"
+done
+mkdir -p "$CONF_DIR/aequalyn/current"
+ln -sfn /usr/share/aequalyn/themes/aequalyn "$CONF_DIR/aequalyn/current/theme"
+
+# ISO-default bar style (Islands ensemble) -- embedded so restore works even when
+# /usr/share/aequalyn/config still carries the unmutated base settings.json.
+BARSTYLE_JSON='{"enabled":true,"chips":true,"shape":"islands","ends":"rounded","radius":12,"pointing":"right","pointingBar":"right","flatSide":"none","surface":"filled","fill":"solid","gradientTo":"accent","gradientAcross":false,"pattern":"none","depth":"flat","lines":"solid","border":"subtle","borderWidth":1,"railSide":"windows","outlineGradient":true,"outlineGradientTo":"spectrum","ornaments":"none","shadow":"soft","shadowColor":"dark","attach":false,"concave":true,"regions":"all","edgeGap":6,"floatGap":0,"sideGap":10,"padding":8,"pillRoom":0,"pillGap":2,"mergeGap":4,"fullExtra":0,"fullInset":8,"slim":0,"pillFit":false,"centerMin":0,"mirrorSides":false,"hover":"fill","hoverColor":"text","separators":"none","dividers":false,"edgeLine":false,"colorMode":"theme","centerStyle":"same","opacity":100,"customBg":"#141414","customFg":"#e0e0e0","accentColor":"#ff6a1f"}'
+
+# --- settings.json: restore style, keep apps/layouts/plugins/etc. ------------
+if [[ ! -f "$SETTINGS" ]]; then
+    mkdir -p "$(dirname "$SETTINGS")"
+    cp "$DEFAULT_SETTINGS" "$SETTINGS"
+fi
+tmp=$(mktemp "${SETTINGS}.XXXXXX")
+jq --argjson bs "$BARSTYLE_JSON" --slurpfile base "$DEFAULT_SETTINGS" '
+    .barStyle      = $bs |
+    .appearance    = ($base[0].appearance // .appearance) |
+    .wallpaper.mode = "theme" |
+    .palette       = ($base[0].palette // .palette) |
+    del(.uiFont, .monoFont, .fontSize, .fontAntialiasing, .fontHinting, .fontSubpixel,
+        .appearance.uiFont, .appearance.monoFont, .appearance.fontSize,
+        .appearance.fontAntialiasing, .appearance.fontHinting, .appearance.fontSubpixel)
+' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
+
+# --- fonts ------------------------------------------------------------------
+if command -v aequalyn-apply-fonts >/dev/null 2>&1; then
+    aequalyn-apply-fonts >/dev/null 2>&1 || echo "aequalyn-restore-defaults: could not apply fonts (non-fatal)" >&2
+fi
+
+# --- palette + wallpaper via aequalyn-theme ---------------------------------
+if command -v aequalyn-theme >/dev/null 2>&1; then
+    aequalyn-theme "$WALL" >/dev/null 2>&1 || echo "aequalyn-restore-defaults: could not regenerate palette (non-fatal)" >&2
+fi
+
+echo "Defaults restored. Restarting the shell..."
+if command -v aequalyn-shell-restart >/dev/null 2>&1; then
+    aequalyn-shell-restart || echo "aequalyn-restore-defaults: shell restart failed; restart manually" >&2
+else
+    echo "aequalyn-restore-defaults: aequalyn-shell-restart not found; restart the shell manually" >&2
+fi
