@@ -281,6 +281,11 @@ elif [[ $RUNNER == labwc ]]; then
     if command -v aequalyn-idle-labwc >/dev/null 2>&1; then
         aequalyn-idle-labwc >/dev/null 2>&1 || log "aequalyn-idle-labwc failed"
     fi
+elif [[ ${AEQUALYN_GAMING:-} == 1 ]]; then
+    # The gaming session: a controller is not input to hypridle, so it would lock and
+    # suspend in the middle of a game. No idle lock, screen-off or suspend there.
+    pkill -u "$UID" -x hypridle >/dev/null 2>&1 || true
+    log "gaming session: no idle lock, screen-off or suspend"
 elif command -v aequalyn-idle >/dev/null 2>&1; then
     aequalyn-idle >/dev/null 2>&1 || log "aequalyn-idle failed"
 elif command -v hypridle >/dev/null 2>&1; then
@@ -290,8 +295,9 @@ fi
 # Load the optional floating titlebar plugin only after Hyprland and the shell
 # are fully up. Loading it earlier (config parse / startup) crashes Hyprland.
 # aequalyn-hyprbars makes it for this Hyprland first, if it has to.
-if [[ $RUNNER == hyprland ]] && command -v aequalyn-hyprbars >/dev/null 2>&1; then
+# Not in the gaming session: its games are full screen, without titlebars.
+if [[ $RUNNER == hyprland && ${AEQUALYN_GAMING:-} != 1 ]] && command -v aequalyn-hyprbars >/dev/null 2>&1; then
     ( sleep 10; aequalyn-hyprbars load >/dev/null 2>&1 ) &
 fi
 
-log "session started at $(date '+%F %T')"
+log "session started at $(date '+%F %T')${AEQUALYN_GAMING:+ (gaming)}"

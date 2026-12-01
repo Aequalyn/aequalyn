@@ -128,6 +128,10 @@ for m in ("20261201-4.sh", "20261201-5.sh"):
 r = subprocess.run(["luac5.4", "-p", str(ROOT / "config/aequalyn/gaming/hyprland.lua")], capture_output=True, text=True) \
     if subprocess.run(["sh", "-c", "command -v luac5.4"], capture_output=True).returncode == 0 else None
 ok(r is None or r.returncode == 0, "the config is valid Lua")
+start = (ROOT / "bin/aequalyn-session-start").read_text()
+ok('elif [[ ${AEQUALYN_GAMING:-} == 1 ]]; then' in start and 'pkill -u "$UID" -x hypridle' in start,
+   "the gaming session has no idle lock or suspend (a controller is no input to hypridle)")
+ok('${AEQUALYN_GAMING:-} != 1 ]] && command -v aequalyn-hyprbars' in start, "its games get no titlebars")
 pad = (ROOT / "bin/aequalyn-pad").read_text()
 ok("console-open" in pad and "BTN_MODE" in pad and '"console", "toggle"' in pad, "the Guide button opens the console; the rest only while it is open")
 # the controller, where python-evdev is installed: keys only while the console is open
