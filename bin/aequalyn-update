@@ -51,6 +51,27 @@ main() {
 
     SUDO=""
     [[ $EUID -ne 0 ]] && SUDO=sudo
+    # The account whose desktop is being updated. aequalyn-update may be run
+    # with sudo, but the shell, the watchdog and the session all belong to the
+    # invoking user, not to root.
+    RUN_USER=${SUDO_USER:-$(id -un)}
+    RUN_UID=$(id -u "$RUN_USER")
+    RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
+    [[ -n "$RUN_HOME" ]] || RUN_HOME="$HOME"
+    # Run a user-level command as the invoking user, with that user's session
+    # environment, instead of as root.
+    run_as_user() {
+        if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" && "$RUN_USER" != root ]]; then
+            runuser -u "$RUN_USER" -- env \
+                HOME="$RUN_HOME" \
+                XDG_RUNTIME_DIR="/run/user/$RUN_UID" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$RUN_UID/bus" \
+                PATH="$RUN_HOME/.local/bin:/usr/local/bin:/usr/bin" \
+                "$@"
+        else
+            "$@"
+        fi
+    }
     # whatever mask this was started under: what it writes is for every user to read
     umask 022
 
@@ -299,26 +320,45 @@ main() {
         # and every plugin onto the new code as one planned restart. If the
         # new binary cannot start, the stop marker goes with it, so the
         # shell's keep-alive (ensure) is not left respecting a stale one.
-        aequalyn-watchdog stop >/dev/null 2>&1 || true
-        if ! aequalyn-watchdog start >/dev/null 2>&1; then
-            rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn-watchdog.stopped" 2>/dev/null || true
+        run_as_user aequalyn-watchdog stop >/dev/null 2>&1 || true
+        if ! run_as_user aequalyn-watchdog start >/dev/null 2>&1; then
+            rm -f "/run/user/$RUN_UID/aequalyn-watchdog.stopped" 2>/dev/null || true
         fi
-        aequalyn-watchdog restart-all >/dev/null 2>&1 || true
+        run_as_user aequalyn-watchdog restart-all >/dev/null 2>&1 || true
     else
-        if pgrep -x qs >/dev/null 2>&1; then
-            pkill -x qs 2>/dev/null || true
+        # Only the invoking user's own shells may be touched: never kill or
+        # restart a compositor session belonging to another user or another
+        # running compositor (Hyprland, niri, labwc).
+        if pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1; then
+            pkill -u "$RUN_UID" -TERM -x qs 2>/dev/null || true
             for _ in $(seq 1 25); do
-                pgrep -x qs >/dev/null 2>&1 || break
+                pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1 || break
                 sleep 0.2
             done
+            pkill -u "$RUN_UID" -KILL -x qs 2>/dev/null || true
         fi
-        if command -v aequalyn-session-start >/dev/null 2>&1; then
-            aequalyn-session-start >/dev/null 2>&1 || true
+        # Restart only the compositor this user is actually running; do not
+        # fall back to a default that could start the wrong session.
+        if [[ -z "${AEQUALYN_COMPOSITOR:-}" ]]; then
+            if pgrep -u "$RUN_UID" -x niri >/dev/null 2>&1; then
+                AEQUALYN_COMPOSITOR=niri
+            elif pgrep -u "$RUN_UID" -x Hyprland >/dev/null 2>&1; then
+                AEQUALYN_COMPOSITOR=hyprland
+            elif pgrep -u "$RUN_UID" -x labwc >/dev/null 2>&1; then
+                AEQUALYN_COMPOSITOR=labwc
+            fi
+        fi
+        if [[ -n "${AEQUALYN_COMPOSITOR:-}" ]] && command -v aequalyn-session-start >/dev/null 2>&1; then
+            run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" aequalyn-session-start >/dev/null 2>&1 || true
+        elif [[ -n "${AEQUALYN_COMPOSITOR:-}" ]]; then
+            run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" \
+                aequalyn-shell-restart >/dev/null 2>&1 || true
         else
-            QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
+            QS_CONFIG="${XDG_CONFIG_HOME:-$RUN_HOME/.config}/quickshell"
             if command -v qs >/dev/null 2>&1; then
-                nohup qs -n -d -p "$QS_CONFIG" >/dev/null 2>&1 &
-                disown
+                run_as_user env QS_CONFIG="$QS_CONFIG" \
+                    nohup qs -n -d -p "$QS_CONFIG" >/dev/null 2>&1 &
+                disown 2>/dev/null || true
             fi
         fi
     fi
