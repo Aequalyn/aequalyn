@@ -198,6 +198,7 @@
     "osd",
     "monitorManager",
     "idleInhibitor",
+    "screensaver",
     "lock",
     "clipscape",
     "powerMenu",
