@@ -28,12 +28,13 @@ load(HOME .. "/.config/hypr/environment.lua")
 load(HOME .. "/.config/hypr/input.lua")
 hl.env("AEQUALYN_GAMING", "1")   -- the shell shows the console, not the desktop
 
--- a console, not a desktop: no gaps or borders around a game, and games may tear for
--- the lowest latency (a game asks for it; the rest of the screen never tears)
+-- a console, not a desktop: no gaps or borders around a game. Tearing and adaptive sync stay
+-- as Hyprland has them by default (off): forced on, some graphics drivers take the whole
+-- session down the moment a game's window comes up.
 pcall(hl.config, {
-    general = { gaps_in = 0, gaps_out = 0, border_size = 0, allow_tearing = true },
+    general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
     decoration = { rounding = 0 },
-    misc = { vrr = 2, disable_hyprland_logo = true, disable_splash_rendering = true },
+    misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
 })
 -- the pointer is for the mouse: it hides while the controller or the keyboard is used
 -- (the controller types through a keyboard), and comes back when the mouse moves
@@ -44,16 +45,13 @@ for n = 1, 3 do
     pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true })
 end
 
--- every game window full screen, with tearing allowed
+-- the games full screen: Steam's (steam_app_<id>) and every one run in gamescope. Not every
+-- window: Steam's own window and its dialogs (sign in, install, Proton's first start) stay
+-- windows, so the console can tell them from a game and they never cover one.
 pcall(hl.window_rule, {
     name = "aequalyn-gaming-fullscreen",
-    match = { class = ".*" },
-    fullscreen = true,
-})
-pcall(hl.window_rule, {
-    name = "aequalyn-gaming-tearing",
     match = { class = "^(gamescope|steam_app_.*)$" },
-    immediate = true,
+    fullscreen = true,
 })
 hl.layer_rule({ name = "aequalyn-gaming-console", match = { namespace = "aequalyn-console" }, no_anim = true })
 

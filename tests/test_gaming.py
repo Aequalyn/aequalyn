@@ -93,6 +93,47 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(game("resume").returncode == 1, "with no game running there is nothing to go back to")
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "both slots are free again")
 
+    # a Steam game: started through Steam, followed by what Steam says it runs (any game, a
+    # native one too, whatever its window is called), with time for a first start
+    reg = home / ".steam"; reg.mkdir()
+    (fake / "steam").write_text(f"""#!/bin/sh
+echo "steam $*" >> {log}
+[ "$1" = "-silent" ] || exit 0
+( sleep 1; printf '"Registry"\\n{{\\n "RunningAppID"\\t\\t"620"\\n}}\\n' > {reg}/registry.vdf
+  sleep 3; printf '"Registry"\\n{{\\n "RunningAppID"\\t\\t"0"\\n}}\\n' > {reg}/registry.vdf ) &
+exec sleep 30
+""")
+    (fake / "steam").chmod(0o755)
+    log.write_text("")
+    senv = dict(env, AEQUALYN_STEAM_POLL="0.3", AEQUALYN_STEAM_WAIT="20")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, str(GAME), "run", "steam:620"], env=senv, capture_output=True, text=True, timeout=40)
+    took = time.time() - t0
+    calls = log.read_text()
+    ok(r.returncode == 0 and "steam -silent steam://rungameid/620" in calls, "a Steam game starts through Steam: " + r.stderr[-200:])
+    ok(3 < took < 15, f"its slot lasts while Steam runs it, with no window of a known name ({took:.1f}s)")
+    ok("qs ipc call console show" in calls and "did not start" not in calls, "when it ends, the console comes back")
+    subprocess.run(["pkill", "-f", str(fake / "steam")])
+    # one that never starts: the console comes back and says so
+    (fake / "steam").write_text(f"#!/bin/sh\necho \"steam $*\" >> {log}\nexec sleep 30\n"); (fake / "steam").chmod(0o755)
+    (reg / "registry.vdf").write_text('"Registry"\n{\n "RunningAppID"\t\t"0"\n}\n')
+    log.write_text("")
+    r = subprocess.run([sys.executable, str(GAME), "run", "steam:620"], env=dict(senv, AEQUALYN_STEAM_WAIT="2"),
+                       capture_output=True, text=True, timeout=40)
+    calls = log.read_text()
+    ok(r.returncode == 1 and "qs ipc call console show" in calls and "console say Portal 2 did not start" in calls,
+       "a game that never starts brings the console back, saying so")
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and frees its slot")
+    subprocess.run(["pkill", "-f", str(fake / "steam")])
+    # X closes every process of a Steam game (Steam marks them), native or Proton
+    marked = subprocess.Popen(["sleep", "60"], env=dict(os.environ, SteamAppId="620"))
+    other = subprocess.Popen(["sleep", "60"], env=dict(os.environ, SteamAppId="621"))
+    (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "steam:620", "name": "x", "pid": os.getpid()}}}))
+    game("close", "1")
+    time.sleep(0.3)
+    ok(marked.poll() is not None and other.poll() is None, "closing a Steam game ends its processes, and only its own")
+    other.kill(); (run / "aequalyn/games.json").write_text("{}")
+
     # a slot whose game died with the session is free
     (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "x", "name": "x", "pid": 999999}}}))
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "a game that is gone holds no slot")
@@ -112,7 +153,10 @@ ok('rm -f "$state" "$marker" "$run/aequalyn/gaming"' in session, "the shell's ma
 conf = (ROOT / "config/aequalyn/gaming/hyprland.lua").read_text()
 ok('hl.env("AEQUALYN_GAMING", "1")' in conf and "aequalyn-pad" in conf and "aequalyn-session-start" in conf,
    "the session starts the shell (as the console) and the controller")
-ok("allow_tearing = true" in conf and "immediate = true" in conf, "games may tear, for the lowest latency")
+ok("allow_tearing" not in conf and "immediate" not in conf and "vrr" not in conf,
+   "no forced tearing or adaptive sync (some drivers take the session down with them)")
+ok('match = { class = "^(gamescope|steam_app_.*)$" },\n    fullscreen = true' in conf and 'class = ".*"' not in conf,
+   "only games go full screen: Steam's window and dialogs stay windows")
 entry = (ROOT / "assets/wayland-sessions/aequalyn-gaming.desktop").read_text()
 ok("Exec=/usr/share/aequalyn/bin/aequalyn-session --runner gaming" in entry, "the greeter offers it")
 ok('KERNEL=="uinput"' in (ROOT / "assets/udev/71-aequalyn-pad.rules").read_text(), "the controller may make its keyboard")

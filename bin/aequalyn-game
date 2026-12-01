@@ -265,22 +265,70 @@ def run(gid, cmd, steam_app, wanted=None, name=None):
         else:
             show_workspace("3")
         console("show")
+        if steam_app and code:
+            quiet(["qs", "ipc", "call", "console", "say", (name or "The game") + " did not start"])
     return code
 
 
+STEAM_REGISTRY = [os.path.join(HOME, p) for p in (".steam/registry.vdf",
+                  ".var/app/com.valvesoftware.Steam/.steam/registry.vdf")]
+STEAM_WAIT = int(os.environ.get("AEQUALYN_STEAM_WAIT", "900"))   # a first start can take this long
+STEAM_POLL = float(os.environ.get("AEQUALYN_STEAM_POLL", "2"))
+
+
+def steam_running_app():
+    """the game Steam says it runs ("0" for none), while Steam itself runs; None when unknown"""
+    if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "steam"],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        return None
+    for path in STEAM_REGISTRY:
+        try:
+            with open(path, errors="replace") as f:
+                found = vdf_values(f.read(), "RunningAppID")
+        except OSError:
+            continue
+        if found:
+            return found[0]
+    return None
+
+
 def follow_steam(cmd, appid):
-    """Steam starts the game and returns: the slot lasts while the game's window does"""
+    """Steam starts the game and returns at once. The slot lasts while Steam says the game runs
+    or its window (steam_app_<id>, every Proton game's) is open: a native game's window has a
+    name of its own, and a first start installs, updates and compiles before any window."""
     subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     mine = lambda c: c.get("class") == "steam_app_" + appid
-    deadline = time.time() + 180   # a first start can install, update and compile shaders
-    while not windows_of(mine):
+    running = lambda: steam_running_app() == appid or bool(windows_of(mine))
+    deadline = time.time() + STEAM_WAIT
+    while not running():
         if time.time() > deadline:
-            print("the game did not open", file=sys.stderr)
+            print("the game did not start", file=sys.stderr)
             return 1
-        time.sleep(2)
-    while windows_of(mine):
-        time.sleep(2)
+        time.sleep(STEAM_POLL)
+    # ended: neither, twice in a row (Steam writes the registry a moment after the window goes)
+    gone = 0
+    while gone < 2:
+        gone = 0 if running() else gone + 1
+        time.sleep(STEAM_POLL)
     return 0
+
+
+def steam_game_pids(appid):
+    """every process of a Steam game, a native one or Proton's (Steam marks them all)"""
+    pids, uid = [], os.getuid()
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if os.stat("/proc/" + d).st_uid != uid:
+                continue
+            with open("/proc/%s/environ" % d, "rb") as f:
+                env = f.read().split(b"\0")
+        except OSError:
+            continue
+        if ("SteamAppId=%s" % appid).encode() in env or ("SteamGameId=%s" % appid).encode() in env:
+            pids.append(int(d))
+    return pids
 
 
 def close(slot):
@@ -290,10 +338,16 @@ def close(slot):
         return 0
     gid = g.get("id", "")
     if gid.startswith("steam:"):
+        pids = set(steam_game_pids(gid[6:]))
         for c in windows_of(lambda c: c.get("class") == "steam_app_" + gid[6:]):
             try:
-                os.kill(int(c["pid"]), signal.SIGTERM)
-            except (KeyError, ValueError, OSError):
+                pids.add(int(c["pid"]))
+            except (KeyError, ValueError, TypeError):
+                pass
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
                 pass
     elif g.get("child"):
         try:
