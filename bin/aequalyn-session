@@ -19,7 +19,7 @@
 
 main() {
     set -u
-    local run marker state here launcher runner
+    local run marker state here launcher runner rc
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
     [[ $runner == niri || $runner == hyprland || $runner == labwc || $runner == gaming ]] || runner=hyprland
@@ -52,7 +52,15 @@ main() {
         fi
         launcher=$!
         printf '%s %s %s\n' "$$" "$launcher" "${XDG_SESSION_ID:-}" > "$state"
-        wait "$launcher"
+        rc=0
+        wait "$launcher" || rc=$?
+        # how it ended, for whoever lands back on the greeter wondering why: a crash leaves
+        # Hyprland's report in ~/.cache/hyprland
+        mkdir -p "$HOME/.local/state/aequalyn" 2>/dev/null
+        printf '[aequalyn-session] %s %s ended (code %s)%s\n' "$(date '+%F %T')" \
+            "$runner$([[ $gaming == 1 ]] && echo ' (gaming)')" "$rc" \
+            "$( ((rc > 128)) && echo ", killed by signal $((rc - 128)): see ~/.cache/hyprland for a crash report")" \
+            >> "$HOME/.local/state/aequalyn/session.log" 2>/dev/null || true
         [[ -f $marker ]] || break
         "$here/aequalyn-logout" sweep
     done
