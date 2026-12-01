@@ -89,7 +89,7 @@ if [[ $SKEL -eq 0 && -f "$TARGET/.config/aequalyn/settings.json" ]]; then
              .config/fuzzel .config/qt6ct .config/gtk-3.0 .config/gtk-4.0 \
              .config/quickshell/wallpaper.conf .config/quickshell/theme.conf \
              .config/quickshell/theme-switcher/wallpaper-theme.json; do
-        [[ -e "$TARGET/$p" ]] && _items+=("$p")
+        [[ -e "$TARGET/$p" || -L "$TARGET/$p" ]] && _items+=("$p")
     done
     if tar -C "$TARGET" -czf "$_bk/before-update-$(date +%Y%m%d-%H%M%S).tar.gz" "${_items[@]}" 2>/dev/null; then
         info "your settings, as they were -> $_bk"
@@ -106,7 +106,7 @@ USER_FILES=" aequalyn/settings.json aequalyn/layouts.json kitty/kitty.conf foot/
 SHIPPED="$TARGET/.local/state/aequalyn/shipped"
 user_file() { # <shipped file> <path under .config>
     local src=$1 rel=$2 dst="$TARGET/.config/$2" stamp="$SHIPPED/$2"
-    if [[ ! -e "$dst" ]] || { [[ -f "$stamp" ]] && cmp -s "$dst" "$stamp"; }; then
+    if [[ ( ! -e "$dst" && ! -L "$dst" ) ]] || { [[ -f "$stamp" ]] && cmp -s "$dst" "$stamp"; }; then
         mkdir -p "$(dirname "$dst")"
         cp "$src" "$dst"
     fi
@@ -182,11 +182,16 @@ install_shell_variant labwc "$TARGET/.config/quickshell-labwc"
 
 # First-run seeds for the niri shell: the same theme/wallpaper choice as the
 # Hyprland shell, so switching sessions never starts with a different look.
+# Shared state is carried by symlinks (theme.conf, wallpaper.conf, the palette);
+# never copy a seed onto one of those, even when its target is missing.
 for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
     _seed="$ROOT/config/quickshell/$_keep"
     [[ -f $_seed ]] || continue
     mkdir -p "$(dirname "$TARGET/.config/quickshell-niri/$_keep")"
-    [[ -f "$TARGET/.config/quickshell-niri/$_keep" ]] || cp "$_seed" "$TARGET/.config/quickshell-niri/$_keep"
+    _dst="$TARGET/.config/quickshell-niri/$_keep"
+    if [[ ! -e "$_dst" && ! -L "$_dst" ]]; then
+        cp "$_seed" "$_dst"
+    fi
 done
 
 # First-run seeds for the labwc shell: same theme/wallpaper choice.
@@ -194,17 +199,21 @@ for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
     _seed="$ROOT/config/quickshell/$_keep"
     [[ -f $_seed ]] || continue
     mkdir -p "$(dirname "$TARGET/.config/quickshell-labwc/$_keep")"
-    [[ -f "$TARGET/.config/quickshell-labwc/$_keep" ]] || cp "$_seed" "$TARGET/.config/quickshell-labwc/$_keep"
+    _dst="$TARGET/.config/quickshell-labwc/$_keep"
+    if [[ ! -e "$_dst" && ! -L "$_dst" ]]; then
+        cp "$_seed" "$_dst"
+    fi
 done
 
 # Mirror the finished first-run state into the labwc shell, like niri.
+# Never overwrite or remove a shared-state symlink (even a dangling one).
 for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-labwc/$_keep"
     mkdir -p "$(dirname "$_dst")"
-    if [[ -f $_src && ! -f $_dst ]]; then
+    if [[ -f $_src && ! -e $_dst && ! -L $_dst ]]; then
         cp "$_src" "$_dst"
-    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+    elif [[ ! -f $_src && ! -e "$TARGET/.config/quickshell/$_keep" && ! -L "$_dst" ]]; then
         rm -f "$_dst"
     fi
 done
@@ -274,7 +283,7 @@ for dir in hypr kitty foot fuzzel qt6ct gtk-3.0 gtk-4.0 btop matugen fastfetch a
     # repair the legacy Nautilus id, so updates never reset the user's choices
     # (and never make kitty-open, which also claims inode/directory, win again).
     if [[ "$dir" == mimeapps.list ]]; then
-        if [[ $FORCE -eq 1 || ! -e "$dst" ]]; then
+        if [[ $FORCE -eq 1 || ( ! -e "$dst" && ! -L "$dst" ) ]]; then
             cp "$src" "$dst"
         else
             sed -i 's|^inode/directory=nautilus\.desktop$|inode/directory=org.gnome.Nautilus.desktop|' "$dst"
@@ -303,7 +312,7 @@ for dir in hypr kitty foot fuzzel qt6ct gtk-3.0 gtk-4.0 btop matugen fastfetch a
             if [[ "$USER_FILES" == *" $dir/$base "* ]]; then user_file "$f" "$dir/$base"; continue; fi
             case "$base" in
                 aequalyn-colors.conf|aequalyn-colors.ini|aequalyn.conf|aequalyn.theme|gtk.css|colors.lua|look.lua|workspace-layouts.lua|wallpaper-theme.json|hyprlock.conf)
-                    if [[ $FORCE -eq 1 || ! -e "$dst/$base" ]]; then cp -r "$f" "$dst/$base"; fi
+                    if [[ $FORCE -eq 1 || ( ! -e "$dst/$base" && ! -L "$dst/$base" ) ]]; then cp -r "$f" "$dst/$base"; fi
                     ;;
                 *)
                     # the generated colours one level down (btop/themes, qt6ct/colors)
@@ -486,13 +495,14 @@ fi
 # Mirror the finished first-run state into the niri shell. An existing niri
 # choice is never overwritten; on --skel there is no absolute wallpaper path
 # yet, so neither shell gets one until the live user logs in.
+# Shared-state symlinks are never overwritten or removed.
 for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-niri/$_keep"
     mkdir -p "$(dirname "$_dst")"
-    if [[ -f $_src && ! -f $_dst ]]; then
+    if [[ -f $_src && ! -e $_dst && ! -L $_dst ]]; then
         cp "$_src" "$_dst"
-    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+    elif [[ ! -f $_src && ! -e "$TARGET/.config/quickshell/$_keep" && ! -L "$_dst" ]]; then
         rm -f "$_dst"
     fi
 done
@@ -502,9 +512,9 @@ for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-labwc/$_keep"
     mkdir -p "$(dirname "$_dst")"
-    if [[ -f $_src && ! -f $_dst ]]; then
+    if [[ -f $_src && ! -e $_dst && ! -L $_dst ]]; then
         cp "$_src" "$_dst"
-    elif [[ ! -f $_src && ! -f "$TARGET/.config/quickshell/$_keep" ]]; then
+    elif [[ ! -f $_src && ! -e "$TARGET/.config/quickshell/$_keep" && ! -L "$_dst" ]]; then
         rm -f "$_dst"
     fi
 done
