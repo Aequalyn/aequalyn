@@ -137,7 +137,8 @@ install_shell_variant() {
     # Tell build.sh which real name $new will be renamed to, so its shared-state
     # links (theme/wallpaper/palette) target the live location, not the staging
     # dir that is removed by the swap below.
-    AEQUALYN_CANONICAL_DEST="$dest" bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
+    HOME="$TARGET" XDG_CONFIG_HOME="$TARGET/.config" AEQUALYN_CANONICAL_DEST="$dest" \
+        bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
         || { echo "could not build the $variant shell" >&2; exit 1; }
     # Carry the user's own wallpaper/theme choices across the swap. build.sh has
     # already created shared-state symlinks inside $new (theme.conf always;
@@ -579,7 +580,7 @@ Name=GParted
 GenericName=Partition Editor
 Comment=Create, reorganize, and delete partitions
 Icon=gparted
-Exec=$TARGET/.local/bin/aequalyn-gparted
+Exec=/bin/sh -c 'exec "\$HOME/.local/bin/aequalyn-gparted"'
 Terminal=false
 Categories=System;Filesystem;Settings;
 Keywords=partition;disk;format;mount;gparted;
