@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Launch the labwc variant of the Aequalyn shell under the one watchdog.
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
 export AEQUALYN_COMPOSITOR=labwc
 export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-labwc}
 export QS_CONFIG_PATH="$AEQUALYN_QS_CONFIG"

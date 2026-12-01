@@ -69,17 +69,51 @@ case "${1:-}" in
     *) echo "usage: aequalyn-logout [sweep]" >&2; exit 2 ;;
 esac
 
+here=$(dirname "$(readlink -f "$0")")
 wpid="" lpid="" wsid=""
 read -r wpid lpid wsid < "$state" 2>/dev/null || true
-if [[ $wpid =~ ^[0-9]+$ && $lpid =~ ^[0-9]+$ && $wsid == "${XDG_SESSION_ID:-}" ]] \
-    && kill -0 "$wpid" 2>/dev/null; then
+runner=$("$here/aequalyn-compositor" 2>/dev/null || echo hyprland)
+# The launcher the wrapper is waiting for tells us the compositor even when
+# the logout button was clicked in a shell with a stale desktop environment.
+lcmd=$(tr '\0' ' ' < "/proc/$lpid/cmdline" 2>/dev/null || true)
+case "$lcmd" in
+    *Hyprland*) runner=hyprland ;;
+    *labwc*)    runner=labwc ;;
+    *niri*)     runner=niri ;;
+esac
+
+# The shell that draws the logout button can belong to an older session (a
+# leftover watchdog keeps its old shell alive); the state file written by this
+# login's wrapper is authoritative, not that shell's XDG_SESSION_ID.
+if [[ $wpid =~ ^[0-9]+$ && $lpid =~ ^[0-9]+$ && $wsid =~ ^[0-9]+$ ]] \
+    && kill -0 "$wpid" 2>/dev/null && kill -0 "$lpid" 2>/dev/null \
+    && [[ $lcmd == *Hyprland* || $lcmd == *labwc* || $lcmd == *niri* ]]; then
     autologin_on && : > "$marker"
-    # TERM makes the compositor exit cleanly;
-    # the wrapper then starts a fresh desktop (marker) or exits for the greeter.
-    kill -TERM "$lpid" 2>/dev/null && exit 0
-    rm -f "$marker"
+    case "$runner" in
+        niri)
+            # TERM on niri-session only kills the wrapper: niri runs as a user
+            # service outside the session scope and would survive the logout.
+            "$here/aequalyn-compositor" --stop ;;
+        *)
+            # TERM makes the compositor exit cleanly;
+            # the wrapper then starts a fresh desktop (marker) or exits for the greeter.
+            kill -TERM "$lpid" 2>/dev/null || true ;;
+    esac
+    for _ in {1..30}; do
+        kill -0 "$lpid" 2>/dev/null || break
+        [[ $runner == niri && $(systemctl --user is-active niri.service 2>/dev/null) != active ]] && break
+        sleep 0.1
+    done
+    if kill -0 "$lpid" 2>/dev/null; then
+        "$here/aequalyn-compositor" --stop
+        kill -TERM "$lpid" 2>/dev/null || true
+    fi
+    exit 0
 fi
+# No usable wrapper state: stop the compositor first. niri runs outside the
+# logind session scope, so terminate-session alone would leave it behind.
+"$here/aequalyn-compositor" --stop
 if [[ -n ${XDG_SESSION_ID:-} ]] && loginctl terminate-session "$XDG_SESSION_ID" 2>/dev/null; then
     exit 0
 fi
-exec aequalyn-compositor --stop
+exit 0

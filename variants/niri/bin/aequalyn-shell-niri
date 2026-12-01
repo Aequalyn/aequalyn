@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Launch the niri variant of the Aequalyn shell under the one watchdog.
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
 export AEQUALYN_COMPOSITOR=niri
 export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell-niri}
 # `qs ipc` selects the instance by config path. Without this every child of the

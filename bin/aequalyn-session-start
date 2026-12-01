@@ -5,9 +5,11 @@
 # call twice: the watchdog's start is idempotent and every other step is safe to
 # repeat.
 set -u
-# ~/.local/bin first, once: this runs again on every shell restart, with the PATH it
-# left behind
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+# ~/.local/bin first: this runs again on every shell restart, with the PATH it
+# left behind. Prepend even when it is already present later in PATH -- the
+# display manager also ships the helpers in /usr/share/aequalyn/bin, and that
+# system copy can otherwise shadow the user's current one (notably logout).
+export PATH="$HOME/.local/bin:$PATH"
 
 # Ensure agent skill folders (.agents, .claude, ...) exist so AI assistants
 # can load Aequalyn's SKILL.md. Idempotent.
@@ -260,10 +262,6 @@ if [[ $RUNNER == niri ]]; then
     if command -v aequalyn-niri-keys >/dev/null 2>&1; then
         aequalyn-niri-keys >/dev/null 2>&1 || log "aequalyn-niri-keys failed"
     fi
-elif [[ $RUNNER == labwc ]]; then
-    if command -v aequalyn-labwc-apply >/dev/null 2>&1; then
-        aequalyn-labwc-apply >/dev/null 2>&1 || log "aequalyn-labwc-apply failed"
-    fi
     # niri integrates X11 apps through xwayland-satellite; start it before the
     # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then
@@ -276,8 +274,13 @@ elif [[ $RUNNER == labwc ]]; then
     if command -v aequalyn-idle-niri >/dev/null 2>&1; then
         aequalyn-idle-niri >/dev/null 2>&1 || log "aequalyn-idle-niri failed"
     fi
-elif [[ $RUNNER == labwc ]] && command -v aequalyn-idle-labwc >/dev/null 2>&1; then
-    aequalyn-idle-labwc >/dev/null 2>&1 || log "aequalyn-idle-labwc failed"
+elif [[ $RUNNER == labwc ]]; then
+    if command -v aequalyn-labwc-apply >/dev/null 2>&1; then
+        aequalyn-labwc-apply >/dev/null 2>&1 || log "aequalyn-labwc-apply failed"
+    fi
+    if command -v aequalyn-idle-labwc >/dev/null 2>&1; then
+        aequalyn-idle-labwc >/dev/null 2>&1 || log "aequalyn-idle-labwc failed"
+    fi
 elif command -v aequalyn-idle >/dev/null 2>&1; then
     aequalyn-idle >/dev/null 2>&1 || log "aequalyn-idle failed"
 elif command -v hypridle >/dev/null 2>&1; then

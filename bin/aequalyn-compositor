@@ -45,8 +45,41 @@ case "${1:-}" in
         elif [[ $runner == labwc ]]; then labwc --reconfigure >/dev/null 2>&1 || true
         else hyprctl reload >/dev/null 2>&1 || true; fi ;;
     --stop)
-        if [[ $runner == niri ]]; then niri msg action quit --skip-confirmation >/dev/null 2>&1 || true
-        elif [[ $runner == labwc ]]; then pkill -x labwc >/dev/null 2>&1 || true
-        else hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || true; fi ;;
+        # Stopping must be final. A bare "quit" request is enough for a healthy
+        # compositor, but it can be lost when the shell that sent it belongs to
+        # an older session. Wait for the process to go, then escalate: a live
+        # compositor from a previous login keeps its sockets and breaks the new
+        # session (notably niri, which runs as a user service outside the
+        # logind session scope).
+        case "$runner" in
+            niri)
+                niri msg action quit --skip-confirmation >/dev/null 2>&1 || true
+                # niri-session waits on this unit; its exit is what ends the
+                # Aequalyn session wrapper. IPC alone does not stop it.
+                systemctl --user --no-block stop niri.service >/dev/null 2>&1 || true
+                for _ in {1..20}; do
+                    [[ $(systemctl --user is-active niri.service 2>/dev/null) == active ]] || break
+                    sleep 0.1
+                done
+                if [[ $(systemctl --user is-active niri.service 2>/dev/null) == active ]]; then
+                    systemctl --user kill --signal=TERM niri.service >/dev/null 2>&1 || true
+                    sleep 0.5
+                fi
+                if [[ $(systemctl --user is-active niri.service 2>/dev/null) == active ]]; then
+                    systemctl --user kill --signal=KILL niri.service >/dev/null 2>&1 || true
+                fi ;;
+            labwc)
+                pkill -TERM -x labwc >/dev/null 2>&1 || true
+                for _ in {1..20}; do pgrep -x labwc >/dev/null 2>&1 || break; sleep 0.1; done
+                pgrep -x labwc >/dev/null 2>&1 && pkill -KILL -x labwc >/dev/null 2>&1 || true ;;
+            *)
+                hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1 || true
+                for _ in {1..20}; do pgrep -x Hyprland >/dev/null 2>&1 || break; sleep 0.1; done
+                if pgrep -x Hyprland >/dev/null 2>&1; then
+                    pkill -TERM -x Hyprland >/dev/null 2>&1 || true
+                    sleep 0.5
+                fi
+                pgrep -x Hyprland >/dev/null 2>&1 && pkill -KILL -x Hyprland >/dev/null 2>&1 || true ;;
+        esac ;;
     *) echo "usage: aequalyn-compositor [--shell-bin|--config-dir|--data-dir|--outputs|--reload|--stop]" >&2; exit 2 ;;
 esac

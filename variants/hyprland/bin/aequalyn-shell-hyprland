@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Launch the Hyprland variant of the Aequalyn shell under the one watchdog.
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
 export AEQUALYN_COMPOSITOR=hyprland
 export AEQUALYN_QS_CONFIG=${AEQUALYN_QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell}
 # `qs ipc` selects the instance by config path; pin it for every child of the

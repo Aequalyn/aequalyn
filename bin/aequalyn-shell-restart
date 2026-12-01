@@ -6,7 +6,11 @@
 # plugins), the old way -- pkill and a fresh qs -- only when it is not.
 set -Eeuo pipefail
 
-QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell"
+QS_CONFIG="${AEQUALYN_QS_CONFIG:-}"
+if [[ -z $QS_CONFIG ]] && command -v aequalyn-compositor >/dev/null 2>&1; then
+    QS_CONFIG=$(aequalyn-compositor --config-dir 2>/dev/null || true)
+fi
+QS_CONFIG="${QS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/quickshell}"
 
 if command -v aequalyn-watchdog >/dev/null 2>&1 && aequalyn-watchdog status >/dev/null 2>&1; then
     exec aequalyn-watchdog restart shell
