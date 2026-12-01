@@ -16,7 +16,7 @@
                                        a gradient of your own colours, two to nine of them
   aequalyn-fastfetch direction <vertical|horizontal|diagonal>
   aequalyn-fastfetch position <where>  where the logo goes: auto (wide logos above the details,
-                                       the others beside them), left, right or top
+                                       the others beside them), left, right, top or bottom
   aequalyn-fastfetch apply             put the saved choice in Fastfetch's config again (install.sh
                                        does this after an update brings a new config)
   aequalyn-fastfetch run [args]        run Fastfetch; with the logo on the right it measures the
@@ -28,7 +28,7 @@ The choice is kept in ~/.config/aequalyn/fastfetch.json, which updates never tou
 The named colours are the terminal's own, so they follow the theme too; "theme" and the theme
 gradient take its exact colours, and are painted again whenever the theme changes. A gradient
 writes a coloured copy of the logo to ~/.config/aequalyn/fastfetch/logo.txt (Fastfetch takes
-at most nine colours, so it goes in up to nine steps). Pictures need kitty.
+at most nine colours, so it goes in up to nine steps).
 """
 import json
 import os
@@ -58,7 +58,7 @@ GRADIENTS = {  # name: its colours ("theme" is read from the active theme)
     "forest": ["#a8e063", "#56ab2f"], "candy": ["#f78ca0", "#c471ed", "#12c2e9"],
 }
 DIRECTIONS = ["vertical", "horizontal", "diagonal"]
-POSITIONS = ["auto", "left", "right", "top"]  # Fastfetch puts a logo left, right or above, never below
+POSITIONS = ["auto", "left", "right", "top", "bottom"]  # below: Fastfetch cannot, so `run` prints it after
 DEFAULT = {"logo": "ae", "color": "blue", "position": "auto", "gradient": "off", "direction": "vertical"}
 
 
@@ -195,18 +195,16 @@ def strip_comments(text):
 
 def logo_block(item, color, position="auto", painted=None, logo_rows=0, info_rows=0):
     """the "logo" object Fastfetch reads for this catalogue entry. Beside the details the logo
-    is centred against them and kept three columns from them, whatever its size; above them it
-    starts a line down. Nothing is stretched: text logos are drawn as they are, pictures in a
-    box of their own proportions."""
+    is centred against them and kept one column from them, whatever its size; above them it
+    starts a line down. Nothing is stretched: every logo is text, drawn as it is."""
     where = ("top" if item.get("top") else "left") if position == "auto" else position
+    if where == "bottom":  # Fastfetch alone shows it above; `run` moves it below the details
+        where = "top"
     top = where == "top"
     down = max(0, -(-(info_rows - logo_rows) // 2)) if logo_rows and info_rows else 1  # half the difference, rounded up
     pad = {"top": 1, "left": 2} if top else ({"top": down, "left": GAP, "right": 1} if where == "right" else {"top": down, "left": 1, "right": GAP})
     if item["kind"] == "builtin":
         block = {"type": "builtin", "source": item["source"], "padding": pad}
-    elif item["kind"] == "picture":
-        block = {"type": "kitty", "source": f"~/.config/fastfetch/logos/{item['file']}",
-                 "width": item["cols"], "height": item["rows"], "preserveAspectRatio": True, "padding": pad}
     else:
         rel = item["file"][3:] if item["file"].startswith("../") else f"logos/{item['file']}"
         block = {"type": "file", "source": f"~/.config/fastfetch/{rel}", "padding": pad}
@@ -234,8 +232,6 @@ def width(text):
 
 
 def logo_width(item):
-    if item["kind"] == "picture":
-        return int(item.get("cols", 0))
     src = FF / (item["file"][3:] if item["file"].startswith("../") else "logos/" + item["file"])
     try:
         return max((width(l) for l in src.read_text().split("\n")), default=0)
@@ -244,7 +240,7 @@ def logo_width(item):
 
 
 def sync_shell(on):
-    """while the logo is on the right, `fastfetch` in bash and zsh goes through `run`: a function
+    """while the logo is on the right or below, `fastfetch` in bash and zsh goes through `run`: a function
     in a file of its own, which a marked line in ~/.bashrc and ~/.zshrc loads if it is there"""
     if not on:
         SHELL_FN.unlink(missing_ok=True)
@@ -270,7 +266,12 @@ def run(args):
     item = items.get(s["logo"]) or items[DEFAULT["logo"]]
     ff = shutil.which("fastfetch") or "fastfetch"
     cols = shutil.get_terminal_size((0, 0)).columns
-    if placement(item, s) != "right" or not cols or any(a.startswith("--logo") for a in args):
+    where = placement(item, s)
+    if where == "bottom" and not any(a.startswith(("--logo", "--structure", "-s")) for a in args):
+        # the details without the logo, then the logo alone (Fastfetch draws it, colours and all)
+        subprocess.run([ff, "--logo", "none", *args])
+        os.execvp(ff, [ff, "--structure", "break", "--logo-position", "top", "--logo-padding-top", "0"])
+    if where != "right" or not cols or any(a.startswith("--logo") for a in args):
         os.execvp(ff, [ff, *args])
     info = subprocess.run([ff, "--logo", "none", *args], capture_output=True, text=True).stdout
     info_w = max((width(l) for l in info.split("\n")), default=0)
@@ -281,9 +282,7 @@ def run(args):
 
 
 def logo_height(item):
-    """how many lines the logo takes: its text's lines, or a picture's rows"""
-    if item["kind"] == "picture":
-        return int(item.get("rows", 0))
+    """how many lines the logo takes"""
     src = FF / (item["file"][3:] if item["file"].startswith("../") else "logos/" + item["file"])
     try:
         return len(src.read_text().rstrip("\n").split("\n"))
@@ -298,6 +297,10 @@ def resolve(logo, ids):
         return logo
     new = re.sub(r"^bold-", "mark-", logo)
     new = re.sub(r"-(shade|ascii)$", "-half", new)
+    # the pictures left the gallery: each becomes its drawing in solid blocks
+    new = {"picture-mark": "mark-half", "picture-mark-tile": "mark-half", "picture-mark-mono": "mark-half",
+           "picture-mark-bold": "mark-half", "picture-wordmark": "wordmark-half", "picture-wordmark-dark": "wordmark-half",
+           "picture-lockup": "lockup-half", "picture-lockup-dark": "lockup-half", "picture-horizon": "large-half"}.get(new, new)
     return new if new in ids else DEFAULT["logo"]
 
 
@@ -324,7 +327,7 @@ def apply(s):
             PAINTED.write_text(text)
         painted = ("~/.config/aequalyn/fastfetch/logo.txt", blend(stops, n))
     want = logo_block(item, s["color"], s["position"], painted, logo_height(item), len(cfg.get("modules", [])))
-    sync_shell(placement(item, s) == "right")
+    sync_shell(placement(item, s) in ("right", "bottom"))
     if cfg.get("logo") == want:
         return
     cfg = {"$schema": cfg["$schema"], "logo": want, **{k: v for k, v in cfg.items() if k not in ("$schema", "logo")}} \
@@ -345,7 +348,7 @@ def main(argv):
             row = {k: i[k] for k in ("id", "name", "group", "style", "kind") if k in i}
             row["path"] = str(FF / ("logos/" + i["file"] if not i["file"].startswith("../") else i["file"][3:]))
             row["current"] = i["id"] == s["logo"]
-            if "--json" in args and i["kind"] != "picture":
+            if "--json" in args:
                 try:
                     row["preview"] = Path(row["path"]).read_text()
                 except OSError:

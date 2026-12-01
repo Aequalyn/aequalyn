@@ -2,8 +2,8 @@
  "logos": [
   {
    "id": "ae",
-   "name": "ae",
-   "group": "aequalyn",
+   "name": "ae, original",
+   "group": "ae",
    "style": "Original",
    "kind": "text",
    "file": "../aequalyn.txt",
@@ -11,8 +11,8 @@
   },
   {
    "id": "mark-braille",
-   "name": "Mark",
-   "group": "aequalyn",
+   "name": "ae",
+   "group": "ae",
    "style": "Dots",
    "kind": "text",
    "file": "mark-braille.txt",
@@ -20,8 +20,8 @@
   },
   {
    "id": "mark-blocks",
-   "name": "Mark",
-   "group": "aequalyn",
+   "name": "ae",
+   "group": "ae",
    "style": "Pixels",
    "kind": "text",
    "file": "mark-blocks.txt",
@@ -29,8 +29,8 @@
   },
   {
    "id": "mark-half",
-   "name": "Mark",
-   "group": "aequalyn",
+   "name": "ae",
+   "group": "ae",
    "style": "Solid",
    "kind": "text",
    "file": "mark-half.txt",
@@ -38,7 +38,7 @@
   },
   {
    "id": "wordmark-braille",
-   "name": "Wordmark",
+   "name": "aequalyn",
    "group": "aequalyn",
    "style": "Dots",
    "kind": "text",
@@ -47,7 +47,7 @@
   },
   {
    "id": "wordmark-blocks",
-   "name": "Wordmark",
+   "name": "aequalyn",
    "group": "aequalyn",
    "style": "Pixels",
    "kind": "text",
@@ -56,7 +56,7 @@
   },
   {
    "id": "wordmark-half",
-   "name": "Wordmark",
+   "name": "aequalyn",
    "group": "aequalyn",
    "style": "Solid",
    "kind": "text",
@@ -65,7 +65,7 @@
   },
   {
    "id": "lockup-braille",
-   "name": "Mark and wordmark",
+   "name": "ae aequalyn",
    "group": "aequalyn",
    "style": "Dots",
    "kind": "text",
@@ -74,7 +74,7 @@
   },
   {
    "id": "lockup-blocks",
-   "name": "Mark and wordmark",
+   "name": "ae aequalyn",
    "group": "aequalyn",
    "style": "Pixels",
    "kind": "text",
@@ -83,7 +83,7 @@
   },
   {
    "id": "lockup-half",
-   "name": "Mark and wordmark",
+   "name": "ae aequalyn",
    "group": "aequalyn",
    "style": "Solid",
    "kind": "text",
@@ -92,8 +92,8 @@
   },
   {
    "id": "small-half",
-   "name": "Small mark",
-   "group": "aequalyn",
+   "name": "ae, small",
+   "group": "ae",
    "style": "Solid",
    "kind": "text",
    "file": "small-half.txt",
@@ -101,8 +101,8 @@
   },
   {
    "id": "small-braille",
-   "name": "Small mark",
-   "group": "aequalyn",
+   "name": "ae, small",
+   "group": "ae",
    "style": "Dots",
    "kind": "text",
    "file": "small-braille.txt",
@@ -110,8 +110,8 @@
   },
   {
    "id": "large-half",
-   "name": "Large mark",
-   "group": "aequalyn",
+   "name": "ae, large",
+   "group": "ae",
    "style": "Solid",
    "kind": "text",
    "file": "large-half.txt",
@@ -119,8 +119,8 @@
   },
   {
    "id": "large-blocks",
-   "name": "Large mark",
-   "group": "aequalyn",
+   "name": "ae, large",
+   "group": "ae",
    "style": "Pixels",
    "kind": "text",
    "file": "large-blocks.txt",
@@ -128,7 +128,7 @@
   },
   {
    "id": "wordmark-large-half",
-   "name": "Large wordmark",
+   "name": "aequalyn, large",
    "group": "aequalyn",
    "style": "Solid",
    "kind": "text",
@@ -137,7 +137,7 @@
   },
   {
    "id": "wordmark-large-blocks",
-   "name": "Large wordmark",
+   "name": "aequalyn, large",
    "group": "aequalyn",
    "style": "Pixels",
    "kind": "text",
@@ -145,109 +145,37 @@
    "top": true
   },
   {
-   "id": "picture-mark",
-   "name": "Mark",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-mark.png",
-   "cols": 22,
-   "rows": 11,
+   "id": "arch-braille",
+   "name": "Arch Linux",
+   "group": "arch",
+   "style": "Dots",
+   "kind": "text",
+   "file": "arch-braille.txt",
    "top": false
   },
   {
-   "id": "picture-mark-tile",
-   "name": "Mark on a tile",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-mark-tile.png",
-   "cols": 22,
-   "rows": 11,
+   "id": "arch-blocks",
+   "name": "Arch Linux",
+   "group": "arch",
+   "style": "Pixels",
+   "kind": "text",
+   "file": "arch-blocks.txt",
    "top": false
   },
   {
-   "id": "picture-mark-mono",
-   "name": "Mark, one colour",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-mark-mono.png",
-   "cols": 22,
-   "rows": 11,
+   "id": "arch-half",
+   "name": "Arch Linux",
+   "group": "arch",
+   "style": "Solid",
+   "kind": "text",
+   "file": "arch-half.txt",
    "top": false
-  },
-  {
-   "id": "picture-mark-bold",
-   "name": "Bold mark on a tile",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-mark-bold.png",
-   "cols": 18,
-   "rows": 9,
-   "top": false
-  },
-  {
-   "id": "picture-wordmark",
-   "name": "Wordmark",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-wordmark.png",
-   "cols": 49,
-   "rows": 6,
-   "top": true
-  },
-  {
-   "id": "picture-wordmark-dark",
-   "name": "Wordmark, dark",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-wordmark-dark.png",
-   "cols": 49,
-   "rows": 6,
-   "top": true
-  },
-  {
-   "id": "picture-lockup",
-   "name": "Lockup",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-lockup.png",
-   "cols": 48,
-   "rows": 6,
-   "top": true
-  },
-  {
-   "id": "picture-lockup-dark",
-   "name": "Lockup, dark",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-lockup-dark.png",
-   "cols": 48,
-   "rows": 6,
-   "top": true
-  },
-  {
-   "id": "picture-horizon",
-   "name": "Horizon",
-   "group": "picture",
-   "style": "Picture",
-   "kind": "picture",
-   "file": "picture-horizon.png",
-   "cols": 41,
-   "rows": 10,
-   "top": true
   },
   {
    "id": "builtin-arch",
    "name": "Arch Linux",
-   "group": "builtin",
-   "style": "Fastfetch",
+   "group": "arch",
+   "style": "Fastfetch's own",
    "kind": "builtin",
    "source": "arch",
    "file": "builtin/arch.txt"
@@ -255,8 +183,8 @@
   {
    "id": "builtin-arch2",
    "name": "Arch Linux, outline",
-   "group": "builtin",
-   "style": "Fastfetch",
+   "group": "arch",
+   "style": "Fastfetch's own",
    "kind": "builtin",
    "source": "arch2",
    "file": "builtin/arch2.txt"
@@ -264,8 +192,8 @@
   {
    "id": "builtin-arch3",
    "name": "Arch Linux, solid",
-   "group": "builtin",
-   "style": "Fastfetch",
+   "group": "arch",
+   "style": "Fastfetch's own",
    "kind": "builtin",
    "source": "arch3",
    "file": "builtin/arch3.txt"
@@ -273,8 +201,8 @@
   {
    "id": "builtin-arch_small",
    "name": "Arch Linux, small",
-   "group": "builtin",
-   "style": "Fastfetch",
+   "group": "arch",
+   "style": "Fastfetch's own",
    "kind": "builtin",
    "source": "arch_small",
    "file": "builtin/arch_small.txt"
@@ -282,8 +210,8 @@
   {
    "id": "builtin-arch_old",
    "name": "Arch Linux, classic",
-   "group": "builtin",
-   "style": "Fastfetch",
+   "group": "arch",
+   "style": "Fastfetch's own",
    "kind": "builtin",
    "source": "arch_old",
    "file": "builtin/arch_old.txt"

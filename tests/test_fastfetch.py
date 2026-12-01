@@ -31,7 +31,9 @@ ids = [i["id"] for i in cat]
 check(len(ids) == len(set(ids)), "every logo has its own id")
 check(all((SHIPPED / ("logos/" + i["file"] if not i["file"].startswith("../") else i["file"][3:])).is_file() for i in cat),
       "every logo's file is shipped")
-check({i["group"] for i in cat} == {"aequalyn", "picture", "builtin"}, "Aequalyn text logos, pictures and Fastfetch's own")
+check({i["group"] for i in cat} == {"ae", "aequalyn", "arch"}, "the logos are ae, aequalyn and Arch Linux ones")
+check(all(i["kind"] in ("text", "builtin") for i in cat), "every logo is text: no pictures")
+check(sum(i["group"] == "arch" and i["kind"] == "text" for i in cat) == 3, "three Arch Linux logos of Aequalyn's own")
 check(all(i["source"].startswith("arch") for i in cat if i["kind"] == "builtin"), "Fastfetch's own logos are Arch Linux's only")
 check("ae" in ids, "the original logo is in the catalogue")
 
@@ -55,9 +57,9 @@ with tempfile.TemporaryDirectory() as tmp:
     c = json.loads(cfg.read_text())
     check(r.returncode == 0 and c["logo"]["type"] == "builtin" and c["logo"]["source"] == "arch", "Arch Linux's own logo")
 
-    r = run(home, "set", "picture-wordmark")
+    r = run(home, "set", "wordmark-half")
     c = json.loads(cfg.read_text())
-    check(c["logo"]["type"] == "kitty" and c["logo"]["position"] == "top", "a picture is shown by kitty, above the details")
+    check(c["logo"]["type"] == "file" and c["logo"]["position"] == "top", "a wide logo goes above the details")
 
     run(home, "set", "mark-braille")
     for where in ("right", "top", "left"):
@@ -67,7 +69,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run(home, "position", "auto")
     run(home, "set", "wordmark-half")
     check(json.loads(cfg.read_text())["logo"].get("position") == "top", "automatic puts a wide logo above the details")
-    check(run(home, "position", "bottom").returncode != 0, "below the details is refused: Fastfetch cannot do it")
+    check(run(home, "position", "bottom").returncode == 0 and json.loads(cfg.read_text())["logo"].get("position") == "top",
+          "below the details: Fastfetch's config shows it above, run moves it below")
     run(home, "position", "right")
     shutil.copy(SHIPPED / "config.jsonc", cfg)
     run(home, "apply")
@@ -107,19 +110,13 @@ with tempfile.TemporaryDirectory() as tmp:
     # glued and centred, never stretched
     run(home, "color", "blue"); run(home, "position", "left")
     info = len(json.loads(cfg.read_text())["modules"])
-    for lid in ("small-braille", "mark-braille", "builtin-arch", "picture-mark"):
+    for lid in ("small-braille", "mark-braille", "builtin-arch", "arch-half"):
         run(home, "set", lid)
         lg = json.loads(cfg.read_text())["logo"]
         item = next(i for i in cat if i["id"] == lid)
-        rows = item["rows"] if item["kind"] == "picture" else len((SHIPPED / "logos" / item["file"]).read_text().rstrip("\n").split("\n"))
+        rows = len((SHIPPED / "logos" / item["file"]).read_text().rstrip("\n").split("\n"))
         check(lg["padding"]["top"] == max(0, -(-(info - rows) // 2)) and lg["padding"]["right"] == 1,
               f"{lid} is centred against the details, one column from them")
-    for i in cat:
-        if i["kind"] == "picture":
-            from PIL import Image
-            w, h = Image.open(SHIPPED / "logos" / i["file"]).size
-            check(abs(i["cols"] / i["rows"] / 2 - w / h) / (w / h) < 0.05 and i["cols"] * 10 <= w,
-                  f"{i['id']} keeps its proportions and is never drawn larger than it is")
     run(home, "position", "auto")
     # the logo on the right: glued to the details by `run`, through a shell function while it is there
     bashrc = home / ".bashrc"
@@ -150,9 +147,15 @@ with tempfile.TemporaryDirectory() as tmp:
     env["COLUMNS"] = "120"
     subprocess.run([sys.executable, str(CLI), "run"], env=env)
     check((home / "ff-args").read_text().split() == ["ARGS"], "on the left, run is plain fastfetch")
+    run(home, "position", "bottom")
+    check(shell_fn.exists(), "with the logo below, fastfetch goes through run too")
+    out = subprocess.run([sys.executable, str(CLI), "run"], env=env, capture_output=True, text=True).stdout
+    args = (home / "ff-args").read_text().split()
+    check(out.startswith("OS: Aequalyn") and args[1:3] == ["--structure", "break"] and "top" in args,
+          "below: the details come first, then the logo alone")
     run(home, "position", "auto")
     # a logo that left the gallery becomes the one that took its place
-    for old_id, new_id in (("bold-shade", "mark-half"), ("wordmark-ascii", "wordmark-half"), ("lockup-shade", "lockup-half"), ("gone", "ae")):
+    for old_id, new_id in (("picture-wordmark", "wordmark-half"), ("picture-mark-tile", "mark-half"), ("bold-shade", "mark-half"), ("wordmark-ascii", "wordmark-half"), ("lockup-shade", "lockup-half"), ("gone", "ae")):
         st = json.loads((home / ".config/aequalyn/fastfetch.json").read_text())
         st["logo"] = old_id
         (home / ".config/aequalyn/fastfetch.json").write_text(json.dumps(st))

@@ -5,10 +5,10 @@
                                Fastfetch's own logo .txt files> [--out config/fastfetch/logos]
 
 The Aequalyn text logos are drawn from the mark's own geometry and the wordmark's picture
-(the lockup puts the two side by side), as dots, pixels or solid blocks, in one colour that Fastfetch takes from the terminal (so they
-follow the theme); the PNGs themselves are offered as pictures for kitty. Fastfetch's own
-Arch Linux logos are listed by name and need no file: a plain copy of each (colour codes taken out)
-is kept only for the Control Center's previews. catalog.json lists every logo, in order.
+(the lockup puts the two side by side), and three Arch Linux ones from the Arch shape, as dots,
+pixels or solid blocks, in colours Fastfetch takes from the terminal (so they follow the theme).
+Fastfetch's own Arch Linux logos are listed by name and need no file: a plain copy of each
+(colour codes taken out) is kept only for the Control Center's previews. catalog.json lists every logo, in order.
 Run it again after changing a logo; its output is committed.
 """
 import argparse
@@ -17,18 +17,18 @@ import re
 import shutil
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
-# what each Aequalyn picture is, and the text logos drawn from it
 # what each text logo is drawn from: the mark from its own geometry (assets/.../ae-mark.svg),
 # the wordmark from its picture, the lockup from both; and how wide it is drawn
 SHAPES = {
-    "mark":          {"from": "mark", "name": "Mark", "cols": 28},
-    "small":         {"from": "mark", "name": "Small mark", "cols": 16},
-    "large":         {"from": "mark", "name": "Large mark", "cols": 40},
-    "wordmark":      {"from": "wordmark", "name": "Wordmark", "cols": 46, "top": True},
-    "wordmark-large": {"from": "wordmark", "name": "Large wordmark", "cols": 64, "top": True},
-    "lockup":        {"from": "lockup", "name": "Mark and wordmark", "cols": 84, "top": True},
+    "mark":          {"from": "mark", "group": "ae", "name": "ae", "cols": 28},
+    "small":         {"from": "mark", "group": "ae", "name": "ae, small", "cols": 16},
+    "large":         {"from": "mark", "group": "ae", "name": "ae, large", "cols": 40},
+    "wordmark":      {"from": "wordmark", "group": "aequalyn", "name": "aequalyn", "cols": 46, "top": True},
+    "wordmark-large": {"from": "wordmark", "group": "aequalyn", "name": "aequalyn, large", "cols": 64, "top": True},
+    "lockup":        {"from": "lockup", "group": "aequalyn", "name": "ae aequalyn", "cols": 84, "top": True},
+    "arch":          {"from": "arch", "group": "arch", "name": "Arch Linux", "cols": 34},
 }
 STYLES = {  # style: (name shown, cell width in pixels, cell height in pixels)
     "braille":  ("Dots", 2, 4),
@@ -37,29 +37,7 @@ STYLES = {  # style: (name shown, cell width in pixels, cell height in pixels)
 }
 DRAWN = [(s, st) for s in ("mark", "wordmark", "lockup") for st in STYLES] + \
         [("small", "half"), ("small", "braille"), ("large", "half"), ("large", "blocks"),
-         ("wordmark-large", "half"), ("wordmark-large", "blocks")]
-PICTURES = [  # (id, file, name, columns wanted, logo above the details); the rows follow the picture
-    ("picture-mark", "aequalyn-mark-light.png", "Mark", 22, False),
-    ("picture-mark-tile", "aequalyn-mark-dark.png", "Mark on a tile", 22, False),
-    ("picture-mark-mono", "aequalyn-mark-mono-light.png", "Mark, one colour", 22, False),
-    ("picture-mark-bold", "aequalyn-mark-small-bold.png", "Bold mark on a tile", 18, False),
-    ("picture-wordmark", "aequalyn-wordmark-light.png", "Wordmark", 48, True),
-    ("picture-wordmark-dark", "aequalyn-wordmark-dark.png", "Wordmark, dark", 48, True),
-    ("picture-lockup", "aequalyn-lockup-light.png", "Lockup", 52, True),
-    ("picture-lockup-dark", "aequalyn-lockup-dark.png", "Lockup, dark", 52, True),
-    ("picture-horizon", "aequalyn-horizon.png", "Horizon", 40, True),
-]
-CELL_PX = 10  # about how wide a terminal cell is in pixels: a picture is never drawn larger than it is
-
-
-def picture_box(path, cols):
-    """columns and rows that hold the picture at its own proportions (a cell is twice as tall as
-    wide), never wider than its own pixels allow, so it is neither stretched nor blown up"""
-    w, h = Image.open(path).size
-    cols = max(4, min(cols, w // CELL_PX))
-    rows = max(1, round(cols * h / w / 2))
-    # rows are whole lines: take the columns back from them, so the box has the picture's shape
-    return max(4, min(round(rows * 2 * w / h), w // CELL_PX)), rows
+         ("wordmark-large", "half"), ("wordmark-large", "blocks")] + [("arch", st) for st in STYLES]
 # Fastfetch's own logos offered in the gallery: Arch Linux's only, which Aequalyn is built on
 BUILTIN = [
     ("arch", "Arch Linux"), ("arch2", "Arch Linux, outline"), ("arch3", "Arch Linux, solid"),
@@ -114,7 +92,25 @@ def lockup_mask(src):
     return im
 
 
-def shape_mask(kind, src):
+def arch_mask(builtin):
+    """the Arch Linux shape, from the filled part of Fastfetch's own Arch logo, smoothed: its
+    characters are cells twice as tall as wide, so it is drawn at that shape and blurred"""
+    lines = re.sub(r"\$\d", "", (builtin / "arch.txt").read_text()).rstrip("\n").split("\n")
+    cols = max(len(l) for l in lines)
+    s = 12
+    im = Image.new("L", (cols * s, len(lines) * s * 2), 0)
+    d = ImageDraw.Draw(im)
+    for y, line in enumerate(lines):
+        for x, ch in enumerate(line):
+            if not ch.isspace():
+                d.rectangle([x * s, y * s * 2, (x + 1) * s - 1, (y + 1) * s * 2 - 1], fill=255)
+    im = im.filter(ImageFilter.GaussianBlur(s * 0.9)).point(lambda v: 255 if v >= 110 else 0)
+    return im.crop(im.getbbox())
+
+
+def shape_mask(kind, src, builtin=None):
+    if kind == "arch":
+        return arch_mask(builtin)
     if kind == "mark":
         return mark_mask()
     if kind == "wordmark":
@@ -166,28 +162,22 @@ def main():
     if out.exists():
         shutil.rmtree(out)
     (out / "builtin").mkdir(parents=True)
-    cat = [{"id": "ae", "name": "ae", "group": "aequalyn", "style": "Original", "kind": "text",
+    cat = [{"id": "ae", "name": "ae, original", "group": "ae", "style": "Original", "kind": "text",
             "file": "../aequalyn.txt", "about": "The mark as Aequalyn has always shown it."}]
     for shape, style in DRAWN:
         s = SHAPES[shape]
         lid = f"{shape}-{style}"
-        art = draw(shape_mask(s["from"], src), s["cols"], style)
+        art = draw(shape_mask(s["from"], src, Path(a.builtin)), s["cols"], style)
         (out / f"{lid}.txt").write_text(art)
-        cat.append({"id": lid, "name": s["name"], "group": "aequalyn", "style": STYLES[style][0], "kind": "text",
+        cat.append({"id": lid, "name": s["name"], "group": s["group"], "style": STYLES[style][0], "kind": "text",
                     "file": f"{lid}.txt", "top": bool(s.get("top"))})
-    for lid, f, name, want, top in PICTURES:
-        shutil.copy(src / f, out / f"{lid}.png")
-        cols, rows = picture_box(src / f, want)
-        cat.append({"id": lid, "name": name, "group": "picture", "style": "Picture", "kind": "picture",
-                    "file": f"{lid}.png", "cols": cols, "rows": rows, "top": top})
     for name, shown in BUILTIN:
         txt = Path(a.builtin) / f"{name}.txt"
         (out / "builtin" / f"{name}.txt").write_text(plain_builtin(txt.read_text()))
-        cat.append({"id": f"builtin-{name}", "name": shown, "group": "builtin", "style": "Fastfetch", "kind": "builtin",
+        cat.append({"id": f"builtin-{name}", "name": shown, "group": "arch", "style": "Fastfetch's own", "kind": "builtin",
                     "source": name, "file": f"builtin/{name}.txt"})
     (out / "catalog.json").write_text(json.dumps({"logos": cat}, indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(cat)} logos: {sum(c['group'] == 'aequalyn' for c in cat)} Aequalyn text, "
-          f"{sum(c['group'] == 'picture' for c in cat)} pictures, {sum(c['group'] == 'builtin' for c in cat)} Fastfetch")
+    print(f"{len(cat)} logos: " + ", ".join(f"{sum(c['group'] == g for c in cat)} {g}" for g in ("ae", "aequalyn", "arch")))
 
 
 if __name__ == "__main__":

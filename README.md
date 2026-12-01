@@ -249,10 +249,10 @@ aequalyn-settings set-str .palette.scheme scheme-expressive
 ```
 
 ```sh
-aequalyn-fastfetch list                     # Fastfetch's logos: Aequalyn's, as text or pictures, and Arch Linux's
+aequalyn-fastfetch list                     # Fastfetch's logos: ae, aequalyn and Arch Linux
 aequalyn-fastfetch set wordmark-braille --color cyan   # also Control Center → Look → Fastfetch
 aequalyn-fastfetch color default            # the text logos in the terminal's own text colour
-aequalyn-fastfetch position right           # auto | left | right | top: the logo beside or above the details
+aequalyn-fastfetch position right           # auto | left | right | top | bottom: where the logo goes
 aequalyn-fastfetch run                      # Fastfetch with a right-hand logo kept beside the details
                                             # (typing fastfetch in bash or zsh does this while the logo is right)
 aequalyn-fastfetch color theme              # the theme's own accent, painted again on every theme change
