@@ -35,6 +35,9 @@ pcall(hl.config, {
     decoration = { rounding = 0 },
     misc = { vrr = 2, disable_hyprland_logo = true, disable_splash_rendering = true },
 })
+-- the pointer is for the mouse: it hides while the controller or the keyboard is used
+-- (the controller types through a keyboard), and comes back when the mouse moves
+pcall(hl.config, { cursor = { inactive_timeout = 3, hide_on_key_press = true } })
 
 -- the two game slots, and the console's own workspace under them
 for n = 1, 3 do

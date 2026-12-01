@@ -200,6 +200,11 @@ shell showing only the console and what it opens (control center, Store, themes)
   console is open (A Enter, B back, X close a game, LB/RB tabs), and the Guide button opens
   the console over a game. Bluetooth, Wi-Fi, sound, screens, theme and wallpaper are in
   its Settings.
+- **An on-screen keyboard**: Y opens it (or Settings → On-screen keyboard), over the console,
+  the Store or the control center, and it types into what has the keyboard (a Wi-Fi password,
+  a search). A chooses a key, B erases, X is a space, LB Shift, RB symbols, Start Enter.
+- **Controller, or keyboard and mouse**: the console shows the buttons of what you use and
+  switches as soon as you pick up the other; the pointer hides until the mouse moves.
 
 ```
 aequalyn-game list                 # the games it finds

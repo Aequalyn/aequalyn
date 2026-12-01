@@ -1,21 +1,35 @@
 #!/usr/bin/env python3
-"""aequalyn-pad -- the controller drives the gaming session's console.
+"""aequalyn-pad -- the controller drives the gaming session: its console and an on-screen keyboard.
 
 Every controller (USB or Bluetooth, plugged in at any time) is read, never grabbed: a game
-keeps getting it as it is. While the console is open ($XDG_RUNTIME_DIR/aequalyn/console-open
-exists) its buttons are typed as keys, on a virtual keyboard:
+keeps getting it as it is. While the console is in charge ($XDG_RUNTIME_DIR/aequalyn/console-open
+exists: the console, or what it opened, has the screen) its buttons are typed as keys, on a
+virtual keyboard:
 
     D-pad, left stick   arrows          A      Enter           B       Escape
-    X                   x  (close)      Y      y  (options)    Start   Menu
-    LB / RB             Page Up / Down (the console's tabs)    Select  Backspace
+    X                   x  (close)      Y      the on-screen keyboard
+    LB / RB             Page Up / Down (the console's tabs)    Start   Menu    Select  Backspace
+
+The on-screen keyboard types into whatever has the keyboard (a Wi-Fi password, the Store's
+search). While it is up, the controller moves on it instead:
+
+    D-pad, left stick   choose a key    A      type it         B       erase
+    X                   space           Y      close it        Start   Enter
+    LB                  Shift           RB     letters / symbols
+
+The shell draws it ($XDG_RUNTIME_DIR/aequalyn/osk.json, written here) and a click on a key
+comes back through $XDG_RUNTIME_DIR/aequalyn/pad (a pipe: "osk toggle", "osk press <row> <col>").
+Text is typed with wtype when it is there (any keyboard layout), otherwise as US keys.
 
 The Guide button (the logo in the middle) opens and closes the console at any time, over a
-game too: `qs ipc call console toggle`.
+game too: `qs ipc call console toggle`. And whenever the controller is used, "pad" and the
+time are written to $XDG_RUNTIME_DIR/aequalyn/input (the shell writes "keys" there when the
+mouse or a keyboard is used), so the shell shows the buttons of what is in use.
 
 Needs python-evdev, read access to the controllers (systemd gives it to the seat's user) and
 write access to /dev/uinput (the udev rule that comes with Aequalyn).
 """
-import os, select, subprocess, sys, time
+import json, os, select, shutil, subprocess, sys, time
 
 try:
     import evdev
@@ -26,17 +40,61 @@ except ImportError:
 
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "aequalyn")
 OPEN = os.path.join(RUN, "console-open")
+INPUT = os.path.join(RUN, "input")
+OSK = os.path.join(RUN, "osk.json")
+FIFO = os.path.join(RUN, "pad")
+NAME = "Aequalyn controller keys"
 DEAD = 0.5          # the stick: how far it must lean, of its range, to count
 DELAY, EVERY = 0.40, 0.11   # a held direction repeats after DELAY, then every EVERY seconds
 
 BUTTONS = {
-    E.BTN_SOUTH: E.KEY_ENTER, E.BTN_EAST: E.KEY_ESC, E.BTN_WEST: E.KEY_X, E.BTN_NORTH: E.KEY_Y,
+    E.BTN_SOUTH: E.KEY_ENTER, E.BTN_EAST: E.KEY_ESC, E.BTN_WEST: E.KEY_X,
     E.BTN_TL: E.KEY_PAGEUP, E.BTN_TR: E.KEY_PAGEDOWN, E.BTN_START: E.KEY_COMPOSE,
     E.BTN_SELECT: E.KEY_BACKSPACE,
     E.BTN_DPAD_UP: E.KEY_UP, E.BTN_DPAD_DOWN: E.KEY_DOWN, E.BTN_DPAD_LEFT: E.KEY_LEFT,
     E.BTN_DPAD_RIGHT: E.KEY_RIGHT,
 }
 DIRS = (E.KEY_UP, E.KEY_DOWN, E.KEY_LEFT, E.KEY_RIGHT)
+
+# ---- the on-screen keyboard -----------------------------------------------------------------
+# A key: what it shows, what it types (a character, or an action in brackets) and its width.
+def K(label, put=None, w=1.0):
+    return {"label": label, "put": label if put is None else put, "w": w}
+
+
+LETTERS = [
+    [K(c) for c in "1234567890"],
+    [K(c) for c in "qwertyuiop"],
+    [K(c) for c in "asdfghjkl"] + [K("'")],
+    [K("⇧", "[shift]", 1.5)] + [K(c) for c in "zxcvbnm"] + [K(","), K("."), K("⌫", "[erase]", 1.5)],
+    [K("?123", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("↵", "[enter]", 1.5), K("Done", "[close]", 1.5)],
+]
+SYMBOLS = [
+    [K(c) for c in "!@#$%^&*()"],
+    [K(c) for c in "-_=+[]{}\\|"],
+    [K(c) for c in ";:\"/?<>`~"] + [K("€")],
+    [K("⇧", "[shift]", 1.5)] + [K(c) for c in "£¥°§µ¿¡"] + [K("…"), K("·"), K("⌫", "[erase]", 1.5)],
+    [K("abc", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("↵", "[enter]", 1.5), K("Done", "[close]", 1.5)],
+]
+ACTION_KEYS = {"[erase]": E.KEY_BACKSPACE, "[enter]": E.KEY_ENTER, "[left]": E.KEY_LEFT, "[right]": E.KEY_RIGHT}
+
+# typing without wtype: a US keyboard's keys (shifted where the character needs it)
+US = {}
+for row, keys in (("1234567890", "1234567890"), ("qwertyuiop", "qwertyuiop"), ("asdfghjkl", "asdfghjkl"), ("zxcvbnm", "zxcvbnm")):
+    for ch in row:
+        US[ch] = (getattr(E, "KEY_" + ch.upper()), False)
+        if ch.isalpha():
+            US[ch.upper()] = (getattr(E, "KEY_" + ch.upper()), True)
+for ch, name, shift in [(" ", "SPACE", False), ("'", "APOSTROPHE", False), (",", "COMMA", False), (".", "DOT", False),
+                        ("-", "MINUS", False), ("=", "EQUAL", False), ("[", "LEFTBRACE", False), ("]", "RIGHTBRACE", False),
+                        ("\\", "BACKSLASH", False), (";", "SEMICOLON", False), ("/", "SLASH", False), ("`", "GRAVE", False),
+                        ("!", "1", True), ("@", "2", True), ("#", "3", True), ("$", "4", True), ("%", "5", True),
+                        ("^", "6", True), ("&", "7", True), ("*", "8", True), ("(", "9", True), (")", "0", True),
+                        ("_", "MINUS", True), ("+", "EQUAL", True), ("{", "LEFTBRACE", True), ("}", "RIGHTBRACE", True),
+                        ("|", "BACKSLASH", True), (":", "SEMICOLON", True), ('"', "APOSTROPHE", True), ("<", "COMMA", True),
+                        (">", "DOT", True), ("?", "SLASH", True), ("~", "GRAVE", True)]:
+    US[ch] = (getattr(E, "KEY_" + name), shift)
+ALL_KEYS = sorted(set(BUTTONS.values()) | {k for k, _ in US.values()} | set(ACTION_KEYS.values()) | {E.KEY_LEFTSHIFT})
 
 
 def is_pad(dev):
@@ -59,14 +117,33 @@ def axis(dev, code, value):
     return -1 if v < -DEAD else 1 if v > DEAD else 0
 
 
+def write_atomic(path, text):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 class Pads:
     def __init__(self):
-        self.kb = evdev.UInput({E.EV_KEY: list(set(BUTTONS.values()))}, name="Aequalyn controller keys")
+        self.kb = evdev.UInput({E.EV_KEY: ALL_KEYS}, name=NAME)
+        self.wtype = shutil.which("wtype")
+        self.reset()
+        os.makedirs(RUN, exist_ok=True)
+        self.publish()
+        self.fifo = self.open_fifo()
+
+    def reset(self):
+        """the state, apart from the devices (tests start here)"""
         self.devs = {}
         self.held = {}      # direction key -> when it repeats next
         self.axes = {}      # (device, axis) -> -1/0/1
         self.scanned = 0
+        self.marked = 0     # when the controller's use was last written
+        self.osk = {"open": False, "shift": False, "symbols": False, "row": 1, "col": 0}
+        self.buf = ""
 
+    # ---- devices ----
     def scan(self):
         self.scanned = time.monotonic()
         for path in evdev.list_devices():
@@ -76,30 +153,184 @@ class Pads:
                 d = evdev.InputDevice(path)
             except OSError:
                 continue
-            if d.name == "Aequalyn controller keys" or not is_pad(d):
+            if d.name == NAME or not is_pad(d):
                 d.close()
                 continue
             self.devs[path] = d
 
+    def open_fifo(self):
+        try:
+            if os.path.exists(FIFO) and not os.path.isfile(FIFO):
+                os.unlink(FIFO)
+            if not os.path.exists(FIFO):
+                os.mkfifo(FIFO, 0o600)
+            # read and write: it never reaches end-of-file when a writer goes away
+            return os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)
+        except OSError:
+            return None
+
+    # ---- output ----
     def tap(self, key, down):
         self.kb.write(E.EV_KEY, key, 1 if down else 0)
         self.kb.syn()
 
+    def press(self, key):
+        self.tap(key, True)
+        self.tap(key, False)
+
+    def type_text(self, text):
+        if self.wtype:
+            subprocess.run([self.wtype, "--", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        for ch in text:
+            if ch not in US:
+                continue  # not on a US keyboard; wtype types it
+            key, shift = US[ch]
+            if shift:
+                self.tap(E.KEY_LEFTSHIFT, True)
+            self.press(key)
+            if shift:
+                self.tap(E.KEY_LEFTSHIFT, False)
+
+    def mark(self):
+        """the controller was used: the shell shows its buttons. Written on every press (the
+        shell writes "keys" here when the mouse or a keyboard is used, so a stale "pad" must
+        never be trusted); a held stick or button does not write again."""
+        now = time.time()
+        try:
+            write_atomic(INPUT, "pad %.3f\n" % now)
+            self.marked = now
+        except OSError:
+            pass
+
+    # ---- the on-screen keyboard ----
+    def rows(self):
+        return SYMBOLS if self.osk["symbols"] else LETTERS
+
+    def publish(self):
+        rows = [[dict(k, label=(k["label"].upper() if self.osk["shift"] and len(k["label"]) == 1 else k["label"]))
+                 for k in r] for r in self.rows()]
+        try:
+            write_atomic(OSK, json.dumps(dict(self.osk, rows=rows)))
+        except OSError:
+            pass
+
+    def osk_toggle(self, on=None):
+        self.osk["open"] = (not self.osk["open"]) if on is None else on
+        self.held.clear()
+        self.publish()
+
+    def osk_move(self, dx, dy):
+        rows, r, c = self.rows(), self.osk["row"], self.osk["col"]
+        if dx:
+            c = (c + dx) % len(rows[r])
+        if dy:
+            # to the key nearest the middle of this one, on the next row
+            x = sum(k["w"] for k in rows[r][:c]) + rows[r][c]["w"] / 2
+            r = (r + dy) % len(rows)
+            edges, acc = [], 0.0
+            for i, k in enumerate(rows[r]):
+                edges.append((abs(acc + k["w"] / 2 - x), i))
+                acc += k["w"]
+            c = min(edges)[1]
+        self.osk["row"], self.osk["col"] = r, c
+        self.publish()
+
+    def osk_press(self, r=None, c=None):
+        rows = self.rows()
+        if r is not None:
+            if not (0 <= r < len(rows) and 0 <= c < len(rows[r])):
+                return
+            self.osk["row"], self.osk["col"] = r, c
+        key = rows[self.osk["row"]][self.osk["col"]]
+        put = key["put"]
+        if put == "[shift]":
+            self.osk["shift"] = not self.osk["shift"]
+        elif put == "[symbols]":
+            self.osk["symbols"] = not self.osk["symbols"]
+            self.osk["row"] = min(self.osk["row"], len(self.rows()) - 1)
+            self.osk["col"] = min(self.osk["col"], len(self.rows()[self.osk["row"]]) - 1)
+        elif put == "[close]":
+            self.osk["open"] = False
+        elif put in ACTION_KEYS:
+            self.press(ACTION_KEYS[put])
+        else:
+            self.type_text(put.upper() if self.osk["shift"] else put)
+            if self.osk["shift"] and not self.osk["symbols"]:
+                self.osk["shift"] = False   # one capital, as on a phone
+        self.publish()
+
+    def command(self, line):
+        words = line.split()
+        if words[:2] == ["osk", "toggle"]:
+            self.osk_toggle()
+        elif words[:2] == ["osk", "close"]:
+            self.osk_toggle(False)
+        elif words[:2] == ["osk", "press"] and len(words) == 4 and words[2].isdigit() and words[3].isdigit():
+            self.osk_press(int(words[2]), int(words[3]))
+
+    def read_fifo(self):
+        try:
+            data = os.read(self.fifo, 4096).decode(errors="replace")
+        except (BlockingIOError, OSError):
+            return
+        self.buf += data
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            self.command(line.strip())
+
+    # ---- input ----
     def direction(self, key, on):
         if on and key not in self.held:
-            self.tap(key, True); self.tap(key, False)
+            self.step(key)
             self.held[key] = time.monotonic() + DELAY
         elif not on and key in self.held:
             del self.held[key]
 
+    def step(self, key):
+        if self.osk["open"]:
+            self.osk_move({E.KEY_LEFT: -1, E.KEY_RIGHT: 1}.get(key, 0), {E.KEY_UP: -1, E.KEY_DOWN: 1}.get(key, 0))
+        else:
+            self.press(key)
+
     def event(self, dev, ev):
         if ev.type == E.EV_KEY:
+            if ev.value == 1:
+                self.mark()
             if ev.code == E.BTN_MODE:
                 if ev.value == 1:
                     subprocess.Popen(["qs", "ipc", "call", "console", "toggle"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
-            if not console_open() or ev.code not in BUTTONS or ev.value == 2:
+            if not console_open() or ev.value == 2:
+                return
+            if self.osk["open"]:
+                if ev.value != 1:
+                    if ev.code in (E.BTN_DPAD_UP, E.BTN_DPAD_DOWN, E.BTN_DPAD_LEFT, E.BTN_DPAD_RIGHT):
+                        self.direction(BUTTONS[ev.code], False)
+                    return
+                if ev.code in (E.BTN_DPAD_UP, E.BTN_DPAD_DOWN, E.BTN_DPAD_LEFT, E.BTN_DPAD_RIGHT):
+                    self.direction(BUTTONS[ev.code], True)
+                elif ev.code == E.BTN_SOUTH:
+                    self.osk_press()
+                elif ev.code == E.BTN_EAST:
+                    self.press(E.KEY_BACKSPACE)
+                elif ev.code == E.BTN_WEST:
+                    self.type_text(" ")
+                elif ev.code == E.BTN_NORTH:
+                    self.osk_toggle(False)
+                elif ev.code == E.BTN_START:
+                    self.press(E.KEY_ENTER)
+                elif ev.code == E.BTN_TL:
+                    self.osk["shift"] = not self.osk["shift"]; self.publish()
+                elif ev.code == E.BTN_TR:
+                    self.osk["symbols"] = not self.osk["symbols"]; self.osk_move(0, 0)
+                return
+            if ev.code == E.BTN_NORTH:
+                if ev.value == 1:
+                    self.osk_toggle(True)
+                return
+            if ev.code not in BUTTONS:
                 return
             key = BUTTONS[ev.code]
             if key in DIRS:
@@ -111,6 +342,8 @@ class Pads:
             if self.axes.get((dev.path, ev.code)) == v:
                 return
             self.axes[(dev.path, ev.code)] = v
+            if v:
+                self.mark()
             if not console_open():
                 self.held.clear()
                 return
@@ -121,11 +354,13 @@ class Pads:
     def repeat(self):
         if not console_open():
             self.held.clear()
+            if self.osk["open"]:
+                self.osk_toggle(False)   # a game has the screen: the keyboard goes
             return
         now = time.monotonic()
         for key, when in list(self.held.items()):
             if now >= when:
-                self.tap(key, True); self.tap(key, False)
+                self.step(key)
                 self.held[key] = now + EVERY
 
     def loop(self):
@@ -134,8 +369,12 @@ class Pads:
             # a controller connected later (Bluetooth) is found within two seconds
             if time.monotonic() - self.scanned > 2:
                 self.scan()
-            ready, _, _ = select.select(list(self.devs.values()), [], [], 0.05)
+            watch = list(self.devs.values()) + ([self.fifo] if self.fifo is not None else [])
+            ready, _, _ = select.select(watch, [], [], 0.05)
             for d in ready:
+                if d == self.fifo:
+                    self.read_fifo()
+                    continue
                 try:
                     for ev in d.read():
                         self.event(d, ev)

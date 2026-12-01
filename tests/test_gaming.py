@@ -139,7 +139,7 @@ if evdev:
         loader.exec_module(pad)
         E, sent = pad.E, []
         kb = types.SimpleNamespace(write=lambda t, c, v: sent.append((c, v)), syn=lambda: None)
-        p = pad.Pads.__new__(pad.Pads); p.kb, p.devs, p.held, p.axes = kb, {}, {}, {}
+        p = pad.Pads.__new__(pad.Pads); p.reset(); p.kb, p.wtype = kb, None
         dev = types.SimpleNamespace(path="/dev/input/event9", absinfo=lambda c: types.SimpleNamespace(min=-32768, max=32767))
         ev = lambda t, c, v: types.SimpleNamespace(type=t, code=c, value=v)
         p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
@@ -151,5 +151,31 @@ if evdev:
         ok(sent == [(E.KEY_RIGHT, 1), (E.KEY_RIGHT, 0)], "the stick moves once, not with every wobble")
         sent.clear(); p.held[E.KEY_RIGHT] = 0; p.repeat()
         ok(sent == [(E.KEY_RIGHT, 1), (E.KEY_RIGHT, 0)], "a held direction repeats")
+        p.held.clear(); p.event(dev, ev(E.EV_ABS, E.ABS_X, 0))
+        inp = open(run + "/aequalyn/input").read().split()
+        ok(inp[0] == "pad" and abs(float(inp[1]) - time.time()) < 5, "the controller's use is told to the shell")
+
+        # the on-screen keyboard: Y opens it, the controller moves on it and types
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_NORTH, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_NORTH, 0))
+        osk = json.load(open(run + "/aequalyn/osk.json"))
+        ok(osk["open"] and osk["rows"][1][0]["label"] == "q" and sent == [], "Y opens the keyboard, on q, typing nothing")
+        p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_RIGHT, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_RIGHT, 0))
+        ok(json.load(open(run + "/aequalyn/osk.json"))["col"] == 1 and sent == [], "the D-pad moves on the keyboard, not in the app")
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
+        ok(sent == [(E.KEY_W, 1), (E.KEY_W, 0)], "A types the key chosen")
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_TL, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
+        ok(sent == [(E.KEY_LEFTSHIFT, 1), (E.KEY_W, 1), (E.KEY_W, 0), (E.KEY_LEFTSHIFT, 0), (E.KEY_W, 1), (E.KEY_W, 0)],
+           "LB makes the next letter a capital, once")
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_EAST, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_WEST, 1))
+        ok(sent == [(E.KEY_BACKSPACE, 1), (E.KEY_BACKSPACE, 0), (E.KEY_SPACE, 1), (E.KEY_SPACE, 0)], "B erases, X is a space")
+        p.osk["row"], p.osk["col"] = 3, 10  # erase, at the end of the fourth row
+        p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_DOWN, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_DOWN, 0))
+        ok(p.rows()[p.osk["row"]][p.osk["col"]]["label"] == "Done", "down goes to the nearest key of the next row")
+        p.command("osk press 0 3")
+        ok(sent[-2:] == [(E.KEY_4, 1), (E.KEY_4, 0)], "a click on a key types it too")
+        p.event(dev, ev(E.EV_KEY, E.BTN_TR, 1)); p.command("osk press 0 1")
+        ok(sent[-4:] == [(E.KEY_LEFTSHIFT, 1), (E.KEY_2, 1), (E.KEY_2, 0), (E.KEY_LEFTSHIFT, 0)], "RB brings the symbols")
+        os.remove(run + "/aequalyn/console-open"); p.repeat()
+        ok(not json.load(open(run + "/aequalyn/osk.json"))["open"], "a game takes the screen: the keyboard goes")
 print("gaming:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)
