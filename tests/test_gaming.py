@@ -119,6 +119,12 @@ ok('KERNEL=="uinput"' in (ROOT / "assets/udev/71-aequalyn-pad.rules").read_text(
 mig = (ROOT / "migrations/20261201-4.sh").read_text()
 ok("aequalyn-gaming.desktop" in mig and "71-aequalyn-pad.rules" in mig and "gamescope python-evdev" in mig,
    "existing installs get the entry, the rule and the packages")
+for m in ("20261201-4.sh", "20261201-5.sh"):
+    t = (ROOT / "migrations" / m).read_text()
+    ok('bash "$root/bin/aequalyn-add-packages"' in t and "exit 3" in t,
+       m + ": packages come through aequalyn-add-packages (the databases fetched, the system brought up to date with them)")
+    ok("retry_later" in t and "ExecStart=/usr/bin/bash /usr/share/aequalyn/bin/aequalyn-add-packages" in t,
+       m + ": what cannot be added now is added at the next start with internet, on any install")
 r = subprocess.run(["luac5.4", "-p", str(ROOT / "config/aequalyn/gaming/hyprland.lua")], capture_output=True, text=True) \
     if subprocess.run(["sh", "-c", "command -v luac5.4"], capture_output=True).returncode == 0 else None
 ok(r is None or r.returncode == 0, "the config is valid Lua")
