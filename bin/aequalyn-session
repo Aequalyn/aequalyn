@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # aequalyn-session -- the Aequalyn desktop session (SDDM's "Aequalyn" and
-# "Aequalyn (niri)" entries).
+# "Aequalyn (niri)", "Aequalyn (labwc)" and "Aequalyn Gaming" entries).
 #
-# --runner hyprland|niri selects Hyprland or niri-session. When the
+# --runner hyprland|niri|labwc|gaming selects Hyprland, niri-session or labwc;
+# gaming is Hyprland with ~/.config/aequalyn/gaming/hyprland.lua, a console for
+# a controller where every game runs in gamescope on a workspace of its own. When the
 # compositor ends, so does the login and SDDM shows its
 # greeter. This always exits 0: sddm-helper exits with the session's code, and
 # SDDM reads 1 as an authentication error and never restarts the greeter.
@@ -20,12 +22,17 @@ main() {
     local run marker state here launcher runner
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
-    [[ $runner == niri || $runner == hyprland || $runner == labwc ]] || runner=hyprland
+    [[ $runner == niri || $runner == hyprland || $runner == labwc || $runner == gaming ]] || runner=hyprland
+    local gaming=0
+    if [[ $runner == gaming ]]; then gaming=1; runner=hyprland; fi
     export AEQUALYN_COMPOSITOR="$runner"
     run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     marker=$run/aequalyn-relogin
     state=$run/aequalyn-session.pid
     here=$(dirname "$(readlink -f "$0")")
+    # The shell reads this file to show the console instead of the desktop.
+    mkdir -p "$run/aequalyn"
+    if [[ $gaming == 1 ]]; then : > "$run/aequalyn/gaming"; else rm -f "$run/aequalyn/gaming"; fi
     while :; do
         rm -f "$marker"
         if [[ $runner == niri ]]; then
@@ -37,7 +44,11 @@ main() {
             # Hyprland itself, not start-hyprland: that watchdog aborts
             # ("Resource deadlock avoided") when SIGTERM reaches it at log
             # out or shutdown, and SDDM then reports a crashed session.
-            Hyprland "$@" &
+            if [[ $gaming == 1 ]]; then
+                Hyprland --config "$HOME/.config/aequalyn/gaming/hyprland.lua" "$@" &
+            else
+                Hyprland "$@" &
+            fi
         fi
         launcher=$!
         printf '%s %s %s\n' "$$" "$launcher" "${XDG_SESSION_ID:-}" > "$state"
@@ -45,7 +56,7 @@ main() {
         [[ -f $marker ]] || break
         "$here/aequalyn-logout" sweep
     done
-    rm -f "$state" "$marker"
+    rm -f "$state" "$marker" "$run/aequalyn/gaming"
     return 0
 }
 

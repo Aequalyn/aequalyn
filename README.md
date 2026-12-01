@@ -185,6 +185,32 @@ Removing a tool leaves its settings and
 sign-in data in place. The optional Developer profile includes programming
 languages, mise, npm and uv; the Store can add packages to an existing system.
 
+## Aequalyn Gaming
+
+The greeter also offers **Aequalyn Gaming**: a console for the controller instead of a
+desktop. It is Hyprland with its own configuration (`~/.config/aequalyn/gaming/hyprland.lua`,
+yours in `~/.config/aequalyn/gaming-user.lua`), the same screens, theme and wallpaper, and the
+shell showing only the console and what it opens (control center, Store, themes).
+
+- **Games**: Steam's and every app filed as a game. A game that is not Steam's runs in
+  gamescope at the screen's size.
+- **Two at once**: each game gets a slot, 1 or 2, a workspace of its own. When a game
+  ends, the console comes back; when the console is closed, the game shown last comes back.
+- **The controller drives everything**: `aequalyn-pad` types its buttons as keys while the
+  console is open (A Enter, B back, X close a game, LB/RB tabs), and the Guide button opens
+  the console over a game. Bluetooth, Wi-Fi, sound, screens, theme and wallpaper are in
+  its Settings.
+
+```
+aequalyn-game list                 # the games it finds
+aequalyn-game run steam:620        # start one on a free slot
+aequalyn-game run -- supertuxkart  # any command, as a game
+aequalyn-game state                # what runs in each slot
+```
+
+Keys for a keyboard: Super + Tab (or Escape) the console, Super + 1 / 2 a slot, Super + Q
+closes a game, Super + Shift + E logs out.
+
 ## Keybinds
 
 | Key | Action |

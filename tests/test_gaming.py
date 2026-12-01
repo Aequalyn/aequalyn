@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""python3 tests/test_gaming.py -- the gaming session: its games, its two slots, its session"""
+import json, os, pathlib, subprocess, sys, tempfile, time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GAME = ROOT / "bin/aequalyn-game"
+fails = 0
+
+
+def ok(cond, what):
+    global fails
+    if not cond:
+        fails += 1
+        print("FAIL", what)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    home, run, fake = tmp / "home", tmp / "run", tmp / "bin"
+    for d in (home, run, fake):
+        d.mkdir()
+    # Steam: a library elsewhere, a game, a tool that is not one
+    lib = tmp / "games"
+    steam = home / ".local/share/Steam"
+    (steam / "steamapps").mkdir(parents=True)
+    (lib / "steamapps").mkdir(parents=True)
+    (steam / "steamapps/libraryfolders.vdf").write_text('"libraryfolders"\n{\n "1"\n {\n  "path"  "%s"\n }\n}\n' % lib)
+    (lib / "steamapps/appmanifest_620.acf").write_text('"AppState"\n{\n "appid" "620"\n "name" "Portal 2"\n}\n')
+    (steam / "steamapps/appmanifest_1493710.acf").write_text('"AppState"\n{\n "appid" "1493710"\n "name" "Proton Experimental"\n}\n')
+    (steam / "appcache/librarycache").mkdir(parents=True)
+    (steam / "appcache/librarycache/620_library_600x900.jpg").write_bytes(b"jpg")
+    # apps filed as games, and ones that are not
+    apps = home / ".local/share/applications"
+    apps.mkdir(parents=True)
+    (apps / "kart.desktop").write_text("[Desktop Entry]\nType=Application\nName=Kart\nExec=kart --fullscreen %U\nIcon=kart\nCategories=Game;ArcadeGame;\n")
+    (apps / "editor.desktop").write_text("[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\nCategories=Utility;\n")
+    (apps / "hidden.desktop").write_text("[Desktop Entry]\nType=Application\nName=Hidden\nExec=h\nCategories=Game;\nNoDisplay=true\n")
+    (apps / "steam.desktop").write_text("[Desktop Entry]\nType=Application\nName=Steam\nExec=steam\nCategories=Game;\n")
+    # Hyprland, the shell and gamescope, as logs
+    log = tmp / "calls.log"
+    for name in ("hyprctl", "qs", "gamescope"):
+        body = f'#!/bin/sh\necho "{name} $*" >> "{log}"\n'
+        if name == "hyprctl":
+            body += 'case "$1" in monitors) echo \'[{"focused":true,"width":2560,"height":1440,"scale":1.25}]\';; clients) echo "[]";; esac\n'
+        if name == "gamescope":
+            body += 'while [ "$1" != "--" ]; do shift; done; shift; exec "$@"\n'
+        (fake / name).write_text(body)
+        (fake / name).chmod(0o755)
+    env = dict(os.environ, HOME=str(home), XDG_RUNTIME_DIR=str(run), XDG_DATA_HOME=str(home / ".local/share"),
+               XDG_DATA_DIRS=str(tmp / "none"), PATH=f"{fake}:{os.environ['PATH']}")
+    game = lambda *a, **k: subprocess.run([sys.executable, str(GAME), *a], env=env, capture_output=True, text=True, **k)
+
+    games = json.loads(game("list", "--json").stdout)
+    ids = [g["id"] for g in games]
+    ok(ids == ["desktop:kart.desktop", "steam:620"], f"Steam's games and the apps filed as games, by name: {ids}")
+    ok(games[1]["art"].endswith("620_library_600x900.jpg"), "a Steam game has its cover")
+    ok(games[0]["icon"] == "kart", "an app has its icon")
+
+    # two games at once, a third refused
+    a = subprocess.Popen([sys.executable, str(GAME), "run", "--", "sleep", "30"], env=env)
+    b = subprocess.Popen([sys.executable, str(GAME), "run", "--", "sleep", "30"], env=env)
+    for _ in range(50):
+        st = json.loads(game("state", "--json").stdout)
+        if len(st["slots"]) == 2 and all("child" in g for g in st["slots"].values()):
+            break
+        time.sleep(0.1)
+    ok(sorted(st["slots"]) == ["1", "2"], f"two games, a slot each: {st}")
+    third = game("run", "--", "sleep", "1")
+    ok(third.returncode == 3 and "both slots" in third.stderr, "a third game waits for a free slot")
+    calls = log.read_text()
+    ok('hyprctl dispatch hl.dsp.focus({ workspace = "1" })' in calls and 'workspace = "2"' in calls, "each on its own workspace")
+    ok("gamescope -f -W 2048 -H 1152 -- sleep 30" in calls, "a game runs in gamescope at the screen's size")
+    ok("qs ipc call console hide" in calls, "the console steps aside for the game")
+
+    ok(game("focus", "2").returncode == 0 and json.loads(game("state", "--json").stdout)["last"] == "2", "a slot is shown")
+    ok(game("focus", "3").returncode == 1, "there is no third slot")
+
+    # the game in slot 1 ends: the console comes back over the other one
+    log.write_text("")
+    first = a if st["slots"]["1"]["pid"] == a.pid else b
+    second = b if first is a else a
+    game("close", "1")
+    first.wait(timeout=10)
+    calls = log.read_text()
+    ok('workspace = "2"' in calls and "qs ipc call console show" in calls, "a game that ends brings the console back over the other")
+    st = json.loads(game("state", "--json").stdout)
+    ok(list(st["slots"]) == ["2"] and st["last"] == "2", "its slot is free; the other is the one to go back to")
+    log.write_text("")
+    ok(game("resume").returncode == 0 and 'workspace = "2"' in log.read_text(), "closing the console goes back to that game")
+
+    game("close", "2")
+    second.wait(timeout=10)
+    ok(game("resume").returncode == 1, "with no game running there is nothing to go back to")
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "both slots are free again")
+
+    # a slot whose game died with the session is free
+    (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "x", "name": "x", "pid": 999999}}}))
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "a game that is gone holds no slot")
+    ok(game("run", "steam:abc").returncode != 0, "a Steam id is a number")
+
+    # the session's helpers gone (it is ending): the game still frees its slot
+    bare = dict(env, PATH="/usr/bin:/bin")
+    r = subprocess.run([sys.executable, str(GAME), "run", "--", "true"], env=bare, capture_output=True, text=True, timeout=20)
+    ok(r.returncode == 0 and "Traceback" not in r.stderr, "without Hyprland or the shell it ends cleanly: " + r.stderr[-200:])
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and its slot is free")
+
+# the session: its runner, its config, its entry in the greeter
+session = (ROOT / "bin/aequalyn-session").read_text()
+ok("runner == gaming" in session and 'Hyprland --config "$HOME/.config/aequalyn/gaming/hyprland.lua"' in session,
+   "the gaming runner is Hyprland with its own config")
+ok('rm -f "$state" "$marker" "$run/aequalyn/gaming"' in session, "the shell's marker goes with the session")
+conf = (ROOT / "config/aequalyn/gaming/hyprland.lua").read_text()
+ok('hl.env("AEQUALYN_GAMING", "1")' in conf and "aequalyn-pad" in conf and "aequalyn-session-start" in conf,
+   "the session starts the shell (as the console) and the controller")
+ok("allow_tearing = true" in conf and "immediate = true" in conf, "games may tear, for the lowest latency")
+entry = (ROOT / "assets/wayland-sessions/aequalyn-gaming.desktop").read_text()
+ok("Exec=/usr/share/aequalyn/bin/aequalyn-session --runner gaming" in entry, "the greeter offers it")
+ok('KERNEL=="uinput"' in (ROOT / "assets/udev/71-aequalyn-pad.rules").read_text(), "the controller may make its keyboard")
+mig = (ROOT / "migrations/20261201-4.sh").read_text()
+ok("aequalyn-gaming.desktop" in mig and "71-aequalyn-pad.rules" in mig and "gamescope python-evdev" in mig,
+   "existing installs get the entry, the rule and the packages")
+r = subprocess.run(["luac5.4", "-p", str(ROOT / "config/aequalyn/gaming/hyprland.lua")], capture_output=True, text=True) \
+    if subprocess.run(["sh", "-c", "command -v luac5.4"], capture_output=True).returncode == 0 else None
+ok(r is None or r.returncode == 0, "the config is valid Lua")
+pad = (ROOT / "bin/aequalyn-pad").read_text()
+ok("console-open" in pad and "BTN_MODE" in pad and '"console", "toggle"' in pad, "the Guide button opens the console; the rest only while it is open")
+# the controller, where python-evdev is installed: keys only while the console is open
+try:
+    import importlib.util, types
+    from importlib.machinery import SourceFileLoader
+    import evdev  # noqa: F401
+except ImportError:
+    evdev = None
+if evdev:
+    with tempfile.TemporaryDirectory() as run:
+        os.environ["XDG_RUNTIME_DIR"] = run
+        loader = SourceFileLoader("pad", str(ROOT / "bin/aequalyn-pad"))
+        pad = importlib.util.module_from_spec(importlib.util.spec_from_loader("pad", loader))
+        loader.exec_module(pad)
+        E, sent = pad.E, []
+        kb = types.SimpleNamespace(write=lambda t, c, v: sent.append((c, v)), syn=lambda: None)
+        p = pad.Pads.__new__(pad.Pads); p.kb, p.devs, p.held, p.axes = kb, {}, {}, {}
+        dev = types.SimpleNamespace(path="/dev/input/event9", absinfo=lambda c: types.SimpleNamespace(min=-32768, max=32767))
+        ev = lambda t, c, v: types.SimpleNamespace(type=t, code=c, value=v)
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
+        ok(sent == [], "a game has the controller: nothing is typed")
+        os.makedirs(run + "/aequalyn"); open(run + "/aequalyn/console-open", "w").close()
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 0))
+        ok(sent == [(E.KEY_ENTER, 1), (E.KEY_ENTER, 0)], "A is Enter in the console")
+        sent.clear(); p.event(dev, ev(E.EV_ABS, E.ABS_X, 30000)); p.event(dev, ev(E.EV_ABS, E.ABS_X, 31000))
+        ok(sent == [(E.KEY_RIGHT, 1), (E.KEY_RIGHT, 0)], "the stick moves once, not with every wobble")
+        sent.clear(); p.held[E.KEY_RIGHT] = 0; p.repeat()
+        ok(sent == [(E.KEY_RIGHT, 1), (E.KEY_RIGHT, 0)], "a held direction repeats")
+print("gaming:", "ok" if not fails else f"{fails} failed")
+sys.exit(1 if fails else 0)

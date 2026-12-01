@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""aequalyn-game -- the games of the gaming session, and its two slots.
+
+    aequalyn-game list [--json]         the games installed: Steam's, and every app filed as a game
+    aequalyn-game run <id> [slot]       start a game on a free slot (1 or 2), on its own workspace
+    aequalyn-game run -- <command...>   start any command as a game
+    aequalyn-game focus <slot>          show the game in that slot (the console hides)
+    aequalyn-game resume                show the game shown last, if one still runs
+    aequalyn-game close <slot>          end the game in that slot
+    aequalyn-game state [--json]        what runs in each slot
+
+A game that is not Steam's runs in gamescope (full screen, at the screen's size), when it is
+installed; a Steam game is started through Steam, which already knows how. `run` stays until
+the game ends: the slot is then free, and the console comes back over the other game, or alone.
+The state is kept in $XDG_RUNTIME_DIR/aequalyn/games.json.
+"""
+import configparser, fcntl, json, os, re, shlex, shutil, signal, subprocess, sys, time
+from contextlib import contextmanager
+
+SLOTS = ("1", "2")
+RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "aequalyn")
+STATE = os.path.join(RUN, "games.json")
+HOME = os.path.expanduser("~")
+STEAM_ROOTS = [os.path.join(HOME, p) for p in (".local/share/Steam", ".steam/steam",
+               ".var/app/com.valvesoftware.Steam/.local/share/Steam")]
+# Steam's own tools: not games
+STEAM_TOOLS = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|Steam(VR)?$)", re.I)
+
+
+# ---- state ------------------------------------------------------------------------------
+@contextmanager
+def state():
+    """the slots, locked while they are read and changed"""
+    os.makedirs(RUN, exist_ok=True)
+    with open(STATE + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(STATE) as f:
+                s = json.load(f)
+        except (OSError, ValueError):
+            s = {}
+        s.setdefault("slots", {})
+        # a slot whose game is gone (a crash, a session that ended) is free
+        for k, g in list(s["slots"].items()):
+            if k not in SLOTS or not alive(g.get("pid")):
+                del s["slots"][k]
+        yield s
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(s, f)
+        os.replace(tmp, STATE)
+
+
+def alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (TypeError, ValueError, ProcessLookupError):
+        return False
+    except PermissionError:
+        return True
+
+
+# ---- the games installed ------------------------------------------------------------------
+def vdf_values(text, key):
+    return re.findall(r'"%s"\s+"([^"]*)"' % re.escape(key), text, re.I)
+
+
+def steam_games():
+    seen, games = set(), []
+    for root in STEAM_ROOTS:
+        libs = [root]
+        try:
+            with open(os.path.join(root, "steamapps/libraryfolders.vdf")) as f:
+                libs += vdf_values(f.read(), "path")
+        except OSError:
+            pass
+        for lib in libs:
+            apps = os.path.join(lib, "steamapps")
+            try:
+                names = os.listdir(apps)
+            except OSError:
+                continue
+            for n in names:
+                if not (n.startswith("appmanifest_") and n.endswith(".acf")):
+                    continue
+                try:
+                    with open(os.path.join(apps, n), errors="replace") as f:
+                        text = f.read()
+                except OSError:
+                    continue
+                appid = (vdf_values(text, "appid") or [""])[0]
+                name = (vdf_values(text, "name") or [""])[0]
+                if not appid or appid in seen or not name or STEAM_TOOLS.search(name):
+                    continue
+                seen.add(appid)
+                games.append({"id": "steam:" + appid, "name": name, "source": "Steam",
+                              "art": steam_art(root, appid), "icon": ""})
+    return games
+
+
+def steam_art(root, appid):
+    cache = os.path.join(root, "appcache/librarycache")
+    for p in (f"{appid}_library_600x900.jpg", f"{appid}/library_600x900.jpg",
+              f"{appid}_header.jpg", f"{appid}/header.jpg"):
+        if os.path.isfile(os.path.join(cache, p)):
+            return os.path.join(cache, p)
+    return ""
+
+
+def desktop_dirs():
+    data = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")]
+    data += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    data += [os.path.join(HOME, ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+    return [os.path.join(d, "applications") for d in data]
+
+
+def desktop_games():
+    seen, games = set(), []
+    for d in desktop_dirs():
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".desktop") or n in seen:
+                continue
+            seen.add(n)  # the first one found wins, as for the desktop
+            e = read_desktop(os.path.join(d, n))
+            if not e or "Game" not in e.get("Categories", "").split(";"):
+                continue
+            if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type", "Application") != "Application":
+                continue
+            if n in ("steam.desktop", "com.valvesoftware.Steam.desktop"):
+                continue  # Steam's games are listed one by one
+            games.append({"id": "desktop:" + n, "name": e.get("Name", n[:-8]), "source": "App",
+                          "art": "", "icon": e.get("Icon", "")})
+    return games
+
+
+def read_desktop(path):
+    p = configparser.RawConfigParser(interpolation=None, strict=False)
+    p.optionxform = str
+    try:
+        p.read(path, encoding="utf-8")
+        return dict(p["Desktop Entry"])
+    except (configparser.Error, KeyError, UnicodeDecodeError, OSError):
+        return None
+
+
+def all_games():
+    g = steam_games() + desktop_games()
+    g.sort(key=lambda x: x["name"].lower())
+    return g
+
+
+def exec_of(desktop_id):
+    for d in desktop_dirs():
+        e = read_desktop(os.path.join(d, desktop_id))
+        if e and e.get("Exec"):
+            # the field codes (%f, %U, ...) stand for files to open: a game is started without
+            return [w for w in shlex.split(e["Exec"]) if not re.fullmatch(r"%[a-zA-Z%]", w)]
+    return None
+
+
+# ---- Hyprland -----------------------------------------------------------------------------
+def quiet(cmd):
+    """run a helper of the session; one that is missing or hangs (the session is going) is let be"""
+    try:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def dispatch(lua):
+    """a dispatcher of Hyprland's Lua config, as the shell sends it (Hyprland.dispatch)"""
+    quiet(["hyprctl", "dispatch", lua])
+
+
+def show_workspace(slot):
+    dispatch('hl.dsp.focus({ workspace = "%s" })' % slot)
+
+
+def screen_size():
+    try:
+        out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout
+        m = next((m for m in json.loads(out) if m.get("focused")), None) or json.loads(out)[0]
+        scale = float(m.get("scale") or 1)
+        return int(m["width"] / scale), int(m["height"] / scale)
+    except Exception:
+        return None
+
+
+def windows_of(pred):
+    try:
+        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3).stdout
+        return [c for c in json.loads(out) if pred(c)]
+    except Exception:
+        return []
+
+
+def console(what):
+    quiet(["qs", "ipc", "call", "console", what])
+
+
+# ---- what is run --------------------------------------------------------------------------
+def command_for(gid):
+    """the command that starts a game, and whether it is Steam's"""
+    if gid.startswith("steam:"):
+        appid = gid[6:]
+        if not appid.isdigit():
+            raise SystemExit("not a Steam game: " + gid)
+        return ["steam", "-silent", "steam://rungameid/" + appid], appid
+    if gid.startswith("desktop:"):
+        cmd = exec_of(gid[8:])
+        if not cmd:
+            raise SystemExit("no such game: " + gid)
+        return cmd, None
+    raise SystemExit("unknown game: " + gid)
+
+
+def in_gamescope(cmd):
+    if not shutil.which("gamescope"):
+        return cmd
+    size = screen_size()
+    opts = ["-f"] + (["-W", str(size[0]), "-H", str(size[1])] if size else [])
+    return ["gamescope", *opts, "--", *cmd]
+
+
+def free_slot(s, wanted=None):
+    if wanted:
+        return wanted if wanted in SLOTS and wanted not in s["slots"] else None
+    return next((k for k in SLOTS if k not in s["slots"]), None)
+
+
+def run(gid, cmd, steam_app, wanted=None, name=None):
+    with state() as s:
+        slot = free_slot(s, wanted)
+        if not slot:
+            print("both slots are in use: close a game first" if not wanted else f"slot {wanted} is in use", file=sys.stderr)
+            return 3
+        # the slot is taken at once, by this process, so two starts cannot both take it
+        s["slots"][slot] = {"id": gid, "name": name or gid, "pid": os.getpid(), "started": int(time.time())}
+        s["last"] = slot
+    show_workspace(slot)
+    console("hide")
+    code = 0
+    try:
+        if steam_app:
+            code = follow_steam(cmd, steam_app)
+        else:
+            p = subprocess.Popen(in_gamescope(cmd), start_new_session=True)
+            with state() as s:
+                if slot in s["slots"]:
+                    s["slots"][slot]["child"] = p.pid
+            code = p.wait()
+    finally:
+        with state() as s:
+            s["slots"].pop(slot, None)
+            other = next(iter(s["slots"]), None)
+            s["last"] = other
+        # the console comes back: over the other game when there is one
+        if other:
+            show_workspace(other)
+        else:
+            show_workspace("3")
+        console("show")
+    return code
+
+
+def follow_steam(cmd, appid):
+    """Steam starts the game and returns: the slot lasts while the game's window does"""
+    subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    mine = lambda c: c.get("class") == "steam_app_" + appid
+    deadline = time.time() + 180   # a first start can install, update and compile shaders
+    while not windows_of(mine):
+        if time.time() > deadline:
+            print("the game did not open", file=sys.stderr)
+            return 1
+        time.sleep(2)
+    while windows_of(mine):
+        time.sleep(2)
+    return 0
+
+
+def close(slot):
+    with state() as s:
+        g = s["slots"].get(slot)
+    if not g:
+        return 0
+    gid = g.get("id", "")
+    if gid.startswith("steam:"):
+        for c in windows_of(lambda c: c.get("class") == "steam_app_" + gid[6:]):
+            try:
+                os.kill(int(c["pid"]), signal.SIGTERM)
+            except (KeyError, ValueError, OSError):
+                pass
+    elif g.get("child"):
+        try:
+            os.killpg(int(g["child"]), signal.SIGTERM)
+        except (ValueError, OSError):
+            pass
+    return 0
+
+
+def focus(slot):
+    with state() as s:
+        if slot not in s["slots"]:
+            return 1
+        s["last"] = slot
+    show_workspace(slot)
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    as_json = "--json" in rest
+    if cmd == "list":
+        games = all_games()
+        print(json.dumps(games) if as_json else "\n".join(f'{g["id"]}\t{g["name"]}' for g in games))
+        return 0
+    if cmd == "state":
+        with state() as s:
+            out = {"slots": s["slots"], "last": s.get("last") if s.get("last") in s["slots"] else None}
+        print(json.dumps(out) if as_json else "\n".join(f'{k}\t{v["name"]}' for k, v in sorted(out["slots"].items())))
+        return 0
+    if cmd == "run":
+        if rest[:1] == ["--"]:
+            if len(rest) < 2:
+                raise SystemExit("run -- <command...>")
+            return run("command", rest[1:], None, name=os.path.basename(rest[1]))
+        if not rest:
+            raise SystemExit("run <id> [slot]")
+        c, steam_app = command_for(rest[0])
+        name = next((g["name"] for g in all_games() if g["id"] == rest[0]), rest[0])
+        return run(rest[0], c, steam_app, rest[1] if len(rest) > 1 else None, name)
+    if cmd == "focus" and rest:
+        return focus(rest[0])
+    if cmd == "resume":
+        with state() as s:
+            last = s.get("last") if s.get("last") in s["slots"] else next(iter(s["slots"]), None)
+        if last:
+            show_workspace(last)
+            return 0
+        return 1
+    if cmd == "close" and rest:
+        return close(rest[0])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -649,4 +649,15 @@ if [[ $EUID -eq 0 ]]; then
     fi
 fi
 
+# The gaming session's entry and the controller's virtual keyboard (root installs only;
+# existing installs get them through migrations/20261201-4.sh).
+if [[ $EUID -eq 0 ]]; then
+    if [[ -f "$ROOT/assets/wayland-sessions/aequalyn-gaming.desktop" ]]; then
+        install -Dm644 "$ROOT/assets/wayland-sessions/aequalyn-gaming.desktop" /usr/share/wayland-sessions/aequalyn-gaming.desktop
+        info "gaming session entry -> /usr/share/wayland-sessions"
+    fi
+    [[ -f "$ROOT/assets/udev/71-aequalyn-pad.rules" ]] \
+        && install -Dm644 "$ROOT/assets/udev/71-aequalyn-pad.rules" /etc/udev/rules.d/71-aequalyn-pad.rules
+fi
+
 info "done. Start with: qs -n -d   (or log into the Aequalyn Hyprland session)"

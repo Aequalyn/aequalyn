@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Aequalyn Gaming
+Comment=A console for the controller: games in gamescope, two at once, the Aequalyn look
+Exec=/usr/share/aequalyn/bin/aequalyn-session --runner gaming
+TryExec=/usr/share/aequalyn/bin/aequalyn-session
+Type=Application
+DesktopNames=Hyprland
+Keywords=gaming;gamescope;controller;console;

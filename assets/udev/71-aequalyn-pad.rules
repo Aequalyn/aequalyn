@@ -1,0 +1,3 @@
+# Aequalyn Gaming: aequalyn-pad types the controller's buttons as keys in the console, on a
+# virtual keyboard. The user at the seat may create one (as Steam's own rules allow).
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

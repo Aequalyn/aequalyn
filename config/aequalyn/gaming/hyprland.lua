@@ -1,0 +1,86 @@
+-- Aequalyn Gaming -- the Hyprland configuration of the gaming session.
+--
+-- Started by `aequalyn-session --runner gaming` (the greeter's "Aequalyn Gaming"). It shares
+-- the desktop's screens, look, colours, environment and input (the files under
+-- ~/.config/hypr), and replaces the rest: no bar, dock or tiling, a full-screen console
+-- (the shell's console plugin) and games that each run in gamescope, full screen, on a
+-- workspace of their own (aequalyn-game): two at once, 1 and 2, the console over them.
+--
+-- Updates replace this file. Your own changes go in ~/.config/aequalyn/gaming-user.lua,
+-- loaded last.
+
+hl.config({ debug = { enable_stdout_logs = 1 } })
+
+local HOME = os.getenv("HOME") or ""
+
+local function load(path, optional)
+    if optional and not io.open(path, "r") then return end
+    local ok, err = pcall(dofile, path)
+    if not ok then print("[aequalyn-gaming] could not load " .. path .. ": " .. tostring(err)) end
+end
+
+-- what the desktop has: screens, look, colours, environment, keyboard and pointer
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+pcall(dofile, HOME .. "/.config/hypr/monitors.lua")
+load(HOME .. "/.config/hypr/aequalyn/look.lua")
+load(HOME .. "/.config/hypr/aequalyn/colors.lua")
+load(HOME .. "/.config/hypr/environment.lua")
+load(HOME .. "/.config/hypr/input.lua")
+hl.env("AEQUALYN_GAMING", "1")   -- the shell shows the console, not the desktop
+
+-- a console, not a desktop: no gaps or borders around a game, and games may tear for
+-- the lowest latency (a game asks for it; the rest of the screen never tears)
+pcall(hl.config, {
+    general = { gaps_in = 0, gaps_out = 0, border_size = 0, allow_tearing = true },
+    decoration = { rounding = 0 },
+    misc = { vrr = 2, disable_hyprland_logo = true, disable_splash_rendering = true },
+})
+
+-- the two game slots, and the console's own workspace under them
+for n = 1, 3 do
+    pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true })
+end
+
+-- every game window full screen, with tearing allowed
+pcall(hl.window_rule, {
+    name = "aequalyn-gaming-fullscreen",
+    match = { class = ".*" },
+    fullscreen = true,
+})
+pcall(hl.window_rule, {
+    name = "aequalyn-gaming-tearing",
+    match = { class = "^(gamescope|steam_app_.*)$" },
+    immediate = true,
+})
+hl.layer_rule({ name = "aequalyn-gaming-console", match = { namespace = "aequalyn-console" }, no_anim = true })
+
+-- the session's start: the same glue as the desktop's (the shell, under its watchdog),
+-- then the controller, which drives the console
+hl.on("hyprland.start", function()
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE")
+    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    hl.exec_cmd("gnome-keyring-daemon --start --components=secrets,pkcs11,ssh")
+    hl.exec_cmd("bash " .. HOME .. "/.local/bin/aequalyn-session-start")
+    hl.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-pad")
+end)
+
+-- keys, for a keyboard next to the controller. The Guide button does the same as Super + Tab.
+local M = "SUPER"
+hl.bind(M .. " + TAB",      hl.dsp.exec_cmd("qs ipc call console toggle"))
+hl.bind(M .. " + ESCAPE",   hl.dsp.exec_cmd("qs ipc call console toggle"))
+hl.bind(M .. " + 1",        hl.dsp.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game focus 1"))
+hl.bind(M .. " + 2",        hl.dsp.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game focus 2"))
+hl.bind(M .. " + Q",        hl.dsp.window.close())
+hl.bind(M .. " + COMMA",    hl.dsp.exec_cmd("qs ipc call aequalyn settings"))
+hl.bind(M .. " + SHIFT + E", hl.dsp.exec_cmd("bash " .. HOME .. "/.local/bin/aequalyn-logout"))
+for _, b in ipairs({
+    { "XF86AudioRaiseVolume",  "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+" },
+    { "XF86AudioLowerVolume",  "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" },
+    { "XF86AudioMute",         "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" },
+    { "XF86MonBrightnessUp",   "brightnessctl set 5%+" },
+    { "XF86MonBrightnessDown", "brightnessctl set 5%-" },
+}) do
+    hl.bind(b[1], hl.dsp.exec_cmd(b[2]), { locked = true, repeating = true })
+end
+
+load(HOME .. "/.config/aequalyn/gaming-user.lua", true)
