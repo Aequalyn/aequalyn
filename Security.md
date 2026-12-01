@@ -54,6 +54,16 @@ to `aequalyn-live-update`, which extracts tarballs as root into `/opt/aequalyn`.
 `makepkg -si --noconfirm`, then installs AUR packages through `yay` with
 `--noconfirm`. No PKGBUILD review or signature verification is performed.
 
+`yay-bin` is now also shipped in the ISO's offline repository and installed
+during setup (see `installer/lib/apply.sh`), so an AUR client (`yay`) is
+present on every installed system, including offline installs. The Store's
+AUR route depends on that client. Installing or updating AUR packages through
+`yay` still builds and runs unverified PKGBUILDs with `makepkg`, so the
+presence of `yay` does not make those builds trusted; it only removes the
+need to bootstrap the client from the AUR on first boot. Treat any package
+installed through `yay` as unverified code, and gate or disable AUR
+bootstrapping where the machine's trust requirements demand it.
+
 ## Medium
 
 ### Offline package repository disables signatures
