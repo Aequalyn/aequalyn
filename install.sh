@@ -131,15 +131,34 @@ fi
 # generated from the wallpaper (the clone ships a default wallpaper-theme.json).
 install_shell_variant() {
     # install_shell_variant <variant> <destination>
-    local variant=$1 dest=$2 new="$2.new.$$" keep d
+    local variant=$1 dest=$2 new="$2.new.$$" keep d _tmp
     local marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/quickshell-config-swap"
     rm -rf "$new"
-    bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
+    # Tell build.sh which real name $new will be renamed to, so its shared-state
+    # links (theme/wallpaper/palette) target the live location, not the staging
+    # dir that is removed by the swap below.
+    AEQUALYN_CANONICAL_DEST="$dest" bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
         || { echo "could not build the $variant shell" >&2; exit 1; }
+    # Carry the user's own wallpaper/theme choices across the swap. build.sh has
+    # already created shared-state symlinks inside $new (theme.conf always;
+    # wallpaper.conf + the palette for non-canonical variants) pointing at the
+    # live shared files; copying onto one of those is "are the same file" at
+    # best and would clobber the shared source of truth at worst, so skip it.
+    # Otherwise copy through any symlink in $dest, to a fresh temp file, and
+    # rename over $new/$keep -- never onto $new/$keep's link, never back into
+    # $dest. A failed copy leaves the current shell untouched.
     for keep in wallpaper.conf theme.conf theme-switcher/wallpaper-theme.json; do
-        if [[ -f "$dest/$keep" ]]; then
+        [[ -L "$new/$keep" ]] && continue
+        if [[ -e "$dest/$keep" ]]; then
             mkdir -p "$(dirname "$new/$keep")"
-            cp -f "$dest/$keep" "$new/$keep"
+            _tmp="$new/$keep.aequalyn-tmp.$$"
+            rm -f "$_tmp"
+            if cp -fL "$dest/$keep" "$_tmp"; then
+                rm -f "$new/$keep"
+                mv -f "$_tmp" "$new/$keep"
+            else
+                rm -f "$_tmp"
+            fi
         fi
     done
     mkdir -p "$(dirname "$marker")"
