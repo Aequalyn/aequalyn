@@ -139,7 +139,7 @@ install_shell_variant() {
     # dir that is removed by the swap below.
     HOME="$TARGET" XDG_CONFIG_HOME="$TARGET/.config" AEQUALYN_CANONICAL_DEST="$dest" \
         bash "$SHELL_SRC/dev/build.sh" "$variant" "$new" >/dev/null \
-        || { echo "could not build the $variant shell" >&2; exit 1; }
+        || { rm -rf "$new"; echo "could not build the $variant shell" >&2; exit 1; }
     # Carry the user's own wallpaper/theme choices across the swap. build.sh has
     # already created shared-state symlinks inside $new (theme.conf always;
     # wallpaper.conf + the palette for non-canonical variants) pointing at the
