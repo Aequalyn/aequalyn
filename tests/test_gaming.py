@@ -232,6 +232,17 @@ ok(r is None or r.returncode == 0, "the config is valid Lua")
 start = (ROOT / "bin/aequalyn-session-start").read_text()
 ok('elif [[ ${AEQUALYN_GAMING:-} == 1 ]]; then' in start and 'pkill -u "$UID" -x hypridle' in start,
    "the gaming session has no idle lock or suspend (a controller is no input to hypridle)")
+# the shell runs aequalyn-idle again on every settings reload: it must not bring hypridle back
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
+    (t / "bin").mkdir()
+    (t / "bin/hypridle").write_text("#!/bin/sh\ntouch \"$HOME/started\"\n")
+    (t / "bin/hypridle").chmod(0o755)
+    env = {**os.environ, "HOME": str(t), "XDG_CONFIG_HOME": str(t / "cfg"), "XDG_STATE_HOME": str(t / "state"),
+           "PATH": f"{t / 'bin'}:{os.environ['PATH']}", "AEQUALYN_GAMING": "1"}
+    subprocess.run([str(ROOT / "bin/aequalyn-idle")], env=env, capture_output=True, timeout=10)
+    time.sleep(0.3)
+    ok(not (t / "started").exists(), "aequalyn-idle starts no hypridle in the gaming session")
 ok('${AEQUALYN_GAMING:-} != 1 ]] && command -v aequalyn-hyprbars' in start, "its games get no titlebars")
 pad = (ROOT / "bin/aequalyn-pad").read_text()
 ok("console-open" in pad and "BTN_MODE" in pad and '"console", "toggle"' in pad, "the Guide button opens the console; the rest only while it is open")

@@ -41,6 +41,16 @@ log() { printf '[aequalyn-idle] %s\n' "$*" >> "$STATE_DIR/session.log" 2>/dev/nu
 
 mkdir -p "$CONF_DIR" "$STATE_DIR" 2>/dev/null || true
 
+# The gaming session has no idle lock, screen-off or suspend: a controller is no
+# input to hypridle. aequalyn-session-start stops hypridle there, but the shell
+# runs this again whenever settings.json is reloaded, which would bring it back
+# and suspend the console in the middle of a game.
+if [[ ${AEQUALYN_GAMING:-} == 1 ]] && (( ! DRY )); then
+    pkill -u "$UID" -x hypridle >/dev/null 2>&1 || true
+    log "gaming session: hypridle not started"
+    exit 0
+fi
+
 # Defaults: lock at 5 min, display off at 6 min, suspend at 15 min.
 lock_enabled=true
 lock_min=5
