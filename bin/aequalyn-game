@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """aequalyn-game -- the games of the gaming session, and its two slots.
 
-    aequalyn-game list [--json]         the games installed: Steam's, Lutris's, Heroic's, and every
-                                        app filed as a game
+    aequalyn-game list [--json]         the games installed: Steam's, Lutris's, Heroic's, the
+                                        Minecraft instances of Prism Launcher, PolyMC and MultiMC,
+                                        the game launchers (Sober for Roblox, Minecraft's, ...) and
+                                        every app filed as a game
     aequalyn-game run <id> [slot]       start a game on a free slot (1 or 2), on its own workspace
     aequalyn-game run -- <command...>   start any command as a game
     aequalyn-game focus <slot>          show the game in that slot (the console hides)
     aequalyn-game resume                show the game shown last, if one still runs
-    aequalyn-game close <slot>          end the game in that slot
+    aequalyn-game close <slot>          end the game in that slot; one that has not shown yet is
+                                        given up at once, its slot freed
     aequalyn-game state [--json]        what runs in each slot
 
-A game of Steam, Lutris or Heroic is started through its launcher, which already knows how, and
-followed by what it runs; any other game runs in gamescope (full screen, at the screen's size),
+A game of Steam, Lutris, Heroic or a Minecraft launcher is started through its launcher, which
+already knows how, and followed by what it runs; any other game runs in gamescope (full screen, at the screen's size),
 when it is installed. `run` stays until
 the game ends: the slot is then free, and the console comes back over the other game, or alone.
 The state is kept in $XDG_RUNTIME_DIR/aequalyn/games.json.
@@ -30,6 +33,30 @@ LUTRIS_ROOTS = [os.path.join(HOME, p) for p in (".local/share/lutris", ".var/app
 HEROIC_ROOTS = [os.path.join(HOME, p) for p in (".config/heroic", ".var/app/com.heroicgameslauncher.hgl/config/heroic")]
 # Steam's own tools: not games
 STEAM_TOOLS = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|Steam(VR)?$)", re.I)
+# the Minecraft launchers that keep instances: (source, command, flatpak, data dirs, config)
+MC_LAUNCHERS = [
+    ("Prism Launcher", "prismlauncher", "org.prismlauncher.PrismLauncher",
+     [".local/share/PrismLauncher", ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"], "prismlauncher.cfg"),
+    ("PolyMC", "polymc", "org.polymc.PolyMC", [".local/share/PolyMC", ".var/app/org.polymc.PolyMC/data/PolyMC"], "polymc.cfg"),
+    ("MultiMC", "multimc", "", [".local/share/multimc"], "multimc.cfg"),
+]
+# game launchers: listed with the games whether or not they are filed as games, by their
+# desktop id (a package's or a flatpak's): (id, the name shown, or None for the app's own)
+LAUNCHERS = {
+    "org.vinegarhq.Sober": "Roblox (Sober)",
+    "minecraft-launcher": None, "com.mojang.Minecraft": None,
+    "org.prismlauncher.PrismLauncher": None, "org.polymc.PolyMC": None, "multimc": None,
+    "com.atlauncher.ATLauncher": None, "atlauncher": None, "com.modrinth.ModrinthApp": None,
+    "ModrinthApp": None, "gdlauncher": None, "io.mrarm.mcpelauncher": None, "mcpelauncher-ui-qt": None,
+    "org.jackhuang.hmcl": None, "hmcl": None,
+    "net.lutris.Lutris": None, "lutris": None, "com.heroicgameslauncher.hgl": None, "heroic": None,
+    "com.usebottles.bottles": None, "io.itch.itch": None, "itch": None,
+    "io.github.sharkwouter.Minigalaxy": None, "minigalaxy": None,
+    "io.github.Faugus.faugus-launcher": None, "faugus-launcher": None,
+}
+# what is said by close to a game's run (`run` gives the game up): not SIGTERM, which ends it
+# with the session
+CANCEL = signal.SIGUSR1
 
 
 # ---- state ------------------------------------------------------------------------------
@@ -199,6 +226,44 @@ def heroic_games():
     return games
 
 
+def mc_instance_dir(root, cfg):
+    """where a launcher keeps its instances: its config may move them"""
+    try:
+        with open(os.path.join(root, cfg), errors="replace") as f:
+            found = re.findall(r"^InstanceDir=(.*)$", f.read(), re.M)
+    except OSError:
+        found = []
+    d = (found[0].strip() if found else "") or "instances"
+    return os.path.join(root, os.path.expanduser(d))
+
+
+def minecraft_games():
+    """the instances of Prism Launcher, PolyMC and MultiMC: each a Minecraft of its own"""
+    seen, games = set(), []
+    for source, cmd, flatpak, roots, cfg in MC_LAUNCHERS:
+        for root in roots:
+            root = os.path.join(HOME, root)
+            idir = mc_instance_dir(root, cfg)
+            try:
+                names = sorted(os.listdir(idir))
+            except OSError:
+                continue
+            for n in names:
+                # the launcher's own (_MMC_TEMP, _LAUNCHER_TEMP, .LAUNCHER_TEMP)
+                if n.startswith((".", "_")) or (cmd, n) in seen:
+                    continue
+                try:
+                    with open(os.path.join(idir, n, "instance.cfg"), errors="replace") as f:
+                        found = re.findall(r"^name=(.*)$", f.read(), re.M)
+                except OSError:
+                    continue
+                seen.add((cmd, n))
+                games.append({"id": "minecraft:%s:%s" % (cmd, n), "name": (found[0].strip() if found else "") or n,
+                              "source": source, "art": "", "icon": flatpak or cmd,
+                              "dir": os.path.join(idir, n)})
+    return games
+
+
 def desktop_dirs():
     data = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")]
     data += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
@@ -218,16 +283,18 @@ def desktop_games():
                 continue
             seen.add(n)  # the first one found wins, as for the desktop
             e = read_desktop(os.path.join(d, n))
-            if not e or "Game" not in e.get("Categories", "").split(";"):
+            known = n[:-8] in LAUNCHERS
+            if not e or not (known or "Game" in e.get("Categories", "").split(";")):
                 continue
             if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type", "Application") != "Application":
                 continue
             if n in ("steam.desktop", "com.valvesoftware.Steam.desktop"):
                 continue  # Steam's games are listed one by one
-            if re.search(r"steam://rungameid/|lutris:rungameid/|heroic://launch", e.get("Exec", "")):
+            if re.search(r"steam://rungameid/|lutris:rungameid/|heroic://launch"
+                         r"|(prismlauncher|polymc|multimc)\S*\s.*(-l|--launch)\b", e.get("Exec", "")):
                 continue  # a launcher's shortcut to one of its games: listed with the launcher's
-            games.append({"id": "desktop:" + n, "name": e.get("Name", n[:-8]), "source": "App",
-                          "art": "", "icon": e.get("Icon", "")})
+            games.append({"id": "desktop:" + n, "name": LAUNCHERS.get(n[:-8]) or e.get("Name", n[:-8]),
+                          "source": "Launcher" if known else "App", "art": "", "icon": e.get("Icon", "")})
     return games
 
 
@@ -242,7 +309,7 @@ def read_desktop(path):
 
 
 def all_games():
-    g = steam_games() + lutris_games() + heroic_games() + desktop_games()
+    g = steam_games() + lutris_games() + heroic_games() + minecraft_games() + desktop_games()
     g.sort(key=lambda x: x["name"].lower())
     return g
 
@@ -325,6 +392,19 @@ def command_for(gid):
             cmd = launcher("heroic", "com.heroicgameslauncher.hgl") + [
                 "--no-gui", "heroic://launch?appName=%s&runner=%s" % (quote(app, safe=""), quote(runner, safe=""))]
         return cmd, {"dir": g["dir"]}
+    if gid.startswith("minecraft:"):
+        cmd = gid[10:].split(":", 1)[0]
+        g = next((g for g in minecraft_games() if g["id"] == gid), None)
+        spec = next((m for m in MC_LAUNCHERS if m[1] == cmd), None)
+        if not g or not spec:
+            raise SystemExit("no such game: " + gid)
+        if spec[2]:
+            start = launcher(cmd, spec[2])
+        elif shutil.which(cmd):
+            start = [cmd]
+        else:
+            raise SystemExit(cmd + " is not installed")
+        return start + ["--launch", os.path.basename(g["dir"])], {"dir": g["dir"]}
     if gid.startswith("desktop:"):
         cmd = exec_of(gid[8:])
         if not cmd:
@@ -347,7 +427,39 @@ def free_slot(s, wanted=None):
     return next((k for k in SLOTS if k not in s["slots"]), None)
 
 
+class Cancelled(Exception):
+    """close was called on a game that had not shown yet"""
+
+
+cancelled = []
+
+
+def on_cancel(*_):
+    cancelled.append(True)   # the loops that wait look at it: nothing is cut off midway
+
+
+def wait(seconds):
+    """sleep, but give the game up as soon as close says so"""
+    end = time.time() + seconds
+    while True:
+        if cancelled:
+            raise Cancelled()
+        left = end - time.time()
+        if left <= 0:
+            return
+        time.sleep(min(left, 0.2))
+
+
+def mark_seen(slot):
+    """the game has shown: close now ends it, and its run follows it to its end"""
+    with state() as s:
+        if slot in s["slots"]:
+            s["slots"][slot]["seen"] = True
+
+
 def run(gid, cmd, follow, wanted=None, name=None):
+    # before the slot names this process, so close can never find it without the handler
+    signal.signal(CANCEL, on_cancel)
     with state() as s:
         slot = free_slot(s, wanted)
         if not slot:
@@ -360,18 +472,27 @@ def run(gid, cmd, follow, wanted=None, name=None):
         s["last"] = slot
     show_workspace(slot)
     console("hide")
-    code = 0
+    code, gave_up = 0, False
+    seen = lambda: mark_seen(slot)
     try:
         if follow and "steam" in follow:
-            code = follow_steam(cmd, follow["steam"])
+            code = follow_steam(cmd, follow["steam"], seen)
         elif follow:
-            code = follow_launcher(cmd, follow.get("dir"))
+            code = follow_launcher(cmd, follow.get("dir"), seen)
         else:
             p = subprocess.Popen(in_gamescope(cmd), start_new_session=True)
             with state() as s:
                 if slot in s["slots"]:
                     s["slots"][slot]["child"] = p.pid
-            code = p.wait()
+            try:
+                while p.poll() is None:
+                    wait(0.2)
+            except Cancelled:
+                end_group(p)
+                raise
+            code = p.returncode
+    except Cancelled:
+        gave_up, code = True, 0
     finally:
         with state() as s:
             s["slots"].pop(slot, None)
@@ -385,7 +506,56 @@ def run(gid, cmd, follow, wanted=None, name=None):
         console("show")
         if follow and code:
             quiet(["qs", "ipc", "call", "console", "say", (name or "The game") + " did not start"])
+    if gave_up:
+        linger(gid, follow)
     return code
+
+
+def end_group(p):
+    """a launcher started here, with what it started in its session"""
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except OSError:
+        pass
+
+
+def end(pids):
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def linger(gid, follow):
+    """A game given up before it showed may still come: Steam installs, updates and compiles
+    before it starts one, and a launcher may have handed it over already. Its slot is free; what
+    comes of it is ended as it comes, until it has come and gone, its launcher is gone, the same
+    game is started again, or the time a first start may take is up."""
+    if follow and "steam" in follow:
+        appid = follow["steam"]
+        found = lambda: steam_pids_and_windows(appid)
+    elif follow and follow.get("dir"):
+        directory = follow["dir"]
+        found = lambda: pids_in(directory)
+    else:
+        return
+    deadline, hit, gone = time.time() + STEAM_WAIT, False, 0
+    while time.time() < deadline:
+        with state() as s:
+            if any(g.get("id") == gid for g in s["slots"].values()):
+                return   # started again: it is that run's now
+        pids = found()
+        end(pids)
+        if pids:
+            hit, gone = True, 0
+        elif hit:
+            gone += 1
+            if gone >= 2:
+                return
+        if "steam" in follow and not steam_runs():
+            return
+        time.sleep(STEAM_POLL)
 
 
 STEAM_REGISTRY = [os.path.join(HOME, p) for p in (".steam/registry.vdf",
@@ -394,10 +564,14 @@ STEAM_WAIT = int(os.environ.get("AEQUALYN_STEAM_WAIT", "900"))   # a first start
 STEAM_POLL = float(os.environ.get("AEQUALYN_STEAM_POLL", "2"))
 
 
+def steam_runs():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "steam"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
 def steam_running_app():
     """the game Steam says it runs ("0" for none), while Steam itself runs; None when unknown"""
-    if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "steam"],
-                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+    if not steam_runs():
         return None
     for path in STEAM_REGISTRY:
         try:
@@ -410,7 +584,7 @@ def steam_running_app():
     return None
 
 
-def follow_steam(cmd, appid):
+def follow_steam(cmd, appid, seen=lambda: None):
     """Steam starts the game and returns at once. The slot lasts while Steam says the game runs
     or its window (steam_app_<id>, every Proton game's) is open: a native game's window has a
     name of its own, and a first start installs, updates and compiles before any window."""
@@ -422,35 +596,45 @@ def follow_steam(cmd, appid):
         if time.time() > deadline:
             print("the game did not start", file=sys.stderr)
             return 1
-        time.sleep(STEAM_POLL)
+        wait(STEAM_POLL)
+    seen()
     # ended: neither, twice in a row (Steam writes the registry a moment after the window goes)
     gone = 0
     while gone < 2:
         gone = 0 if running() else gone + 1
-        time.sleep(STEAM_POLL)
+        wait(STEAM_POLL)
     return 0
 
 
-def follow_launcher(cmd, directory):
+def follow_launcher(cmd, directory, seen=lambda: None):
     """Lutris and Heroic start the game and return (or hand it to the one already running).
     The slot lasts while a process runs from the game's directory: its program, run there,
     or named by its path (Wine's own, by its Windows path)."""
     p = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not directory:
-        return p.wait()   # nothing to follow it by: as long as the launcher runs
-    running = lambda: bool(pids_in(directory))
-    deadline = time.time() + STEAM_WAIT
-    while not running():
-        # a launcher that failed says so at once; one that is done (it handed the game over)
-        # leaves it to come
-        if p.poll() not in (None, 0) or time.time() > deadline:
-            print("the game did not start", file=sys.stderr)
-            return 1
-        time.sleep(STEAM_POLL)
+    try:
+        if not directory:
+            # nothing to follow it by: as long as the launcher runs
+            while p.poll() is None:
+                wait(0.2)
+            return p.returncode
+        running = lambda: bool(pids_in(directory))
+        deadline = time.time() + STEAM_WAIT
+        while not running():
+            # a launcher that failed says so at once; one that is done (it handed the game over)
+            # leaves it to come
+            if p.poll() not in (None, 0) or time.time() > deadline:
+                print("the game did not start", file=sys.stderr)
+                return 1
+            wait(STEAM_POLL)
+    except Cancelled:
+        if p.poll() is None:
+            end_group(p)
+        raise
+    seen()
     gone = 0
     while gone < 2:
         gone = 0 if running() else gone + 1
-        time.sleep(STEAM_POLL)
+        wait(STEAM_POLL)
     return 0
 
 
@@ -502,30 +686,43 @@ def steam_game_pids(appid):
     return pids
 
 
+def steam_pids_and_windows(appid):
+    pids = set(steam_game_pids(appid))
+    for c in windows_of(lambda c: c.get("class") == "steam_app_" + appid):
+        try:
+            pids.add(int(c["pid"]))
+        except (KeyError, ValueError, TypeError):
+            pass
+    return sorted(pids)
+
+
+def is_run(pid):
+    """the pid is still an aequalyn-game run (not a process that took its number since)"""
+    try:
+        with open("/proc/%d/cmdline" % int(pid), "rb") as f:
+            args = f.read().split(b"\0")
+    except (OSError, TypeError, ValueError):
+        return False
+    return any(os.path.basename(a) == b"aequalyn-game" for a in args[:2]) and b"run" in args[1:4]
+
+
 def close(slot):
     with state() as s:
         g = s["slots"].get(slot)
     if not g:
         return 0
     gid = g.get("id", "")
+    # a game that has not shown yet (Steam still installing, updating or compiling, a launcher
+    # still starting): its run gives it up and frees the slot now, and ends what comes of it
+    if not g.get("seen") and is_run(g.get("pid")):
+        try:
+            os.kill(int(g["pid"]), CANCEL)
+        except OSError:
+            pass
     if gid.startswith("steam:"):
-        pids = set(steam_game_pids(gid[6:]))
-        for c in windows_of(lambda c: c.get("class") == "steam_app_" + gid[6:]):
-            try:
-                pids.add(int(c["pid"]))
-            except (KeyError, ValueError, TypeError):
-                pass
-        for pid in pids:
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
+        end(steam_pids_and_windows(gid[6:]))
     elif g.get("dir"):
-        for pid in pids_in(g["dir"]):
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
+        end(pids_in(g["dir"]))
     elif g.get("child"):
         try:
             os.killpg(int(g["child"]), signal.SIGTERM)

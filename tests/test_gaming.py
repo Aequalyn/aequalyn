@@ -134,6 +134,78 @@ exec sleep 30
     ok(marked.poll() is not None and other.poll() is None, "closing a Steam game ends its processes, and only its own")
     other.kill(); (run / "aequalyn/games.json").write_text("{}")
 
+    # closed before it shows (Steam still updating or compiling): the slot is free at once, and
+    # the game Steam brings up after is ended as it comes
+    (fake / "steam").write_text(f"#!/bin/sh\necho \"steam $*\" >> {log}\nwhile :; do sleep 1; done\n")
+    (fake / "steam").chmod(0o755)
+    (reg / "registry.vdf").write_text('"Registry"\n{\n "RunningAppID"\t\t"0"\n}\n')
+    log.write_text("")
+    slow = subprocess.Popen([sys.executable, str(GAME), "run", "steam:620"], env=senv,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    for _ in range(50):
+        st = json.loads(game("state", "--json").stdout)
+        if st["slots"]:
+            break
+        time.sleep(0.1)
+    ok(list(st["slots"]) == ["1"] and not st["slots"]["1"].get("seen"), f"a game starting holds its slot: {st}")
+    t0 = time.time()
+    game("close", "1")
+    for _ in range(50):
+        if json.loads(game("state", "--json").stdout)["slots"] == {}:
+            break
+        time.sleep(0.1)
+    ok(time.time() - t0 < 3 and json.loads(game("state", "--json").stdout)["slots"] == {},
+       "closing a game that has not shown frees its slot at once")
+    calls = log.read_text()
+    ok("qs ipc call console show" in calls and "did not start" not in calls, "the console comes back, saying nothing failed")
+    late = subprocess.Popen(["sleep", "60"], env=dict(os.environ, SteamAppId="620"))
+    try:
+        late.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        late.kill()
+    ok(late.returncode is not None and late.returncode < 0, "the game that comes after is ended")
+    try:
+        slow.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        slow.kill()
+    ok(slow.returncode == 0 and "Traceback" not in slow.stderr.read(), "and its run ends once it is gone")
+    subprocess.run(["pkill", "-f", str(fake / "steam")])
+    # one that has shown is followed to its end, and close only ends it
+    (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "steam:620", "name": "x",
+                                                                       "pid": os.getpid(), "seen": True}}}))
+    ok(game("close", "1").returncode == 0, "closing a game that has shown does not touch its run")
+    (run / "aequalyn/games.json").write_text("{}")
+
+    # the game launchers, filed as games or not, and the Minecraft instances of Prism Launcher
+    (apps / "org.vinegarhq.Sober.desktop").write_text("[Desktop Entry]\nType=Application\nName=Sober\nExec=sober %u\nIcon=org.vinegarhq.Sober\nCategories=Utility;\n")
+    (apps / "minecraft-launcher.desktop").write_text("[Desktop Entry]\nType=Application\nName=Minecraft Launcher\nExec=minecraft-launcher\nIcon=minecraft-launcher\n")
+    (apps / "prism-shortcut.desktop").write_text("[Desktop Entry]\nType=Application\nName=Survival\nExec=prismlauncher --launch Survival\nCategories=Game;\n")
+    prism = home / ".local/share/PrismLauncher"
+    (prism / "instances/Survival/minecraft").mkdir(parents=True)
+    (prism / "instances/Survival/instance.cfg").write_text("[General]\nInstanceType=OneSix\nname=Survival World\n")
+    (prism / "instances/_LAUNCHER_TEMP").mkdir()
+    (prism / "instances/_LAUNCHER_TEMP/instance.cfg").write_text("name=temp\n")
+    (prism / "instances/empty").mkdir()
+    games = {g["id"]: g for g in json.loads(game("list", "--json").stdout)}
+    ok(games.get("desktop:org.vinegarhq.Sober.desktop", {}).get("name") == "Roblox (Sober)"
+       and games["desktop:org.vinegarhq.Sober.desktop"]["source"] == "Launcher", f"Sober is Roblox, a launcher: {sorted(games)}")
+    ok(games.get("desktop:minecraft-launcher.desktop", {}).get("source") == "Launcher", "Minecraft's launcher is listed")
+    ok(games.get("minecraft:prismlauncher:Survival", {}).get("name") == "Survival World"
+       and games["minecraft:prismlauncher:Survival"]["source"] == "Prism Launcher", "a Prism Launcher instance is a game")
+    ok(not [g for g in games if g.endswith(("_LAUNCHER_TEMP", ":empty"))] and "desktop:prism-shortcut.desktop" not in games,
+       "not its temporary ones, not a folder with no instance, not its shortcut twice")
+    ok(not [g for g in games.values() if "dir" in g], "where a game lives is not listed")
+    (fake / "prismlauncher").write_text(f'#!/bin/sh\necho "prismlauncher $*" >> "{log}"\n'
+                                        f'(cd "{prism}/instances/Survival/minecraft" && setsid sleep 3 >/dev/null 2>&1 &)\nexit 0\n')
+    (fake / "prismlauncher").chmod(0o755)
+    log.write_text("")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, str(GAME), "run", "minecraft:prismlauncher:Survival"], env=senv,
+                       capture_output=True, text=True, timeout=40)
+    took, calls = time.time() - t0, log.read_text()
+    ok(r.returncode == 0 and "prismlauncher --launch Survival" in calls, "an instance starts through its launcher: " + r.stderr[-200:])
+    ok(2 < took < 10, f"its slot lasts while Minecraft runs from the instance ({took:.1f}s)")
+
     # a slot whose game died with the session is free
     (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "x", "name": "x", "pid": 999999}}}))
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "a game that is gone holds no slot")
