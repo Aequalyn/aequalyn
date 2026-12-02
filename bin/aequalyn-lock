@@ -40,6 +40,11 @@ style() {
     local s=${AEQUALYN_LOCK_STYLE:-}
     [[ -n "$s" ]] || s=$(jq -r '.power.lockStyle // empty' "${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/settings.json" 2>/dev/null || true)
     [[ "$s" =~ ^[a-z0-9-]+$ ]] || s=classic
+    # a name no design answers to (an "undefined" saved by an older shell) is Classic,
+    # as the lock view shows it, rather than a design hyprlock is asked for every time
+    if [[ "$s" != custom && "$s" != classic ]] && ! aequalyn-lockscreen list 2>/dev/null | grep -qxF -- "$s"; then
+        s=classic
+    fi
     echo "$s"
 }
 hyprlock_runs() { pgrep -u "$UID" -x hyprlock >/dev/null 2>&1; }
