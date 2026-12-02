@@ -210,6 +210,20 @@ exec sleep 30
     ok(r.returncode == 0 and "prismlauncher --launch Survival" in calls, "an instance starts through its launcher: " + r.stderr[-200:])
     ok(2 < took < 10, f"its slot lasts while Minecraft runs from the instance ({took:.1f}s)")
 
+    # a Minecraft launcher that hands itself over: its loader ends, the launcher it started runs,
+    # then the game it starts; the slot lasts until the last of them is gone, and not in gamescope
+    (fake / "tlauncher").write_text(f'#!/bin/sh\necho "tlauncher $*" >> "{log}"\n'
+                                    '(sleep 1; (sleep 2) & sleep 1) >/dev/null 2>&1 &\nexit 0\n')
+    (fake / "tlauncher").chmod(0o755)
+    log.write_text("")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, str(GAME), "run", "desktop:tl.desktop"], env=senv,
+                       capture_output=True, text=True, timeout=40)
+    took, calls = time.time() - t0, log.read_text()
+    ok(r.returncode == 0 and "tlauncher" in calls and "gamescope" not in calls, "a hand-off launcher starts as itself: " + r.stderr[-200:])
+    ok(3 < took < 12, f"its slot lasts past its loader and its launcher, until the game is gone ({took:.1f}s)")
+    ok("qs ipc call console show" in calls and "did not start" not in calls, "then the console comes back")
+
     # a slot whose game died with the session is free
     (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "x", "name": "x", "pid": 999999}}}))
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "a game that is gone holds no slot")
