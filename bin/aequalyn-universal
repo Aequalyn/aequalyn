@@ -1,7 +1,11 @@
 #!/bin/sh
-# Universal clipboard keys on niri: Super+C/V/X/A become the app's Ctrl (or
-# Ctrl+Shift in a terminal) shortcut. niri has no synthetic-key action, so a
-# short detached wtype injection is used after the Mod key has been released.
+# Universal clipboard keys on niri and labwc: Super+C/V/X/A become the focused
+# app's Ctrl (or Ctrl+Shift in a terminal) shortcut. Neither has a synthetic-key
+# action, so a short detached wtype injection is used after the Mod key has been
+# released. The focused app comes from niri itself, or on labwc from the shell's
+# LabwcService (wlr foreign-toplevel app_id). One script for both: install.sh puts
+# every variant's bin in the same ~/.local/bin, so a copy per compositor would
+# leave only the last one installed, asking the wrong compositor.
 set -u
 key=${1:-}
 case "$key" in
@@ -9,23 +13,31 @@ case "$key" in
     *) echo "usage: aequalyn-universal {c|v|x|a}" >&2; exit 2 ;;
 esac
 
-# Terminals use Ctrl+Shift+C/V for copy/paste; other apps use Ctrl+C/V.
-mods="ctrl"
-if [ "$key" = c ] || [ "$key" = v ]; then
-    app=$(niri msg -j focused-window 2>/dev/null \
-          | python3 -c 'import sys,json
+focused_app() {
+    if [ -n "${NIRI_SOCKET:-}" ]; then
+        niri msg -j focused-window 2>/dev/null \
+            | python3 -c 'import sys,json
 try:
     d=json.load(sys.stdin); print(str((d or {}).get("app_id") or "").lower())
 except Exception:
-    print("")' 2>/dev/null || true)
+    print("")' 2>/dev/null || true
+    else
+        aequalyn-qs-ipc call labwc focusedApp 2>/dev/null | tr -d '"' | tr 'A-Z' 'a-z' || true
+    fi
+}
+
+# Terminals use Ctrl+Shift+C/V for copy/paste; other apps use Ctrl+C/V.
+mods="ctrl"
+if [ "$key" = c ] || [ "$key" = v ]; then
+    app=$(focused_app)
     case "$app" in
-        *kitty*|*foot*|*alacritty*|*ghostty*|*wezterm*|*contour*|*rio*|*terminator*|*xterm*)
+        *kitty*|*foot*|*alacritty*|*ghostty*|*wezterm*|*contour*|*rio*|*terminator*|*xterm*|*st-*|*tmux*|*screen*)
             mods="ctrl shift" ;;
     esac
 fi
 
-# Detach so neither niri nor the shell waits on the injected keystroke. The
-# small delay lets the physically held Super come up before wtype sends Ctrl.
+# Detach so neither the compositor nor the shell waits on the injected keystroke.
+# The small delay lets the physically held Super come up before wtype sends Ctrl.
 set -- $mods
 if [ "$#" -eq 2 ]; then
     ( sleep 0.12; wtype -M "$1" -M "$2" "$key" ) </dev/null >/dev/null 2>&1 &
