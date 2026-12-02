@@ -43,9 +43,12 @@ for _pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
     case "$_cmd" in
         *niri*|*Hyprland*|*awww-daemon*|*aequalyn-watchdog*) continue ;;
     esac
-    _wd=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
-    _niri=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^NIRI_SOCKET=//p')
-    _hypr=$(tr '\0' '\n' < "$_envf" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+    # read once; some of the user's own processes (the systemd user manager) are not
+    # readable even so, and 2>/dev/null must come before the < for its error to go too
+    _env=$(tr '\0' '\n' 2>/dev/null < "$_envf") || continue
+    _wd=$(sed -n 's/^WAYLAND_DISPLAY=//p' <<<"$_env")
+    _niri=$(sed -n 's/^NIRI_SOCKET=//p' <<<"$_env")
+    _hypr=$(sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p' <<<"$_env")
     # only processes that actually belonged to a graphical session
     [[ -z "$_wd" && -z "$_niri" && -z "$_hypr" ]] && continue
     _stale=0
