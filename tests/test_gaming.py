@@ -139,6 +139,63 @@ exec sleep 30
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "a game that is gone holds no slot")
     ok(game("run", "steam:abc").returncode != 0, "a Steam id is a number")
 
+    # Lutris and Heroic: their installed games, started through them, followed by the game's directory
+    import sqlite3
+    lutris = home / ".local/share/lutris"
+    (lutris / "coverart").mkdir(parents=True)
+    (lutris / "coverart/world.jpg").write_bytes(b"jpg")
+    nfs = tmp / "Games/world"; nfs.mkdir(parents=True)
+    db = sqlite3.connect(lutris / "pga.db")
+    db.executescript("""CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, runner TEXT, installed INTEGER,
+                        directory TEXT, configpath TEXT);
+        CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE games_categories (game_id INTEGER, category_id INTEGER);
+        INSERT INTO categories VALUES (1, '.hidden');
+        INSERT INTO games_categories VALUES (4, 1);""")
+    db.executemany("INSERT INTO games VALUES (?,?,?,?,?,?,?)", [
+        (1, "World", "world", "wine", 1, str(nfs), "world-1"), (2, "Gone", "gone", "wine", 0, "", ""),
+        (3, "Portal 2", "portal-2", "steam", 1, "", ""), (4, "Secret", "secret", "linux", 1, "/x", "")])
+    db.commit(); db.close()
+    heroic = home / ".config/heroic"
+    (heroic / "legendaryConfig/legendary").mkdir(parents=True); (heroic / "icons").mkdir()
+    rl = tmp / "Games/Heroic/rocket"; rl.mkdir(parents=True)
+    (heroic / "legendaryConfig/legendary/installed.json").write_text(json.dumps({
+        "Sugar": {"title": "Rocket", "install_path": str(rl), "is_dlc": False},
+        "dlc1": {"title": "A DLC", "install_path": str(rl), "is_dlc": True}}))
+    (heroic / "icons/Sugar.jpg").write_bytes(b"jpg")
+    (apps / "Rocket.desktop").write_text("[Desktop Entry]\nType=Application\nName=Rocket\nExec=xdg-open heroic://launch?appName=Sugar&runner=legendary\nCategories=Game;\n")
+    games = {g["id"]: g for g in json.loads(game("list", "--json").stdout)}
+    ok("lutris:1" in games and games["lutris:1"]["art"].endswith("coverart/world.jpg") and games["lutris:1"]["source"] == "Lutris",
+       f"Lutris's installed games, with their covers: {sorted(games)}")
+    ok(not {"lutris:2", "lutris:3", "lutris:4"} & set(games), "not one uninstalled, hidden, or Steam's twice")
+    ok("heroic:legendary:Sugar" in games and games["heroic:legendary:Sugar"]["art"].endswith("icons/Sugar.jpg")
+       and "heroic:legendary:dlc1" not in games, "Heroic's installed games, with their covers, without DLC")
+    ok("desktop:Rocket.desktop" not in games and "dir" not in games["lutris:1"], "a launcher's shortcut is not listed twice")
+    # the launcher hands the game over and returns; the game runs from its directory a while
+    for name in ("lutris", "heroic"):
+        (fake / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{log}"\n'
+                                 f'case "$*" in *rungameid*) d="{nfs}";; *) d="{rl}";; esac\n'
+                                 '(cd "$d" && setsid sleep 3 >/dev/null 2>&1 &)\nexit 0\n')
+        (fake / name).chmod(0o755)
+    for gid, called in (("lutris:1", "lutris lutris:rungameid/1"),
+                        ("heroic:legendary:Sugar", "heroic --no-gui heroic://launch?appName=Sugar&runner=legendary")):
+        log.write_text("")
+        t0 = time.time()
+        r = subprocess.run([sys.executable, str(GAME), "run", gid], env=senv, capture_output=True, text=True, timeout=40)
+        took, calls = time.time() - t0, log.read_text()
+        ok(r.returncode == 0 and called in calls, f"{gid} starts through its launcher: {r.stderr[-200:]}")
+        ok(2 < took < 10, f"its slot lasts while the game runs, after the launcher is gone ({took:.1f}s)")
+        ok("qs ipc call console show" in calls and "did not start" not in calls, "when it ends, the console comes back")
+    # X ends the game's processes, and only those
+    mine = subprocess.Popen(["sleep", "60"], cwd=rl)
+    other = subprocess.Popen(["sleep", "60"], cwd=nfs)
+    (run / "aequalyn/games.json").write_text(json.dumps({"slots": {"1": {"id": "heroic:legendary:Sugar", "name": "x",
+                                                                       "pid": os.getpid(), "dir": str(rl)}}}))
+    game("close", "1")
+    time.sleep(0.3)
+    ok(mine.poll() is not None and other.poll() is None, "closing a Heroic game ends its processes, and only its own")
+    other.kill(); (run / "aequalyn/games.json").write_text("{}")
+
     # the session's helpers gone (it is ending): the game still frees its slot
     bare = dict(env, PATH="/usr/bin:/bin")
     r = subprocess.run([sys.executable, str(GAME), "run", "--", "true"], env=bare, capture_output=True, text=True, timeout=20)

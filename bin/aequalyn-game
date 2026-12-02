@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """aequalyn-game -- the games of the gaming session, and its two slots.
 
-    aequalyn-game list [--json]         the games installed: Steam's, and every app filed as a game
+    aequalyn-game list [--json]         the games installed: Steam's, Lutris's, Heroic's, and every
+                                        app filed as a game
     aequalyn-game run <id> [slot]       start a game on a free slot (1 or 2), on its own workspace
     aequalyn-game run -- <command...>   start any command as a game
     aequalyn-game focus <slot>          show the game in that slot (the console hides)
@@ -9,12 +10,14 @@
     aequalyn-game close <slot>          end the game in that slot
     aequalyn-game state [--json]        what runs in each slot
 
-A game that is not Steam's runs in gamescope (full screen, at the screen's size), when it is
-installed; a Steam game is started through Steam, which already knows how. `run` stays until
+A game of Steam, Lutris or Heroic is started through its launcher, which already knows how, and
+followed by what it runs; any other game runs in gamescope (full screen, at the screen's size),
+when it is installed. `run` stays until
 the game ends: the slot is then free, and the console comes back over the other game, or alone.
 The state is kept in $XDG_RUNTIME_DIR/aequalyn/games.json.
 """
-import configparser, fcntl, json, os, re, shlex, shutil, signal, subprocess, sys, time
+import configparser, fcntl, json, os, re, shlex, shutil, signal, sqlite3, subprocess, sys, time
+from urllib.parse import quote
 from contextlib import contextmanager
 
 SLOTS = ("1", "2")
@@ -23,6 +26,8 @@ STATE = os.path.join(RUN, "games.json")
 HOME = os.path.expanduser("~")
 STEAM_ROOTS = [os.path.join(HOME, p) for p in (".local/share/Steam", ".steam/steam",
                ".var/app/com.valvesoftware.Steam/.local/share/Steam")]
+LUTRIS_ROOTS = [os.path.join(HOME, p) for p in (".local/share/lutris", ".var/app/net.lutris.Lutris/data/lutris")]
+HEROIC_ROOTS = [os.path.join(HOME, p) for p in (".config/heroic", ".var/app/com.heroicgameslauncher.hgl/config/heroic")]
 # Steam's own tools: not games
 STEAM_TOOLS = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|Steam(VR)?$)", re.I)
 
@@ -108,6 +113,92 @@ def steam_art(root, appid):
     return ""
 
 
+def lutris_games():
+    seen, games = set(), []
+    for root in LUTRIS_ROOTS:
+        try:
+            db = sqlite3.connect("file:%s?mode=ro" % quote(os.path.join(root, "pga.db")), uri=True)
+            try:
+                rows = db.execute("SELECT id, slug, name, runner, directory, configpath FROM games "
+                                  "WHERE installed = 1").fetchall()
+                try:
+                    hidden = {r[0] for r in db.execute("SELECT gc.game_id FROM games_categories gc JOIN categories c "
+                                                       "ON c.id = gc.category_id WHERE c.name = '.hidden'")}
+                except sqlite3.Error:
+                    hidden = set()
+            finally:
+                db.close()
+        except sqlite3.Error:
+            continue
+        for gid, slug, name, runner, directory, configpath in rows:
+            # Steam's games are Steam's: listed once, from there
+            if gid in hidden or runner == "steam" or not name or slug in seen:
+                continue
+            seen.add(slug)
+            art = next((p for p in (os.path.join(root, "coverart", slug + ".jpg"),
+                                    os.path.join(root, "banners", slug + ".jpg")) if os.path.isfile(p)), "")
+            games.append({"id": "lutris:%d" % gid, "name": name, "source": "Lutris", "art": art,
+                          "icon": "lutris_" + slug, "dir": directory or lutris_dir(root, configpath)})
+    return games
+
+
+def lutris_dir(root, configpath):
+    """where a game without a directory of its own lives: by its config's prefix, working
+    directory or program"""
+    try:
+        with open(os.path.join(root, "games", (configpath or "") + ".yml")) as f:
+            text = f.read()
+    except OSError:
+        return ""
+    found = {}
+    for k, v in re.findall(r"^  (exe|prefix|working_dir):\s*['\"]?(/[^'\"\n]*)", text, re.M):
+        found.setdefault(k, v.rstrip("/"))
+    return found.get("prefix") or found.get("working_dir") or os.path.dirname(found.get("exe", ""))
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def heroic_games():
+    seen, games = set(), []
+    for root in HEROIC_ROOTS:
+        found = []   # (runner, app name, title, directory)
+        legendary = read_json(os.path.join(root, "legendaryConfig/legendary/installed.json"))
+        for app, g in (legendary or {}).items() if isinstance(legendary, dict) else ():
+            if isinstance(g, dict) and not g.get("is_dlc"):
+                found.append(("legendary", app, g.get("title"), g.get("install_path")))
+        titles = lambda f, key: {x.get("app_name"): x.get("title") for x in ((read_json(os.path.join(root, f)) or {}).get(key) or [])
+                                 if isinstance(x, dict)}
+        gog = read_json(os.path.join(root, "gog_store/installed.json"))
+        gog_titles = titles("store_cache/gog_library.json", "games") if gog else {}
+        for g in (gog or {}).get("installed") or [] if isinstance(gog, dict) else ():
+            if isinstance(g, dict) and g.get("appName") and not g.get("is_dlc"):
+                found.append(("gog", g["appName"], gog_titles.get(g["appName"]), g.get("install_path")))
+        nile = read_json(os.path.join(root, "nile_config/nile/installed.json"))
+        nile_titles = titles("store_cache/nile_library.json", "library") if nile else {}
+        for g in nile if isinstance(nile, list) else ():
+            if isinstance(g, dict) and g.get("id"):
+                found.append(("nile", g["id"], nile_titles.get(g["id"]), g.get("path")))
+        side = read_json(os.path.join(root, "sideload_apps/library.json"))
+        for g in (side or {}).get("games") or [] if isinstance(side, dict) else ():
+            if isinstance(g, dict) and g.get("app_name") and g.get("is_installed", True):
+                exe = (g.get("install") or {}).get("executable") or ""
+                found.append(("sideload", g["app_name"], g.get("title"), os.path.dirname(exe) if exe else g.get("folder_name")))
+        for runner, app, title, directory in found:
+            if not title or (runner, app) in seen:
+                continue
+            seen.add((runner, app))
+            art = os.path.join(root, "icons", app + ".jpg")
+            games.append({"id": "heroic:%s:%s" % (runner, app), "name": title, "source": "Heroic",
+                          "art": art if os.path.isfile(art) else "", "icon": "", "dir": directory or ""})
+    return games
+
+
 def desktop_dirs():
     data = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")]
     data += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
@@ -133,6 +224,8 @@ def desktop_games():
                 continue
             if n in ("steam.desktop", "com.valvesoftware.Steam.desktop"):
                 continue  # Steam's games are listed one by one
+            if re.search(r"steam://rungameid/|lutris:rungameid/|heroic://launch", e.get("Exec", "")):
+                continue  # a launcher's shortcut to one of its games: listed with the launcher's
             games.append({"id": "desktop:" + n, "name": e.get("Name", n[:-8]), "source": "App",
                           "art": "", "icon": e.get("Icon", "")})
     return games
@@ -149,7 +242,7 @@ def read_desktop(path):
 
 
 def all_games():
-    g = steam_games() + desktop_games()
+    g = steam_games() + lutris_games() + heroic_games() + desktop_games()
     g.sort(key=lambda x: x["name"].lower())
     return g
 
@@ -204,13 +297,34 @@ def console(what):
 
 
 # ---- what is run --------------------------------------------------------------------------
+def launcher(name, flatpak):
+    if shutil.which(name):
+        return [name]
+    if shutil.which("flatpak") and subprocess.run(["flatpak", "info", flatpak], stdout=subprocess.DEVNULL,
+                                                  stderr=subprocess.DEVNULL).returncode == 0:
+        return ["flatpak", "run", flatpak]
+    raise SystemExit(name + " is not installed")
+
+
 def command_for(gid):
-    """the command that starts a game, and whether it is Steam's"""
+    """the command that starts a game, and how it is followed: by Steam ({"steam": appid}), by
+    the processes in its directory ({"dir": path}), or as the command itself (None)"""
     if gid.startswith("steam:"):
         appid = gid[6:]
         if not appid.isdigit():
             raise SystemExit("not a Steam game: " + gid)
-        return ["steam", "-silent", "steam://rungameid/" + appid], appid
+        return ["steam", "-silent", "steam://rungameid/" + appid], {"steam": appid}
+    if gid.startswith(("lutris:", "heroic:")):
+        g = next((g for g in (lutris_games() if gid.startswith("lutris:") else heroic_games()) if g["id"] == gid), None)
+        if not g:
+            raise SystemExit("no such game: " + gid)
+        if gid.startswith("lutris:"):
+            cmd = launcher("lutris", "net.lutris.Lutris") + ["lutris:rungameid/" + gid[7:]]
+        else:
+            runner, app = gid[7:].split(":", 1)
+            cmd = launcher("heroic", "com.heroicgameslauncher.hgl") + [
+                "--no-gui", "heroic://launch?appName=%s&runner=%s" % (quote(app, safe=""), quote(runner, safe=""))]
+        return cmd, {"dir": g["dir"]}
     if gid.startswith("desktop:"):
         cmd = exec_of(gid[8:])
         if not cmd:
@@ -233,7 +347,7 @@ def free_slot(s, wanted=None):
     return next((k for k in SLOTS if k not in s["slots"]), None)
 
 
-def run(gid, cmd, steam_app, wanted=None, name=None):
+def run(gid, cmd, follow, wanted=None, name=None):
     with state() as s:
         slot = free_slot(s, wanted)
         if not slot:
@@ -241,13 +355,17 @@ def run(gid, cmd, steam_app, wanted=None, name=None):
             return 3
         # the slot is taken at once, by this process, so two starts cannot both take it
         s["slots"][slot] = {"id": gid, "name": name or gid, "pid": os.getpid(), "started": int(time.time())}
+        if follow and follow.get("dir"):
+            s["slots"][slot]["dir"] = follow["dir"]
         s["last"] = slot
     show_workspace(slot)
     console("hide")
     code = 0
     try:
-        if steam_app:
-            code = follow_steam(cmd, steam_app)
+        if follow and "steam" in follow:
+            code = follow_steam(cmd, follow["steam"])
+        elif follow:
+            code = follow_launcher(cmd, follow.get("dir"))
         else:
             p = subprocess.Popen(in_gamescope(cmd), start_new_session=True)
             with state() as s:
@@ -265,7 +383,7 @@ def run(gid, cmd, steam_app, wanted=None, name=None):
         else:
             show_workspace("3")
         console("show")
-        if steam_app and code:
+        if follow and code:
             quiet(["qs", "ipc", "call", "console", "say", (name or "The game") + " did not start"])
     return code
 
@@ -313,6 +431,59 @@ def follow_steam(cmd, appid):
     return 0
 
 
+def follow_launcher(cmd, directory):
+    """Lutris and Heroic start the game and return (or hand it to the one already running).
+    The slot lasts while a process runs from the game's directory: its program, run there,
+    or named by its path (Wine's own, by its Windows path)."""
+    p = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not directory:
+        return p.wait()   # nothing to follow it by: as long as the launcher runs
+    running = lambda: bool(pids_in(directory))
+    deadline = time.time() + STEAM_WAIT
+    while not running():
+        # a launcher that failed says so at once; one that is done (it handed the game over)
+        # leaves it to come
+        if p.poll() not in (None, 0) or time.time() > deadline:
+            print("the game did not start", file=sys.stderr)
+            return 1
+        time.sleep(STEAM_POLL)
+    gone = 0
+    while gone < 2:
+        gone = 0 if running() else gone + 1
+        time.sleep(STEAM_POLL)
+    return 0
+
+
+def under(path, directory):
+    return path == directory or path.startswith(directory + "/")
+
+
+def pids_in(directory):
+    """the processes of a game: run from its directory, or with a path in it on their command
+    line (Wine's by their Windows path, Z:\\home\\...); Wine's own services are not the game"""
+    directory = os.path.realpath(directory).rstrip("/")
+    if directory in ("", "/", os.path.realpath(HOME)):
+        return []
+    pids, uid, me = [], os.getuid(), os.getpid()
+    for d in os.listdir("/proc"):
+        if not d.isdigit() or int(d) == me:
+            continue
+        try:
+            if os.stat("/proc/" + d).st_uid != uid:
+                continue
+            with open("/proc/%s/cmdline" % d, "rb") as f:
+                args = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+            cwd = os.readlink("/proc/%s/cwd" % d)
+        except OSError:
+            continue
+        args = [re.sub(r"^[A-Za-z]:(?=/)", "", a.replace("\\", "/")) for a in args]
+        if not args or re.match(r"(?i)^(c:)?/windows/", args[0]) or "aequalyn-game" in " ".join(args[:2]):
+            continue
+        if under(cwd, directory) or any(under(a.rstrip("/"), directory) for a in args):
+            pids.append(int(d))
+    return pids
+
+
 def steam_game_pids(appid):
     """every process of a Steam game, a native one or Proton's (Steam marks them all)"""
     pids, uid = [], os.getuid()
@@ -349,6 +520,12 @@ def close(slot):
                 os.kill(pid, signal.SIGTERM)
             except OSError:
                 pass
+    elif g.get("dir"):
+        for pid in pids_in(g["dir"]):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
     elif g.get("child"):
         try:
             os.killpg(int(g["child"]), signal.SIGTERM)
@@ -373,7 +550,7 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
     as_json = "--json" in rest
     if cmd == "list":
-        games = all_games()
+        games = [{k: v for k, v in g.items() if k != "dir"} for g in all_games()]
         print(json.dumps(games) if as_json else "\n".join(f'{g["id"]}\t{g["name"]}' for g in games))
         return 0
     if cmd == "state":
@@ -388,9 +565,9 @@ def main(argv):
             return run("command", rest[1:], None, name=os.path.basename(rest[1]))
         if not rest:
             raise SystemExit("run <id> [slot]")
-        c, steam_app = command_for(rest[0])
+        c, follow = command_for(rest[0])
         name = next((g["name"] for g in all_games() if g["id"] == rest[0]), rest[0])
-        return run(rest[0], c, steam_app, rest[1] if len(rest) > 1 else None, name)
+        return run(rest[0], c, follow, rest[1] if len(rest) > 1 else None, name)
     if cmd == "focus" and rest:
         return focus(rest[0])
     if cmd == "resume":
