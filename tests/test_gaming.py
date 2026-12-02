@@ -287,7 +287,13 @@ exec sleep 30
     other.kill(); (run / "aequalyn/games.json").write_text("{}")
 
     # the session's helpers gone (it is ending): the game still frees its slot
-    bare = dict(env, PATH="/usr/bin:/bin")
+    # (gamescope stays the fake one: the host's own would try to open a display)
+    only_gs = tmp / "only-gamescope"
+    only_gs.mkdir(exist_ok=True)
+    (only_gs / "gamescope").symlink_to(fake / "gamescope")
+    bare = {k: v for k, v in env.items()
+            if k not in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "NIRI_SOCKET", "SWAYSOCK")}
+    bare["PATH"] = f"{only_gs}:/usr/bin:/bin"
     r = subprocess.run([sys.executable, str(GAME), "run", "--", "true"], env=bare, capture_output=True, text=True, timeout=20)
     ok(r.returncode == 0 and "Traceback" not in r.stderr, "without Hyprland or the shell it ends cleanly: " + r.stderr[-200:])
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and its slot is free")
