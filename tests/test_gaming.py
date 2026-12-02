@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(third.returncode == 3 and "both slots" in third.stderr, "a third game waits for a free slot")
     calls = log.read_text()
     ok('hyprctl dispatch hl.dsp.focus({ workspace = "1" })' in calls and 'workspace = "2"' in calls, "each on its own workspace")
-    ok("gamescope -f -W 2048 -H 1152 -- sleep 30" in calls, "a game runs in gamescope at the screen's size")
+    ok("gamescope -f -W 2560 -H 1440 -w 2560 -h 1440 -- sleep 30" in calls, "a game runs in gamescope at the screen's own pixels, whatever its scale")
     ok("qs ipc call console hide" in calls, "the console steps aside for the game")
 
     ok(game("focus", "2").returncode == 0 and json.loads(game("state", "--json").stdout)["last"] == "2", "a slot is shown")

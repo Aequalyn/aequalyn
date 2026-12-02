@@ -362,11 +362,12 @@ def show_workspace(slot):
 
 
 def screen_size():
+    """the screen's own pixels, whatever Hyprland scales it by, turned when the screen is"""
     try:
         out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout
         m = next((m for m in json.loads(out) if m.get("focused")), None) or json.loads(out)[0]
-        scale = float(m.get("scale") or 1)
-        return int(m["width"] / scale), int(m["height"] / scale)
+        w, h = int(m["width"]), int(m["height"])
+        return (h, w) if int(m.get("transform") or 0) % 2 else (w, h)
     except Exception:
         return None
 
@@ -446,7 +447,8 @@ def in_gamescope(cmd):
     if not shutil.which("gamescope"):
         return cmd
     size = screen_size()
-    opts = ["-f"] + (["-W", str(size[0]), "-H", str(size[1])] if size else [])
+    # the game draws at the screen's size too, not gamescope's 1280x720, and fills it
+    opts = ["-f"] + (["-W", str(size[0]), "-H", str(size[1]), "-w", str(size[0]), "-h", str(size[1])] if size else [])
     return ["gamescope", *opts, "--", *cmd]
 
 
