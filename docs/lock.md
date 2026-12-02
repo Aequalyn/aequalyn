@@ -16,8 +16,6 @@ For the user-facing side, see Control center → Lock and sleep and the lock hot
 | `~/.local/bin/aequalyn-lock` | CLI over `qs ipc call lock …` |
 | `~/.local/bin/aequalyn-lock-wake` | Restores the display after unlock |
 | `~/.local/bin/aequalyn-lock-stranded` | Detects an orphaned Hyprland session lock |
-| `~/.local/bin/aequalyn-sleep-lock-monitor` | Holds a logind sleep-delay inhibitor and locks before suspend |
-| `~/.config/systemd/user/aequalyn-sleep-lock.service` | Runs the sleep monitor for the user session |
 | `~/.local/bin/aequalyn-apply-lock` | Sudo installer for the PAM stacks |
 | `~/.local/bin/aequalyn-idle` | Generates hypridle listeners that call the plugin |
 | `~/.config/hypr/input.lua` | `misc.allow_session_lock_restore = true` for restart recovery |
@@ -75,7 +73,7 @@ Fingerprint authentication is a separate `PamContext`, started automatically whe
 
 ## Suspend
 
-`aequalyn-sleep-lock.service` runs `aequalyn-sleep-lock-monitor` under `systemd-inhibit --what=sleep --mode=delay`. It watches logind's `PrepareForSleep` signal and, on `true`, calls `aequalyn-lock lockForSleep` then waits up to 12 s for `status.secure`. hypridle's `before_sleep_cmd` performs the same sequence as a second line of defence.
+The idle daemon locks before the machine sleeps, and only while the idle lock is on (Settings -> Power). On Hyprland, hypridle's `before_sleep_cmd` calls `aequalyn-lock lockForSleep` then waits up to 12 s for the lock to be secure, and `inhibit_sleep = 3` holds the suspend until the compositor reports the session locked. On niri and labwc, swayidle runs with `-w`, so its `before-sleep 'aequalyn-lock lockForSleep'` finishes under swayidle's own sleep-delay inhibitor before the suspend goes on.
 
 ## What changed from hyprlock
 
@@ -91,7 +89,7 @@ aequalyn-lock status                 # JSON: locked, secure, pam, fingerprint, e
 aequalyn-lock check                  # ok / missing-pam
 sudo "$HOME/.local/bin/aequalyn-apply-lock" --status   # installed / missing for both stacks
 aequalyn-lock-stranded; echo $?      # 0 stranded, 1 unlocked, 2 undetermined
-systemctl --user status aequalyn-sleep-lock.service
+pgrep -a 'hypridle|swayidle'        # the idle daemon that locks before sleep
 ```
 
 Backups of the files changed during the switchover are in `~/.local/state/aequalyn/lock-switchover-<timestamp>/`, with the latest path recorded in `~/.local/state/aequalyn/lock-switchover-latest`.
