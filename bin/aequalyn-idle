@@ -17,6 +17,10 @@
 # A timeout of 0 disables that action even if its enable toggle is on. When
 # lockEnabled is off, suspending no longer locks the session first.
 #
+# Each idle step is written to session.log (aequalyn-idle --note ...), and hypridle's
+# own output goes to ~/.local/state/aequalyn/hypridle.log, which names any app that
+# holds idling off through org.freedesktop.ScreenSaver.Inhibit.
+#
 # The generated config uses the aequalyn-dpms / aequalyn-repaint helpers because
 # `hyprctl dispatch` no longer works under Hyprland 0.57's Lua config, and a
 # stale scanout frame (e.g. the lock screen on a secondary monitor) is only
@@ -24,20 +28,21 @@
 set -u
 export PATH="$HOME/.local/bin:$PATH"
 
-DRY=0
-case "${1:-}" in
-    --dry-run|-n) DRY=1 ;;
-    --help|-h)
-        awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
-        exit 0 ;;
-esac
-
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn"
 CONF="$CONF_DIR/hypridle.conf"
 SETTINGS="$CONF_DIR/settings.json"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn"
 
 log() { printf '[aequalyn-idle] %s\n' "$*" >> "$STATE_DIR/session.log" 2>/dev/null || true; }
+
+DRY=0
+case "${1:-}" in
+    --dry-run|-n) DRY=1 ;;
+    --note) shift; log "$(date '+%F %T') $*"; exit 0 ;;
+    --help|-h)
+        awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+        exit 0 ;;
+esac
 
 mkdir -p "$CONF_DIR" "$STATE_DIR" 2>/dev/null || true
 
@@ -110,7 +115,7 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/aequalyn-hypridle.XXXXXX") || exit 1
     if [[ "$lock_enabled" == "true" ]]; then
         echo "listener {"
         echo "    timeout = $((lock_min * 60))"
-        echo "    on-timeout = aequalyn-lock lock"
+        echo "    on-timeout = aequalyn-idle --note idle ${lock_min}m: lock; aequalyn-lock lock"
         echo "}"
         echo
     fi
@@ -118,7 +123,7 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/aequalyn-hypridle.XXXXXX") || exit 1
     if [[ "$screen_enabled" == "true" ]]; then
         echo "listener {"
         echo "    timeout = $((screen_min * 60))"
-        echo "    on-timeout = aequalyn-dpms off"
+        echo "    on-timeout = aequalyn-idle --note idle ${screen_min}m: screen off; aequalyn-dpms off"
         echo "    on-resume = aequalyn-dpms on"
         echo "}"
         echo
@@ -127,7 +132,7 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/aequalyn-hypridle.XXXXXX") || exit 1
     if [[ "$suspend_enabled" == "true" ]]; then
         echo "listener {"
         echo "    timeout = $((suspend_min * 60))"
-        echo "    on-timeout = systemctl suspend"
+        echo "    on-timeout = aequalyn-idle --note idle ${suspend_min}m: suspend; systemctl suspend"
         echo "}"
         echo
     fi
@@ -157,7 +162,7 @@ if pgrep -x hypridle >/dev/null 2>&1; then
 fi
 
 if command -v hypridle >/dev/null 2>&1; then
-    setsid hypridle -c "$CONF" >/dev/null 2>&1 &
+    setsid hypridle -c "$CONF" >"$STATE_DIR/hypridle.log" 2>&1 </dev/null &
     log "hypridle started (lock=$lock_enabled/${lock_min}m screen=$screen_enabled/${screen_min}m suspend=$suspend_enabled/${suspend_min}m)"
 else
     log "hypridle is not installed"
