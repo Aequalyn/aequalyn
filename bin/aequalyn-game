@@ -39,6 +39,10 @@ MC_LAUNCHERS = [
      [".local/share/PrismLauncher", ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"], "prismlauncher.cfg"),
     ("PolyMC", "polymc", "org.polymc.PolyMC", [".local/share/PolyMC", ".var/app/org.polymc.PolyMC/data/PolyMC"], "polymc.cfg"),
     ("MultiMC", "multimc", "", [".local/share/multimc"], "multimc.cfg"),
+    ("PollyMC", "pollymc", "org.fn2006.PollyMC", [".local/share/PollyMC", ".var/app/org.fn2006.PollyMC/data/PollyMC"], "pollymc.cfg"),
+    ("Fjord Launcher", "fjordlauncher", "io.github.unmojang.FjordLauncher",
+     [".local/share/FjordLauncher", ".var/app/io.github.unmojang.FjordLauncher/data/FjordLauncher"], "fjordlauncher.cfg"),
+    ("ElyPrismLauncher", "elyprismlauncher", "", [".local/share/ElyPrismLauncher"], "elyprismlauncher.cfg"),
 ]
 # game launchers: listed with the games whether or not they are filed as games, by their
 # desktop id (a package's or a flatpak's): (id, the name shown, or None for the app's own)
@@ -48,12 +52,19 @@ LAUNCHERS = {
     "org.prismlauncher.PrismLauncher": None, "org.polymc.PolyMC": None, "multimc": None,
     "com.atlauncher.ATLauncher": None, "atlauncher": None, "com.modrinth.ModrinthApp": None,
     "ModrinthApp": None, "gdlauncher": None, "io.mrarm.mcpelauncher": None, "mcpelauncher-ui-qt": None,
-    "org.jackhuang.hmcl": None, "hmcl": None,
+    "org.jackhuang.hmcl": None, "hmcl": None, "tlauncher": None, "org.tlauncher.TLauncher": None,
+    "org.fn2006.PollyMC": None, "pollymc": None, "io.github.unmojang.FjordLauncher": None, "fjordlauncher": None,
+    "elyprismlauncher": None, "sklauncher": None, "legacylauncher": None, "lunarclient": None, "lunar-client": None,
     "net.lutris.Lutris": None, "lutris": None, "com.heroicgameslauncher.hgl": None, "heroic": None,
     "com.usebottles.bottles": None, "io.itch.itch": None, "itch": None,
     "io.github.sharkwouter.Minigalaxy": None, "minigalaxy": None,
     "io.github.Faugus.faugus-launcher": None, "faugus-launcher": None,
 }
+# a Minecraft launcher by its name, whatever its desktop id: the many there are are filed as
+# games or not, packaged under names of their own
+MC_NAMES = re.compile(r"\b(T-?Launcher|SKlauncher|Legacy ?Launcher|Lunar ?Client|Badlion|Feather ?(Client|Launcher)|"
+                      r"Prism ?Launcher|PolyMC|PollyMC|MultiMC|UltimMC|Fjord ?Launcher|ElyPrism ?Launcher|Freesm ?Launcher|"
+                      r"ATLauncher|GDLauncher|Modrinth|HMCL|Minecraft)\b", re.I)
 # what is said by close to a game's run (`run` gives the game up): not SIGTERM, which ends it
 # with the session
 CANCEL = signal.SIGUSR1
@@ -283,15 +294,17 @@ def desktop_games():
                 continue
             seen.add(n)  # the first one found wins, as for the desktop
             e = read_desktop(os.path.join(d, n))
-            known = n[:-8] in LAUNCHERS
-            if not e or not (known or "Game" in e.get("Categories", "").split(";")):
+            if not e:
+                continue
+            known = n[:-8] in LAUNCHERS or bool(MC_NAMES.search(e.get("Name", "")))
+            if not (known or "Game" in e.get("Categories", "").split(";")):
                 continue
             if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type", "Application") != "Application":
                 continue
             if n in ("steam.desktop", "com.valvesoftware.Steam.desktop"):
                 continue  # Steam's games are listed one by one
             if re.search(r"steam://rungameid/|lutris:rungameid/|heroic://launch"
-                         r"|(prismlauncher|polymc|multimc)\S*\s.*(-l|--launch)\b", e.get("Exec", "")):
+                         r"|(prismlauncher|polymc|pollymc|multimc|ultimmc|fjordlauncher|elyprismlauncher|freesmlauncher)\S*\s.*(-l|--launch)\b", e.get("Exec", "")):
                 continue  # a launcher's shortcut to one of its games: listed with the launcher's
             games.append({"id": "desktop:" + n, "name": LAUNCHERS.get(n[:-8]) or e.get("Name", n[:-8]),
                           "source": "Launcher" if known else "App", "art": "", "icon": e.get("Icon", "")})

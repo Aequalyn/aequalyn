@@ -179,6 +179,8 @@ exec sleep 30
     # the game launchers, filed as games or not, and the Minecraft instances of Prism Launcher
     (apps / "org.vinegarhq.Sober.desktop").write_text("[Desktop Entry]\nType=Application\nName=Sober\nExec=sober %u\nIcon=org.vinegarhq.Sober\nCategories=Utility;\n")
     (apps / "minecraft-launcher.desktop").write_text("[Desktop Entry]\nType=Application\nName=Minecraft Launcher\nExec=minecraft-launcher\nIcon=minecraft-launcher\n")
+    (apps / "tl.desktop").write_text("[Desktop Entry]\nType=Application\nName=TLauncher\nExec=tlauncher\nCategories=Utility;\n")
+    (apps / "fjord-shortcut.desktop").write_text("[Desktop Entry]\nType=Application\nName=Creative\nExec=fjordlauncher -l Creative\nCategories=Game;\n")
     (apps / "prism-shortcut.desktop").write_text("[Desktop Entry]\nType=Application\nName=Survival\nExec=prismlauncher --launch Survival\nCategories=Game;\n")
     prism = home / ".local/share/PrismLauncher"
     (prism / "instances/Survival/minecraft").mkdir(parents=True)
@@ -190,6 +192,8 @@ exec sleep 30
     ok(games.get("desktop:org.vinegarhq.Sober.desktop", {}).get("name") == "Roblox (Sober)"
        and games["desktop:org.vinegarhq.Sober.desktop"]["source"] == "Launcher", f"Sober is Roblox, a launcher: {sorted(games)}")
     ok(games.get("desktop:minecraft-launcher.desktop", {}).get("source") == "Launcher", "Minecraft's launcher is listed")
+    ok(games.get("desktop:tl.desktop", {}).get("source") == "Launcher" and "desktop:fjord-shortcut.desktop" not in games,
+       "a Minecraft launcher is known by its name, whatever its file is called; a fork's shortcut is not listed twice")
     ok(games.get("minecraft:prismlauncher:Survival", {}).get("name") == "Survival World"
        and games["minecraft:prismlauncher:Survival"]["source"] == "Prism Launcher", "a Prism Launcher instance is a game")
     ok(not [g for g in games if g.endswith(("_LAUNCHER_TEMP", ":empty"))] and "desktop:prism-shortcut.desktop" not in games,
