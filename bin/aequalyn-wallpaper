@@ -231,6 +231,43 @@ image_thumb() { # a small cached preview for still wallpapers; now=1 makes it
     [[ -s "$out" ]] && printf '%s' "$out"
 }
 
+nvidia_beside_another_gpu() { # hybrid graphics: an NVIDIA card next to the Intel or AMD one
+    local v nv=0 other=0
+    for v in "${AEQUALYN_DRM_SYSFS:-/sys/class/drm}"/card[0-9]*/device/vendor; do
+        [[ -r $v && $(basename "$(dirname "$(dirname "$v")")") != *-* ]] || continue
+        if [[ $(<"$v") == 0x10de ]]; then nv=1; else other=1; fi
+    done
+    (( nv && other ))
+}
+
+# mpvpaper opens a CUDA context on the NVIDIA card for as long as the wallpaper
+# plays, even when VA-API or software decodes it: libmpv preloads every hwdec
+# interop (CUDA among them), and automatic decoding probes NVDEC first. On hybrid
+# graphics that keeps the card awake, and nvidia_uvm can oops on that client in
+# nvidia-suspend.service, so the suspend fails on the text console. There an
+# automatic choice decodes on VA-API, on the GPU that drives the screen, or in
+# software, with only the VA-API interop loaded; a decoder or interop named by
+# hand is kept.
+live_options() { # live_options <mpv options>
+    local -a words
+    local w hw="" interop=0 out=""
+    nvidia_beside_another_gpu || { printf '%s' "$1"; return; }
+    read -ra words <<< "$1"
+    for w in "${words[@]}"; do
+        case $w in
+            hwdec=auto|hwdec=auto-safe|hwdec=yes) w=hwdec=vaapi,vaapi-copy ;;
+            hwdec=auto-copy|hwdec=auto-copy-safe) w=hwdec=vaapi-copy ;;
+            gpu-hwdec-interop=*) interop=1 ;;
+        esac
+        [[ $w == hwdec=* ]] && hw=${w#hwdec=}
+        out+="${out:+ }$w"
+    done
+    if (( ! interop )) && [[ -z $hw || $hw == no || $hw =~ ^vaapi(-copy)?(,vaapi(-copy)?)*$ ]]; then
+        out+="${out:+ }gpu-hwdec-interop=vaapi"
+    fi
+    printf '%s' "$out"
+}
+
 show_video() { # show_video <file>
     local v=$1 out
     # The gaming session: the console covers the screen and plays the video itself, and games
@@ -250,7 +287,7 @@ show_video() { # show_video <file>
     fi
     stop_live
     local opts
-    opts=$(setting .wallpaper.liveOptions "no-audio loop panscan=1.0 hwdec=auto")
+    opts=$(live_options "$(setting .wallpaper.liveOptions "no-audio loop panscan=1.0 hwdec=auto")")
     mapfile -t outs < <(outputs)
     [[ ${#outs[@]} -gt 0 ]] || outs=("*")
     for out in "${outs[@]}"; do
