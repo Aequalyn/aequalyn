@@ -22,6 +22,9 @@ end
 -- what the desktop has: screens, look, colours, environment, keyboard and pointer
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 pcall(dofile, HOME .. "/.config/hypr/monitors.lua")
+-- then the gaming session's own: every screen at scale 1, the console and the games on the
+-- screen picked in its settings, or every screen showing it (aequalyn-game screen writes it)
+load(HOME .. "/.config/aequalyn/gaming-screens.lua", true)
 load(HOME .. "/.config/hypr/aequalyn/look.lua")
 load(HOME .. "/.config/hypr/aequalyn/colors.lua")
 load(HOME .. "/.config/hypr/environment.lua")
@@ -63,7 +66,13 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("gnome-keyring-daemon --start --components=secrets,pkcs11,ssh")
     hl.exec_cmd("bash " .. HOME .. "/.local/bin/aequalyn-session-start")
     hl.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-pad")
+    -- the screens as they are now (one plugged in since, a first start): rewritten and
+    -- reloaded only when that changes anything
+    hl.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game screen --apply")
 end)
+-- a screen plugged in or out: the same
+pcall(hl.on, "monitor.added", function() hl.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game screen --apply") end)
+pcall(hl.on, "monitor.removed", function() hl.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game screen --apply") end)
 
 -- keys, for a keyboard next to the controller. The Guide button does the same as Super + Tab.
 local M = "SUPER"

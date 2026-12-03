@@ -52,7 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     games = json.loads(game("list", "--json").stdout)
     ids = [g["id"] for g in games]
-    ok(ids == ["desktop:kart.desktop", "steam:620"], f"Steam's games and the apps filed as games, by name: {ids}")
+    ok(ids == ["desktop:kart.desktop", "steam:620", "desktop:steam.desktop"], f"Steam's games, the apps filed as games and Steam, by name: {ids}")
+    ok(next(g for g in games if g["id"] == "desktop:steam.desktop")["source"] == "Launcher", "Steam is on the Launchers tab")
     ok(games[1]["art"].endswith("620_library_600x900.jpg"), "a Steam game has its cover")
     ok(games[0]["icon"] == "kart", "an app has its icon")
 

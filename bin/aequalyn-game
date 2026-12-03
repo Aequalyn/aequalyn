@@ -12,16 +12,23 @@
     aequalyn-game close <slot>          end the game in that slot; one that has not shown yet is
                                         given up at once, its slot freed
     aequalyn-game state [--json]        what runs in each slot
+    aequalyn-game screen [auto|<name>] [--mirror on|off]
+                                        the screen the console and the games are on, or every
+                                        screen showing it (--apply rewrites it for the screens there are)
+    aequalyn-game apps [--json]         every app, for the console's Applications tab
+    aequalyn-game app <desktop-id>      show an app over the console: its window, or started
 
 A game of Steam, Lutris, Heroic or a Minecraft launcher is started through its launcher, which
 already knows how, and followed by what it runs. A Minecraft launcher of its own (one that is not
 a launcher's instance) hands itself over, from its loader to the launcher, then to the game: it
 holds its slot while anything it started runs, until the launcher is closed. Any other game runs
-in gamescope (full screen, at the screen's size), when it is installed. `run` stays until
+in gamescope (full screen, at the screen's size), when it is installed; a ROM in a system's
+folder (~/Games/ROMs/psp, ps2, ps1, gc, wii) runs in the emulator installed for it. While a game
+started through Steam, Lutris or Heroic runs, the launcher's own window is kept out of sight. `run` stays until
 the game ends: the slot is then free, and the console comes back over the other game, or alone.
 The state is kept in $XDG_RUNTIME_DIR/aequalyn/games.json.
 """
-import configparser, fcntl, json, os, re, shlex, shutil, signal, sqlite3, subprocess, sys, time
+import configparser, fcntl, json, os, re, shlex, shutil, signal, sqlite3, subprocess, sys, threading, time
 from urllib.parse import quote
 from contextlib import contextmanager
 
@@ -49,6 +56,7 @@ MC_LAUNCHERS = [
 # game launchers: listed with the games whether or not they are filed as games, by their
 # desktop id (a package's or a flatpak's): (id, the name shown, or None for the app's own)
 LAUNCHERS = {
+    "steam": "Steam", "com.valvesoftware.Steam": "Steam",
     "org.vinegarhq.Sober": "Roblox (Sober)",
     "minecraft-launcher": None, "com.mojang.Minecraft": None,
     "org.prismlauncher.PrismLauncher": None, "org.polymc.PolyMC": None, "multimc": None,
@@ -67,6 +75,31 @@ LAUNCHERS = {
 MC_NAMES = re.compile(r"\b(T-?Launcher|SKlauncher|Legacy ?Launcher|Lunar ?Client|Badlion|Feather ?(Client|Launcher)|"
                       r"Prism ?Launcher|PolyMC|PollyMC|MultiMC|UltimMC|Fjord ?Launcher|ElyPrism ?Launcher|Freesm ?Launcher|"
                       r"ATLauncher|GDLauncher|Modrinth|HMCL|Minecraft)\b", re.I)
+# emulators: listed with the launchers, by their name whatever their desktop id (Dolphin only as
+# the emulator: the file manager has the same name)
+EMU_NAMES = re.compile(r"\b(PPSSPP|PCSX2|DuckStation|RPCS3|Dolphin Emulator|RetroArch|Waydroid|Cemu|Ryujinx|"
+                       r"melonDS|mGBA|Flycast|Citra|Lime3DS|Azahar|Vita3K|xemu|shadPS4|Citron|Xenia|"
+                       r"Snes9x|bsnes|Mesen|DOSBox|ScummVM)\b", re.I)
+# the games of an emulator: a ROM in a folder named after its system, under one of these
+ROM_ROOTS = [os.path.join(HOME, p) for p in ("Games/ROMs", "Games/roms", "ROMs", "roms", "Emulation/roms",
+                                              "Games/Emulation/roms")]
+# system folder -> (the name shown, the ROM extensions, the emulators that play it: each
+# (command, flatpak, the arguments before the ROM, icon))
+PPSSPP = [("PPSSPPSDL", "org.ppsspp.PPSSPP", ["--fullscreen"], "ppsspp"),
+          ("ppsspp", "", ["--fullscreen"], "ppsspp"), ("PPSSPPQt", "", ["--fullscreen"], "ppsspp")]
+PCSX2 = [("pcsx2-qt", "net.pcsx2.PCSX2", ["-fullscreen", "-nogui", "--"], "PCSX2"),
+         ("pcsx2", "", ["-fullscreen", "-nogui", "--"], "PCSX2")]
+DUCKSTATION = [("duckstation-qt", "org.duckstation.DuckStation", ["-fullscreen", "-nogui", "--"], "duckstation")]
+DOLPHIN = [("dolphin-emu", "org.DolphinEmu.dolphin-emu", ["-b", "-e"], "dolphin-emu")]
+DISC = (".iso", ".chd", ".cso", ".bin", ".cue", ".img", ".m3u")
+ROM_SYSTEMS = {
+    "psp": ("PSP", (".iso", ".cso", ".pbp", ".chd"), PPSSPP),
+    "ps2": ("PS2", DISC + (".gz",), PCSX2),
+    "ps1": ("PS1", DISC + (".pbp", ".ecm"), DUCKSTATION), "psx": ("PS1", DISC + (".pbp", ".ecm"), DUCKSTATION),
+    "gc": ("GameCube", (".iso", ".gcm", ".gcz", ".rvz", ".ciso", ".wia"), DOLPHIN),
+    "gamecube": ("GameCube", (".iso", ".gcm", ".gcz", ".rvz", ".ciso", ".wia"), DOLPHIN),
+    "wii": ("Wii", (".iso", ".wbfs", ".rvz", ".gcz", ".wia", ".ciso"), DOLPHIN),
+}
 # what is said by close to a game's run (`run` gives the game up): not SIGTERM, which ends it
 # with the session
 CANCEL = signal.SIGUSR1
@@ -298,18 +331,81 @@ def desktop_games():
             e = read_desktop(os.path.join(d, n))
             if not e:
                 continue
-            known = n[:-8] in LAUNCHERS or bool(MC_NAMES.search(e.get("Name", "")))
+            known = (n[:-8] in LAUNCHERS or bool(MC_NAMES.search(e.get("Name", ""))) or is_emulator(n, e))
             if not (known or "Game" in e.get("Categories", "").split(";")):
                 continue
             if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type", "Application") != "Application":
                 continue
-            if n in ("steam.desktop", "com.valvesoftware.Steam.desktop"):
-                continue  # Steam's games are listed one by one
             if re.search(r"steam://rungameid/|lutris:rungameid/|heroic://launch"
                          r"|(prismlauncher|polymc|pollymc|multimc|ultimmc|fjordlauncher|elyprismlauncher|freesmlauncher)\S*\s.*(-l|--launch)\b", e.get("Exec", "")):
                 continue  # a launcher's shortcut to one of its games: listed with the launcher's
             games.append({"id": "desktop:" + n, "name": LAUNCHERS.get(n[:-8]) or e.get("Name", n[:-8]),
                           "source": "Launcher" if known else "App", "art": "", "icon": e.get("Icon", "")})
+    return games
+
+
+def is_emulator(desktop_id, e):
+    cats = e.get("Categories", "").split(";")
+    return "Emulator" in cats or bool(EMU_NAMES.search(e.get("Name", ""))) or desktop_id.startswith("dolphin-emu")
+
+
+def emulator_for(spec):
+    """the first emulator of a system's that is installed, as the command that runs a ROM in it"""
+    for cmd, flatpak, args, icon in spec:
+        if shutil.which(cmd):
+            return [cmd] + args, icon
+        if flatpak and shutil.which("flatpak") and subprocess.run(
+                ["flatpak", "info", flatpak], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            return ["flatpak", "run", flatpak] + args, icon
+    return None, None
+
+
+def rom_games():
+    """the ROMs in a system's folder (psp, ps2, ps1, gc, wii) under the ROM folders, for an
+    emulator that is installed; a game of several files (a .cue and its .bin) is listed once"""
+    games, emulators = [], {}
+    for root in ROM_ROOTS:
+        try:
+            systems = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for system in systems:
+            spec = ROM_SYSTEMS.get(system.lower())
+            if not spec:
+                continue
+            if system.lower() not in emulators:
+                emulators[system.lower()] = emulator_for(spec[2])
+            cmd, icon = emulators[system.lower()]
+            if not cmd:
+                continue
+            base = os.path.join(root, system)
+            for dirpath, dirs, files in os.walk(base):
+                if dirpath[len(base):].count(os.sep) >= 2:
+                    dirs[:] = []   # a game's own folder, and no deeper
+                names = {f.lower() for f in files}
+                in_m3u = set()
+                for f in files:
+                    if f.lower().endswith(".m3u"):
+                        try:
+                            with open(os.path.join(dirpath, f), errors="replace") as m:
+                                in_m3u |= {os.path.basename(l.strip()).lower() for l in m if l.strip() and not l.startswith("#")}
+                        except OSError:
+                            pass
+                for f in sorted(files):
+                    stem, ext = os.path.splitext(f)
+                    ext = ext.lower()
+                    if ext not in spec[1]:
+                        continue
+                    # the .bin of a .cue, the discs of an .m3u: the game is the .cue or the .m3u
+                    if ext == ".bin" and (stem.lower() + ".cue") in names:
+                        continue
+                    if f.lower() in in_m3u:
+                        continue
+                    path = os.path.join(dirpath, f)
+                    games.append({"id": "rom:%s:%s" % (system.lower(), path), "name": stem,
+                                  "source": spec[0], "art": "", "icon": icon})
+                    if len(games) >= 2000:
+                        return games
     return games
 
 
@@ -324,7 +420,7 @@ def read_desktop(path):
 
 
 def all_games():
-    g = steam_games() + lutris_games() + heroic_games() + minecraft_games() + desktop_games()
+    g = steam_games() + lutris_games() + heroic_games() + minecraft_games() + rom_games() + desktop_games()
     g.sort(key=lambda x: x["name"].lower())
     return g
 
@@ -365,7 +461,10 @@ def screen_size():
     """the screen's own pixels, whatever Hyprland scales it by, turned when the screen is"""
     try:
         out = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=3).stdout
-        m = next((m for m in json.loads(out) if m.get("focused")), None) or json.loads(out)[0]
+        mons = json.loads(out)
+        main = gaming_conf()["screen"]
+        m = (next((m for m in mons if main and m.get("name") == main), None)
+             or next((m for m in mons if m.get("focused")), None) or mons[0])
         w, h = int(m["width"]), int(m["height"])
         return (h, w) if int(m.get("transform") or 0) % 2 else (w, h)
     except Exception:
@@ -382,6 +481,348 @@ def windows_of(pred):
 
 def console(what):
     quiet(["qs", "ipc", "call", "console", what])
+
+
+# ---- a game alone on its screen ------------------------------------------------------------
+# A game picked in the console is shown alone: the window of the launcher that starts it
+# (Steam's, Lutris's, Heroic's) is kept out of sight on a special workspace, which nothing
+# shows, while the game runs. Only its main window: a dialog that asks something (an error,
+# a sign-in) has a title of its own and stays.
+HIDDEN = "special:aequalyn-launchers"
+# Steam on the Launchers tab: a window like an app's (aequalyn-game app), not a game in a slot
+STEAM_DESKTOP = ("steam.desktop", "com.valvesoftware.Steam.desktop")
+LAUNCHER_WINDOWS = {
+    "steam": (re.compile(r"^steam$", re.I), re.compile(r"^(Steam|Friends List|Special Offers|)$")),
+    "lutris": (re.compile(r"^(net\.lutris\.Lutris|lutris)$", re.I), re.compile(r"^Lutris$")),
+    "heroic": (re.compile(r"^heroic$", re.I), re.compile(r"^Heroic( Games Launcher)?$")),
+}
+
+
+def launcher_windows(kind, hidden):
+    cls, title = LAUNCHER_WINDOWS[kind]
+    def pred(c):
+        ws = str((c.get("workspace") or {}).get("name") or "")
+        return (bool(cls.match(str(c.get("class") or ""))) and bool(title.match(str(c.get("title") or "")))
+                and (ws == HIDDEN) == hidden)
+    return windows_of(pred)
+
+
+def move_window(address, workspace):
+    dispatch('hl.dsp.window.move({ workspace = "%s", window = "address:%s", follow = false })' % (workspace, address))
+
+
+class Hider(threading.Thread):
+    """while a game runs, its launcher's window goes out of sight as soon as it shows"""
+    def __init__(self, kind):
+        super().__init__(daemon=True)
+        self.kind, self.done = kind, threading.Event()
+
+    def run(self):
+        while not self.done.wait(0.5):
+            for c in launcher_windows(self.kind, False):
+                move_window(c.get("address"), HIDDEN)
+
+    def stop(self):
+        self.done.set()
+
+
+def hider_for(gid):
+    kind = gid.split(":", 1)[0]
+    if kind not in LAUNCHER_WINDOWS or os.environ.get("AEQUALYN_GAME_SHOW_LAUNCHER") == "1":
+        return None
+    h = Hider(kind)
+    h.start()
+    return h
+
+
+def bring_back(desktop_id, slot):
+    """a launcher opened from the console comes back to the screen when one of its games hid it"""
+    for kind in LAUNCHER_WINDOWS:
+        if kind in desktop_id.lower():
+            for c in launcher_windows(kind, True):
+                move_window(c.get("address"), slot)
+
+
+# ---- the screens ---------------------------------------------------------------------------
+# The gaming session's screen: the one the console and the games are on, or every screen
+# showing the same picture. Kept in ~/.config/aequalyn/gaming.json ({"screen": name or "",
+# "mirror": bool}), written out as ~/.config/aequalyn/gaming-screens.lua, which the session's
+# Hyprland config loads after the desktop's monitors: each screen at scale 1 (a console is
+# read from a couch, and launchers and apps draw sharp at their own size), the slots and the
+# console's workspace on the screen picked, and the others showing it when mirrored.
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "aequalyn")
+GAMING_CONF = os.path.join(CONF, "gaming.json")
+SCREENS_LUA = os.path.join(CONF, "gaming-screens.lua")
+
+
+def gaming_conf():
+    c = read_json(GAMING_CONF)
+    c = c if isinstance(c, dict) else {}
+    return {"screen": str(c.get("screen") or ""), "mirror": bool(c.get("mirror"))}
+
+
+def monitors_all():
+    try:
+        out = subprocess.run(["hyprctl", "monitors", "all", "-j"], capture_output=True, text=True, timeout=3).stdout
+        return [m for m in json.loads(out) if not m.get("disabled")]
+    except Exception:
+        return []
+
+
+def main_screen(mons, conf):
+    names = [m.get("name") for m in mons]
+    return conf["screen"] if conf["screen"] in names else (names[0] if names else "")
+
+
+def screens_lua(mons, conf):
+    main = main_screen(mons, conf)
+    lines = ["-- Written by aequalyn-game screen: the gaming session's screens (~/.config/aequalyn/gaming.json).",
+             "-- Rewritten when the screens or the choice change; changes made here do not last."]
+    q = lambda v: json.dumps(str(v))
+    for m in sorted(mons, key=lambda m: m.get("name") != main):
+        mode = "%dx%d@%.2f" % (int(m.get("width") or 0), int(m.get("height") or 0), float(m.get("refreshRate") or 60))
+        spec = "output = %s, mode = %s, position = %s, scale = 1" % (
+            q(m.get("name")), q(mode), q("0x0" if m.get("name") == main else "auto"))
+        if conf["mirror"] and m.get("name") != main:
+            spec += ", mirror = " + q(main)
+        lines.append("pcall(hl.monitor, { %s })" % spec)
+    if main:
+        lines.append("for n = 1, 3 do pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true, monitor = %s }) end" % q(main))
+    return "\n".join(lines) + "\n"
+
+
+def screen(argv):
+    """screen [--apply] [auto|<name>] [--mirror on|off]: pick the screen, write the Lua out and,
+    in the gaming session, reload Hyprland and bring the slots to it when anything changed"""
+    conf = gaming_conf()
+    args = [a for a in argv if a != "--apply"]
+    if "--mirror" in args:
+        i = args.index("--mirror")
+        val = args[i + 1] if i + 1 < len(args) else ""
+        if val not in ("on", "off"):
+            raise SystemExit("screen --mirror on|off")
+        conf["mirror"] = val == "on"
+        del args[i:i + 2]
+    if args:
+        conf["screen"] = "" if args[0] == "auto" else args[0]
+    if argv and argv != ["--apply"]:
+        os.makedirs(CONF, exist_ok=True)
+        write_file(GAMING_CONF, json.dumps(conf, indent=2) + "\n")
+    mons = monitors_all()
+    if not mons or not argv:
+        print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf))))
+        return 0
+    text = screens_lua(mons, conf)
+    try:
+        with open(SCREENS_LUA) as f:
+            same = f.read() == text
+    except OSError:
+        same = False
+    if not same:
+        os.makedirs(CONF, exist_ok=True)
+        write_file(SCREENS_LUA, text)
+        # a mirror turned on or off adds or takes away screens itself: an --apply that this
+        # reload brings about must not reload again
+        stamp = os.path.join(RUN, "screens-reloaded")
+        try:
+            recent = time.time() - os.path.getmtime(stamp) < 10
+        except OSError:
+            recent = False
+        if os.environ.get("AEQUALYN_GAMING") == "1" and not (recent and argv == ["--apply"]):
+            os.makedirs(RUN, exist_ok=True)
+            write_file(stamp, "%d\n" % time.time())
+            quiet(["hyprctl", "reload"])
+            main = main_screen(monitors_all() or mons, conf)
+            for n in ("1", "2", "3"):
+                show_workspace(n)
+                dispatch('hl.dsp.workspace.move({ monitor = "%s" })' % main)
+            with state() as s:
+                last = s.get("last") if s.get("last") in s["slots"] else None
+            show_workspace(last or "3")
+    print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf))))
+    return 0
+
+
+def write_file(path, text):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+# ---- icons ---------------------------------------------------------------------------------
+# An app's icon as a file, found the way the desktop finds it: the icon theme in use and the
+# ones it inherits, then hicolor (where apps, flatpaks and Steam put theirs) and the common
+# ones, then pixmaps; an icon given as a path is that file. Each theme's folders are listed once. The console shows the file, so an
+# icon the shell's theme lookup misses still shows.
+ICON_EXTS = (".svg", ".png", ".xpm")
+
+
+def icon_bases():
+    data = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")]
+    data += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    data += [os.path.join(HOME, ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+    return [os.path.join(HOME, ".icons")] + [os.path.join(d, "icons") for d in data]
+
+
+def icon_themes():
+    first = ""
+    for ini in (os.path.join(HOME, ".config/gtk-4.0/settings.ini"), os.path.join(HOME, ".config/gtk-3.0/settings.ini")):
+        try:
+            with open(ini, errors="replace") as f:
+                m = re.search(r"^\s*gtk-icon-theme-name\s*=\s*(.+?)\s*$", f.read(), re.M)
+            if m:
+                first = m.group(1).strip("\"'")
+                break
+        except OSError:
+            pass
+    themes, todo = [], [first] if first else []
+    while todo:
+        t = todo.pop(0)
+        if not t or t in themes:
+            continue
+        themes.append(t)
+        for b in icon_bases():
+            p = configparser.RawConfigParser(interpolation=None, strict=False)
+            try:
+                p.read(os.path.join(b, t, "index.theme"), encoding="utf-8")
+                todo += [x.strip() for x in p.get("Icon Theme", "Inherits", fallback="").split(",")]
+                break
+            except (configparser.Error, UnicodeDecodeError, OSError):
+                continue
+    return themes + [t for t in ("hicolor", "Papirus", "Adwaita", "breeze", "AdwaitaLegacy") if t not in themes]
+
+
+_icon_dirs = {}
+
+
+def theme_dirs(theme):
+    """the folders of a theme that hold icons, best first: scalable, then the largest"""
+    if theme in _icon_dirs:
+        return _icon_dirs[theme]
+    found = []
+    def walk(d, depth):
+        try:
+            entries = [e for e in os.scandir(d) if e.is_dir()]
+        except OSError:
+            return
+        for e in entries:
+            found.append(e.path)
+            if depth < 1:   # theme/size/context or theme/context/size: the icons are in the second
+                walk(e.path, depth + 1)
+    for b in icon_bases():
+        if os.path.isdir(os.path.join(b, theme)):
+            walk(os.path.join(b, theme), 0)
+    def rank(path):
+        if "scalable" in path:
+            return 10000
+        m = re.search(r"/(\d+)(?:x\d+)?(?:@(\d+))?(?:/|$)", path + "/")
+        return int(m.group(1)) * int(m.group(2) or 1) if m else 1
+    found.sort(key=rank, reverse=True)
+    _icon_dirs[theme] = found
+    return found
+
+
+_dir_names = {}
+
+
+def dir_names(d):
+    if d not in _dir_names:
+        try:
+            _dir_names[d] = set(os.listdir(d))
+        except OSError:
+            _dir_names[d] = set()
+    return _dir_names[d]
+
+
+def icon_file(*names):
+    """the file of the first of these icon names that is found anywhere ("" when none is)"""
+    names = [n for n in names if n]
+    for n in names:
+        if os.path.isabs(n):
+            if os.path.isfile(n):
+                return n
+            for ext in ICON_EXTS:
+                if os.path.isfile(n + ext):
+                    return n + ext
+    plain = [n for n in names if not os.path.isabs(n)]
+    plain = plain + [n.lower() for n in plain if n.lower() != n]
+    plain = [n[:-4] if n.lower().endswith(ICON_EXTS) else n for n in plain]
+    if not plain:
+        return ""
+    # the apps' folders of every theme first (where an app's icon is), then the rest
+    is_apps = lambda d: bool(re.search(r"/(apps|applications)(/|$)", d))
+    for apps_only in (True, False):
+        for theme in icon_themes():
+            for n in plain:
+                for d in theme_dirs(theme):
+                    if is_apps(d) != apps_only:
+                        continue
+                    names = dir_names(d)
+                    for ext in ICON_EXTS:
+                        if n + ext in names:
+                            return os.path.join(d, n + ext)
+    for d in ["/usr/share/pixmaps", os.path.join(HOME, ".local/share/pixmaps")]:
+        for n in plain:
+            for ext in ICON_EXTS:
+                if os.path.isfile(os.path.join(d, n + ext)):
+                    return os.path.join(d, n + ext)
+    return ""
+
+
+# ---- apps, from the console's Applications tab ----------------------------------------------
+def all_apps():
+    """every app the desktop shows: {id, name, icon}"""
+    seen, apps = set(), []
+    for d in desktop_dirs():
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".desktop") or n in seen:
+                continue
+            seen.add(n)
+            e = read_desktop(os.path.join(d, n))
+            if not e or not e.get("Exec") or e.get("Type", "Application") != "Application":
+                continue
+            if e.get("NoDisplay") == "true" or e.get("Hidden") == "true":
+                continue
+            apps.append({"id": n, "name": e.get("Name", n[:-8]), "icon": e.get("Icon", ""),
+                         "iconPath": icon_file(e.get("Icon", ""), n[:-8], e.get("StartupWMClass", ""), n[:-8].split(".")[-1])})
+    apps.sort(key=lambda a: a["name"].lower())
+    return apps
+
+
+def app_windows(desktop_id, e):
+    """the windows of an app that runs: by its StartupWMClass, its id, or the last part of it"""
+    stem = desktop_id[:-8] if desktop_id.endswith(".desktop") else desktop_id
+    want = {stem.lower(), stem.split(".")[-1].lower()}
+    if e.get("StartupWMClass"):
+        want.add(e["StartupWMClass"].lower())
+    return windows_of(lambda c: str(c.get("class") or "").lower() in want
+                      or str(c.get("initialClass") or "").lower() in want)
+
+
+def open_app(desktop_id):
+    """an app, on the console's workspace (3): its window if it runs, else started there"""
+    e = entry_of(desktop_id)
+    cmd = exec_of(desktop_id)
+    if not e or not cmd:
+        raise SystemExit("no such app: " + desktop_id)
+    show_workspace("3")
+    # its main window first (Steam's is titled Steam; its dialogs are not)
+    wins = sorted(app_windows(desktop_id, e), key=lambda c: str(c.get("title") or "") != e.get("Name", ""))
+    if wins:
+        w = wins[0]
+        if str((w.get("workspace") or {}).get("name") or "") != "3":
+            move_window(w.get("address"), "3")
+        dispatch('hl.dsp.focus({ window = "address:%s" })' % w.get("address"))
+        return 0
+    cwd = e.get("Path") or None
+    subprocess.Popen(cmd, start_new_session=True, cwd=cwd if cwd and os.path.isdir(cwd) else None,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
 
 
 # ---- what is run --------------------------------------------------------------------------
@@ -426,6 +867,17 @@ def command_for(gid):
         else:
             raise SystemExit(cmd + " is not installed")
         return start + ["--launch", os.path.basename(g["dir"])], {"dir": g["dir"]}
+    if gid.startswith("rom:"):
+        system, path = (gid[4:].split(":", 1) + [""])[:2]
+        spec = ROM_SYSTEMS.get(system)
+        if not spec or not os.path.isfile(path):
+            raise SystemExit("no such game: " + gid)
+        cmd, _ = emulator_for(spec[2])
+        if not cmd:
+            raise SystemExit("no emulator for " + spec[0] + " is installed")
+        return cmd + [path], None
+    if gid.startswith("desktop:") and gid[8:] in STEAM_DESKTOP:
+        raise SystemExit("Steam opens as a window: aequalyn-game app " + gid[8:])
     if gid.startswith("desktop:"):
         cmd, e = exec_of(gid[8:]), entry_of(gid[8:])
         if not cmd:
@@ -512,6 +964,9 @@ def run(gid, cmd, follow, wanted=None, name=None):
         s["last"] = slot
     show_workspace(slot)
     console("hide")
+    if gid.startswith("desktop:"):
+        bring_back(gid[8:], slot)
+    hider = hider_for(gid)
     code, gave_up = 0, False
     seen = lambda: mark_seen(slot)
     try:
@@ -536,6 +991,8 @@ def run(gid, cmd, follow, wanted=None, name=None):
     except Cancelled:
         gave_up, code = True, 0
     finally:
+        if hider:
+            hider.stop()
         with state() as s:
             s["slots"].pop(slot, None)
             other = next(iter(s["slots"]), None)
@@ -851,6 +1308,12 @@ def main(argv):
     as_json = "--json" in rest
     if cmd == "list":
         games = [{k: v for k, v in g.items() if k != "dir"} for g in all_games()]
+        for g in games:
+            # a cover where there is one; otherwise the icon, as a file
+            if not g.get("art"):
+                g["iconPath"] = icon_file(g.get("icon", ""), g["id"][8:-8] if g["id"].startswith("desktop:") else "",
+                                          "steam_icon_" + g["id"][6:] if g["id"].startswith("steam:") else "",
+                                          "steam" if g["id"].startswith("steam:") else "")
         print(json.dumps(games) if as_json else "\n".join(f'{g["id"]}\t{g["name"]}' for g in games))
         return 0
     if cmd == "state":
@@ -879,6 +1342,14 @@ def main(argv):
         return 1
     if cmd == "close" and rest:
         return close(rest[0])
+    if cmd == "screen":
+        return screen(rest)
+    if cmd == "apps":
+        apps = all_apps()
+        print(json.dumps(apps) if as_json else "\n".join(f'{a["id"]}\t{a["name"]}' for a in apps))
+        return 0
+    if cmd == "app" and rest:
+        return open_app(rest[0])
     print(__doc__.strip(), file=sys.stderr)
     return 2
 
