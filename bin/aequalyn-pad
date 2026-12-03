@@ -28,10 +28,16 @@ While the console's terminal is up ($XDG_RUNTIME_DIR/aequalyn/console-window: it
 the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it, and
 A, which is Enter (the command typed runs; Send on the on-screen keyboard and Start do the same).
 While the console has stepped aside for an app ($XDG_RUNTIME_DIR/aequalyn/console-apps: not a
-game, not Steam, which use LB and RB themselves) LB and RB go to the previous and next app, Y
-brings the on-screen keyboard, and it comes up by itself when a text field of the app takes the
-keyboard (a browser's address bar, YouTube's search: the Wayland input-method protocol says so)
-and goes again when the field lets it go; Send on it (or Start) sends what was typed.
+game, not Steam, which use LB and RB themselves) the controller is a pointer, on a virtual mouse:
+
+    left stick          the pointer        A      click            X       right click
+    right stick         scroll             B      Escape           D-pad   arrows
+    LB / RB             the previous and next app                  Y       the on-screen keyboard
+
+and the on-screen keyboard comes up by itself, at the foot of the app's screen, when a text field
+of the app takes the keyboard (a click on a browser's address bar, YouTube's search: the Wayland
+input-method protocol says so), and goes again when the field lets it go; Send on it (or Start)
+sends what was typed.
 A button is typed as a whole key (down and up) as it goes down, so the virtual keyboard never
 holds one: a controller that drops out mid-press (Bluetooth, a battery) can not leave Enter held,
 which swallowed the keyboard's own Enter. Held, the directions and Select (Backspace) repeat.
@@ -62,8 +68,14 @@ PADNAME = os.path.join(RUN, "padname")
 OSK = os.path.join(RUN, "osk.json")
 FIFO = os.path.join(RUN, "pad")
 NAME = "Aequalyn controller keys"
+MOUSE = "Aequalyn controller pointer"
 DEAD = 0.5          # the stick: how far it must lean, of its range, to count
 DELAY, EVERY = 0.40, 0.11   # a held direction repeats after DELAY, then every EVERY seconds
+STICKS = (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY)
+LEAN = 0.15         # the sticks as a pointer: how far they must lean before it moves
+SPEED = 1400        # the pointer's speed, in pixels a second, with the stick leaned all the way
+SCROLL = 14         # the right stick's scrolling, in notches of a wheel a second, all the way
+MOUSE_BUTTONS = (E.BTN_LEFT, E.BTN_RIGHT)
 
 BUTTONS = {
     E.BTN_SOUTH: E.KEY_ENTER, E.BTN_EAST: E.KEY_ESC, E.BTN_WEST: E.KEY_X,
@@ -226,6 +238,23 @@ def beside():
     return window_open() or apps_open()
 
 
+def lean(dev, code, value):
+    """-1.0 to 1.0: how far a stick leans, of its range"""
+    info = dev.absinfo(code)
+    mid = (info.max + info.min) / 2
+    half = (info.max - info.min) / 2 or 1
+    return max(-1.0, min(1.0, (value - mid) / half))
+
+
+def curve(v):
+    """a stick's lean as the pointer's speed: none near the middle, fine control, then fast"""
+    a = abs(v)
+    if a <= LEAN:
+        return 0.0
+    a = (a - LEAN) / (1 - LEAN)
+    return a * a * (1 if v > 0 else -1)
+
+
 def axis(dev, code, value):
     """-1, 0 or 1: where a stick or the hat points"""
     if code in (E.ABS_HAT0X, E.ABS_HAT0Y):
@@ -269,6 +298,11 @@ def write_atomic(path, text):
 class Pads:
     def __init__(self):
         self.kb = evdev.UInput({E.EV_KEY: ALL_KEYS}, name=NAME)
+        try:
+            self.mouse = evdev.UInput({E.EV_KEY: list(MOUSE_BUTTONS),
+                                       E.EV_REL: [E.REL_X, E.REL_Y, E.REL_WHEEL, E.REL_HWHEEL]}, name=MOUSE)
+        except (OSError, evdev.UInputError):
+            self.mouse = None   # no pointer: the apps still get the keyboard (Y)
         self.wtype = shutil.which("wtype")
         self.reset()
         os.makedirs(RUN, exist_ok=True)
@@ -290,6 +324,10 @@ class Pads:
         self.osk = {"open": False, "shift": False, "symbols": False, "row": 1, "col": 0}
         self.down = set()   # keys typed down by a held button, let go with it
         self.auto = False   # the on-screen keyboard came up for an app's text field
+        self.leans = {}     # (device, stick axis) -> -1.0..1.0
+        self.holding = {}   # a controller button held -> the mouse button it holds down
+        self.rest = [0.0, 0.0, 0.0, 0.0]   # what is left of a pixel, a notch: x, y, wheel, sideways
+        self.glided = 0.0   # when the pointer last moved
         self.buf = ""
 
     # ---- devices ----
@@ -302,7 +340,7 @@ class Pads:
                 d = evdev.InputDevice(path)
             except OSError:
                 continue
-            if d.name == NAME or not is_pad(d):
+            if d.name in (NAME, MOUSE) or not is_pad(d):
                 d.close()
                 continue
             self.devs[path] = d
@@ -320,8 +358,11 @@ class Pads:
 
     # ---- output ----
     def tap(self, key, down):
-        self.kb.write(E.EV_KEY, key, 1 if down else 0)
-        self.kb.syn()
+        out = getattr(self, "mouse", None) if key in MOUSE_BUTTONS else self.kb
+        if out is None:
+            return
+        out.write(E.EV_KEY, key, 1 if down else 0)
+        out.syn()
         if down:
             self.down.add(key)
         else:
@@ -475,6 +516,39 @@ class Pads:
             line, self.buf = self.buf.split("\n", 1)
             self.command(line.strip())
 
+    # ---- the pointer, over an app ----
+    def pointing(self):
+        """an app has the screen, with the keyboard down: the controller is its pointer"""
+        return (getattr(self, "mouse", None) is not None and not self.osk["open"]
+                and apps_open() and not window_open() and not console_open())
+
+    def gliding(self):
+        """a stick leans: the pointer moves, so the loop looks often"""
+        return any(abs(v) > LEAN for v in self.leans.values()) and self.pointing()
+
+    def glide(self):
+        """the pointer and the scrolling, for the time since the last look"""
+        now = time.monotonic()
+        dt, self.glided = min(now - self.glided, 0.05), now
+        sums = {c: 0.0 for c in STICKS}
+        for (_, code), v in self.leans.items():
+            sums[code] += curve(v)
+        want = [sums[E.ABS_X] * SPEED * dt, sums[E.ABS_Y] * SPEED * dt,
+                -sums[E.ABS_RY] * SCROLL * dt, sums[E.ABS_RX] * SCROLL * dt]
+        if not any(want):
+            self.rest = [0.0, 0.0, 0.0, 0.0]
+            return
+        sent = False
+        for i, code in enumerate((E.REL_X, E.REL_Y, E.REL_WHEEL, E.REL_HWHEEL)):
+            v = self.rest[i] + want[i]
+            n = int(v)
+            self.rest[i] = v - n
+            if n:
+                self.mouse.write(E.EV_REL, code, n)
+                sent = True
+        if sent:
+            self.mouse.syn()
+
     # ---- input ----
     def direction(self, key, on):
         if on and key not in self.held:
@@ -499,6 +573,10 @@ class Pads:
                     subprocess.Popen(["qs", "ipc", "call", "console", "toggle"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
+            # a button let go that holds a mouse button down: up it goes, whoever has the screen now
+            if ev.value == 0 and ev.code in self.holding:
+                self.tap(self.holding.pop(ev.code), False)
+                return
             # a button let go whose key went down: up it goes, whoever has the screen now
             if ev.value == 0 and ev.code in BUTTONS and BUTTONS[ev.code] in self.down:
                 self.tap(BUTTONS[ev.code], False)
@@ -515,9 +593,21 @@ class Pads:
                 if apps_open() and not window_open() and not self.osk["open"] and ev.code in (E.BTN_TL, E.BTN_TR):
                     self.cycle("prev" if ev.code == E.BTN_TL else "next")
                     return
+                if self.pointing():
+                    if ev.code in (E.BTN_SOUTH, E.BTN_WEST):
+                        # held while it is held: a drag, a long press
+                        button = E.BTN_LEFT if ev.code == E.BTN_SOUTH else E.BTN_RIGHT
+                        self.tap(button, True)
+                        self.holding[ev.code] = button
+                        return
+                    if ev.code == E.BTN_EAST:
+                        self.press(E.KEY_ESC)
+                        return
             if not console_open():
-                # the console's terminal or an app: only the on-screen keyboard (Y), and the controller on it
-                if not (beside() and (self.osk["open"] or ev.code == E.BTN_NORTH)):
+                # the console's terminal or an app: only the on-screen keyboard (Y), and the controller
+                # on it; over an app the D-pad too (arrows)
+                dpad = ev.code in (E.BTN_DPAD_UP, E.BTN_DPAD_DOWN, E.BTN_DPAD_LEFT, E.BTN_DPAD_RIGHT)
+                if not (beside() and (self.osk["open"] or ev.code == E.BTN_NORTH)) and not (dpad and self.pointing()):
                     return
             if self.osk["open"]:
                 if ev.value != 1:
@@ -555,7 +645,9 @@ class Pads:
                 # never holds a key, so none can stay held when a controller drops out
                 # mid-press (Bluetooth, a battery): that swallowed the keyboard's own Enter
                 self.press(key)
-        elif ev.type == E.EV_ABS and ev.code in (E.ABS_X, E.ABS_Y, E.ABS_HAT0X, E.ABS_HAT0Y):
+        elif ev.type == E.EV_ABS and ev.code in (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY, E.ABS_HAT0X, E.ABS_HAT0Y):
+            if ev.code in STICKS:
+                self.leans[(dev.path, ev.code)] = lean(dev, ev.code, ev.value)
             v = axis(dev, ev.code, ev.value)
             if self.axes.get((dev.path, ev.code)) == v:
                 return
@@ -566,7 +658,11 @@ class Pads:
                 if not console_open() and console_up() and not window_open():
                     self.take_keys()
                     return
-            if not (console_open() or (beside() and self.osk["open"])):
+            # the sticks over an app: the pointer and the scrolling (glide), never arrows
+            if ev.code in (E.ABS_RX, E.ABS_RY) or (ev.code in STICKS and self.pointing()):
+                return
+            hat = ev.code in (E.ABS_HAT0X, E.ABS_HAT0Y)
+            if not (console_open() or (beside() and self.osk["open"]) or (hat and self.pointing())):
                 self.held.clear()
                 return
             neg, pos = (E.KEY_LEFT, E.KEY_RIGHT) if ev.code in (E.ABS_X, E.ABS_HAT0X) else (E.KEY_UP, E.KEY_DOWN)
@@ -587,7 +683,11 @@ class Pads:
         subprocess.Popen(["qs", "ipc", "call", "console", "focus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def repeat(self):
-        if not console_open() and not (beside() and self.osk["open"]):
+        if self.pointing():
+            self.glide()
+        else:
+            self.glided = time.monotonic()
+        if not console_open() and not (beside() and self.osk["open"]) and not self.pointing():
             self.held.clear()
             self.let_go()
             if self.osk["open"] and not beside():
@@ -608,7 +708,7 @@ class Pads:
             watch = list(self.devs.values()) + ([self.fifo] if self.fifo is not None else [])
             if self.fields is not None:
                 watch.append(self.fields)
-            ready, _, _ = select.select(watch, [], [], 0.05)
+            ready, _, _ = select.select(watch, [], [], 0.012 if self.gliding() else 0.05)
             for d in ready:
                 if d == self.fifo:
                     self.read_fifo()
@@ -624,6 +724,8 @@ class Pads:
                     # what it was holding goes: no direction keeps repeating, no key stays down
                     self.held.clear()
                     self.axes = {k: v for k, v in self.axes.items() if k[0] != d.path}
+                    self.leans = {k: v for k, v in self.leans.items() if k[0] != d.path}
+                    self.holding.clear()
                     self.let_go()
                     try:
                         d.close()

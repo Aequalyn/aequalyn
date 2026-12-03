@@ -438,6 +438,38 @@ if evdev:
         p.field(True); os.remove(run + "/aequalyn/console-apps"); p.repeat()
         ok(not p.osk["open"], "a game takes the screen from the app: the keyboard goes")
 
+        # over an app the controller is a pointer: a click on a text field brings the keyboard
+        moved = []
+        p.mouse = types.SimpleNamespace(write=lambda t, c, v: moved.append((t, c, v)), syn=lambda: None)
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
+        ok(moved == [], "no pointer while a game has the screen")
+        open(run + "/aequalyn/console-apps", "w").close()
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1))
+        ok(moved == [(E.EV_KEY, E.BTN_LEFT, 1)] and sent == [], "A presses the pointer's button over an app")
+        p.field(True)
+        ok(p.osk["open"], "the text field clicked brings the keyboard")
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 0))
+        ok(moved[-1] == (E.EV_KEY, E.BTN_LEFT, 0) and sent == [], "letting A go lets the button go, the keyboard up or not")
+        p.event(dev, ev(E.EV_ABS, E.ABS_X, 32767))
+        ok(p.osk["col"] == 1 and not any(m[0] == E.EV_REL for m in moved), "with the keyboard up the stick moves on it")
+        p.event(dev, ev(E.EV_ABS, E.ABS_X, 0)); p.osk_toggle(False); moved.clear()
+        p.event(dev, ev(E.EV_ABS, E.ABS_X, 32767)); p.event(dev, ev(E.EV_ABS, E.ABS_RY, -32768))
+        ok(p.gliding() and p.held == {}, "the left stick leans: the pointer moves, no arrows")
+        p.glided = time.monotonic() - 0.04; p.repeat()
+        xs = [m[2] for m in moved if m[:2] == (E.EV_REL, E.REL_X)]
+        ws = [m[2] for m in moved if m[:2] == (E.EV_REL, E.REL_WHEEL)]
+        ok(xs and 40 <= xs[0] <= 60 and not any(m[:2] == (E.EV_REL, E.REL_Y) for m in moved), f"the pointer goes right, at its speed: {xs}")
+        ok(ws == [] and p.rest[2] > 0.4, "the right stick scrolls up, a notch at a time")
+        p.event(dev, ev(E.EV_ABS, E.ABS_X, 0)); p.event(dev, ev(E.EV_ABS, E.ABS_RY, 0))
+        ok(not p.gliding(), "the sticks back in the middle: it stops")
+        moved.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_WEST, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_WEST, 0))
+        ok(moved == [(E.EV_KEY, E.BTN_RIGHT, 1), (E.EV_KEY, E.BTN_RIGHT, 0)], "X is a right click")
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_EAST, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_DOWN, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_DPAD_DOWN, 0))
+        ok(sent == [(E.KEY_ESC, 1), (E.KEY_ESC, 0), (E.KEY_DOWN, 1), (E.KEY_DOWN, 0)], "B is Escape, the D-pad the arrows")
+        moved.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1)); os.remove(run + "/aequalyn/console-apps"); p.repeat()
+        ok(moved == [(E.EV_KEY, E.BTN_LEFT, 1), (E.EV_KEY, E.BTN_LEFT, 0)], "a game takes the screen mid-press: the button goes up")
+        p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 0))
+
         # the input method's messages, as a compositor sends them
         import socket, struct
         a, b = socket.socketpair()
