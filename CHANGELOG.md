@@ -41,6 +41,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **console** (shell): leave the controller to Steam's Big Picture while it is open and ask again before logging out, restarting or shutting down
 - **osk** (shell): name Start's key Send in the on-screen keyboard's hints
 - **console** (shell): take the keyboard back when a window that comes up under the console takes it
 - **console** (shell): open the terminal inside the Settings tab and share the keyboard with windows on other screens
@@ -56,6 +57,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the terminal's Enter and app switching to 0.0.22
 - **changelog** (core): add the pad's whole-key typing to 0.0.22
 - **changelog** (core): add the gaming console fixes to 0.0.22
 - **changelog** (core): add the niri and labwc window switcher work to 0.0.22
