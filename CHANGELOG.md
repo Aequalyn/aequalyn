@@ -7,6 +7,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **pad** (core): drive an app with the controller as a pointer so a click on a text field brings the on-screen keyboard
+- **gaming** (core): run five games or launchers and five apps at once, and open the apps on the other screen when there are two
 - **pad** (core): bring the on-screen keyboard up by itself when an app's text field takes the keyboard and let the controller type and send on it over apps
 - **pad** (core): run the terminal's command with A, name the on-screen keyboard's Enter key Send and switch apps with LB and RB
 - **gaming** (core): add aequalyn-game cycle to focus the next or previous app on the console's workspace
@@ -20,6 +22,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **version** (core): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
 - **gaming** (core): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
 - **pad** (core): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
+- **console** (shell): list five game slots and the apps open in the Playing tab and add a setting to put the apps on the other screen
 - **console** (shell): tell the controller when an app has the screen so LB and RB can switch between the apps
 - **altscape** (shell): give niri and labwc Hyprland's full Alt + Tab window switcher, with its twelve layouts, Shift to go back, switch on release and Window switcher page
 - **monitors** (shell): give niri and labwc the same Super + O monitor manager and Screens page as Hyprland
@@ -42,6 +45,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **osk** (shell): show the on-screen keyboard at the foot of the screen that has the keyboard, the app's
 - **console** (shell): leave the controller to Steam's Big Picture while it is open and ask again before logging out, restarting or shutting down
 - **osk** (shell): name Start's key Send in the on-screen keyboard's hints
 - **console** (shell): take the keyboard back when a window that comes up under the console takes it
@@ -58,6 +62,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **readme** (core): describe the five slots, the apps on the other screen and the controller's pointer over apps
+- **changelog** (core): add the pad's on-screen keyboard for apps' text fields to 0.0.22
 - **changelog** (core): add the Big Picture and shut down safety fix to 0.0.22
 - **changelog** (core): add the terminal's Enter and app switching to 0.0.22
 - **changelog** (core): add the pad's whole-key typing to 0.0.22
@@ -72,6 +78,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Maintenance
 
+- **console** (shell): check the hints by the controller's own button names, as the view now writes them
 - **variants** (shell): load the new cursor and monitor plugins on niri and labwc and index their pages
 
 ## 0.0.21 - 2026-12-02
