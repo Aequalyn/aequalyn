@@ -284,6 +284,10 @@ elif [[ $RUNNER == labwc ]]; then
     if command -v aequalyn-idle-labwc >/dev/null 2>&1; then
         aequalyn-idle-labwc >/dev/null 2>&1 || log "aequalyn-idle-labwc failed"
     fi
+    # the screens as Screens (Super + O) kept them: labwc's own config has no outputs
+    if command -v aequalyn-labwc-monitors >/dev/null 2>&1; then
+        aequalyn-labwc-monitors restore >/dev/null 2>&1 || log "aequalyn-labwc-monitors restore failed"
+    fi
 elif [[ ${AEQUALYN_GAMING:-} == 1 ]]; then
     # The gaming session: a controller is not input to hypridle, so it would lock and
     # suspend in the middle of a game. No idle lock, screen-off or suspend there.

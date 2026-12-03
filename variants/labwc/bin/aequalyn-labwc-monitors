@@ -1,59 +1,198 @@
-#!/usr/bin/env bash
-# aequalyn-labwc-monitors -- list outputs (and best-effort apply) for labwc.
-set -uo pipefail
-case "${1:-list}" in
-    list)
-        if command -v wlr-randr >/dev/null 2>&1; then
-            wlr-randr --json 2>/dev/null | python3 -c '
-import json,sys
-try:
-    d=json.load(sys.stdin)
-except Exception:
-    d=[]
-tm={"normal":0,"90":1,"180":2,"270":3,"flipped":4,"flipped-90":5,"flipped-180":6,"flipped-270":7}
-out=[]
-for m in d:
-    mode=next((x for x in m.get("modes",[]) if x.get("current")), {}) or {}
-    pos=m.get("position") or {}
-    out.append({"name":m.get("name",""),"x":pos.get("x",0),"y":pos.get("y",0),
-               "width":mode.get("width",0),"height":mode.get("height",0),
-               "scale":m.get("scale",1.0),"transform":tm.get(str(m.get("transform","normal")),0)})
-print(json.dumps(out))
-' 2>/dev/null || echo '[]'
-        else
-            awww query 2>/dev/null | sed -n 's/^: \([^:]*\):.*/\1/p' | python3 -c 'import sys,json; print(json.dumps([{"name":n.strip(),"x":0,"y":0,"width":0,"height":0,"scale":1.0,"transform":0} for n in sys.stdin if n.strip()]))'
-        fi
-        ;;
-    apply)
-        [[ -n ${2:-} ]] || { echo "usage: aequalyn-labwc-monitors apply <json>" >&2; exit 2; }
-        if command -v wlr-randr >/dev/null 2>&1; then
-            printf '%s' "$2" | python3 -c '
-import json,sys,subprocess
-items=json.load(sys.stdin)
-tmap={0:"normal",1:"90",2:"180",3:"270",4:"flipped",5:"flipped-90",6:"flipped-180",7:"flipped-270"}
-for m in items:
-    name=m.get("name","")
-    if not name: continue
-    args=["wlr-randr","--output",name]
-    if m.get("width") and m.get("height"):
-        args += ["--mode", f"{m['width']}x{m['height']}"]
+#!/usr/bin/env python3
+"""aequalyn-labwc-monitors -- the screens on labwc, for the shell's Screens (Super + O).
+
+    aequalyn-labwc-monitors list          every output as JSON, as the panel shows them
+    aequalyn-labwc-monitors live <json>   set them now (wlr-randr); one line per problem,
+                                          or "ok"
+    aequalyn-labwc-monitors save <json>   keep them: ~/.config/aequalyn/labwc-outputs.json
+    aequalyn-labwc-monitors restore       set the kept ones again (at every login, from
+                                          aequalyn-session-start); labwc has no output
+                                          section in its own config
+    aequalyn-labwc-monitors apply <json>  live, then save (the older name)
+
+An output is {name, selectedMode "1920x1080@60.000Hz", x, y, scale, transform 0-7,
+disabled}. Needs wlr-randr. Screens not in the list keep what was kept of them.
+"""
+import json, os, re, shutil, subprocess, sys
+
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "aequalyn")
+KEPT = os.path.join(CONF, "labwc-outputs.json")
+NAMES_T = ["normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"]
+NAME_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+MODE_RE = re.compile(r"^(\d{2,5})x(\d{2,5})@(\d{1,3}(?:\.\d{1,6})?)Hz$")
+
+
+def randr_json():
+    if not shutil.which("wlr-randr"):
+        return None
+    r = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, timeout=10)
     try:
-        args += ["--scale", str(float(m.get("scale",1.0)))]
-    except (TypeError,ValueError):
-        pass
-    x=m.get("x",0); y=m.get("y",0)
-    args += ["--pos", f"{x},{y}"]
-    t=m.get("transform",0)
+        return json.loads(r.stdout)
+    except ValueError:
+        return []
+
+
+def mhz(m):
+    return int(round(float(m.get("refresh", 0)) * 1000))
+
+
+def mode_name(m):
+    return "%dx%d@%.3fHz" % (m["width"], m["height"], mhz(m) / 1000.0)
+
+
+def listing():
+    data = randr_json()
+    if data is None:
+        return []
+    out = []
+    for o in data:
+        modes = o.get("modes") or []
+        mode = next((m for m in modes if m.get("current")), None) or \
+            next((m for m in modes if m.get("preferred")), modes[0] if modes else None)
+        names = []
+        for m in modes:
+            n = mode_name(m)
+            if n not in names:
+                names.append(n)
+        pos = o.get("position") or {}
+        desc = o.get("description") or " ".join(str(o.get(k)) for k in ("make", "model") if o.get(k))
+        out.append({
+            "name": o.get("name", ""),
+            "description": desc or o.get("name", ""),
+            "width": mode["width"] if mode else 0,
+            "height": mode["height"] if mode else 0,
+            "refreshRate": mhz(mode) / 1000.0 if mode else 60.0,
+            "x": pos.get("x", 0),
+            "y": pos.get("y", 0),
+            "selectedMode": mode_name(mode) if mode else "",
+            "scale": o.get("scale", 1.0),
+            "transform": NAMES_T.index(o.get("transform")) if o.get("transform") in NAMES_T else 0,
+            "disabled": not o.get("enabled", True),
+            "mirrorOf": "",
+            "availableModes": names,
+        })
+    return out
+
+
+def clean(items):
+    out = []
+    for m in items if isinstance(items, list) else []:
+        if not isinstance(m, dict) or not NAME_OK.match(str(m.get("name", ""))):
+            continue
+        c = {"name": str(m["name"]), "disabled": bool(m.get("disabled"))}
+        if MODE_RE.match(str(m.get("selectedMode", ""))):
+            c["selectedMode"] = str(m["selectedMode"])
+        try:
+            c["x"], c["y"] = int(round(float(m.get("x", 0)))), int(round(float(m.get("y", 0))))
+        except (TypeError, ValueError):
+            c["x"] = c["y"] = 0
+        try:
+            s = float(m.get("scale", 1))
+            c["scale"] = s if 0.25 <= s <= 10 else 1.0
+        except (TypeError, ValueError):
+            c["scale"] = 1.0
+        try:
+            t = int(m.get("transform", 0))
+        except (TypeError, ValueError):
+            t = 0
+        c["transform"] = t if 0 <= t <= 7 else 0
+        out.append(c)
+    return out
+
+
+def mode_arg(want, modes):
+    """the advertised mode closest to "WxH@R.RRRHz", written so wlr-randr finds that very
+    one (it compares whole millihertz; a refresh it does not find becomes a custom mode)"""
+    mm = MODE_RE.match(want or "")
+    if not mm:
+        return None
+    w, h, r = int(mm.group(1)), int(mm.group(2)), float(mm.group(3)) * 1000
+    same = [m for m in modes if m.get("width") == w and m.get("height") == h]
+    if not same:
+        return None
+    best = min(same, key=lambda m: abs(mhz(m) - r))
+    return "%dx%d@%.4fHz" % (w, h, (mhz(best) + 0.4) / 1000.0)
+
+
+def live(items):
+    data = randr_json()
+    if data is None:
+        print("wlr-randr is not installed")
+        return 1
+    by_name = {o.get("name"): o for o in data}
+    problems = []
+    for c in clean(items):
+        o = by_name.get(c["name"])
+        if o is None:
+            continue                                   # not connected now
+        args = ["wlr-randr", "--output", c["name"]]
+        if c["disabled"]:
+            args.append("--off")
+        else:
+            args.append("--on")
+            ma = mode_arg(c.get("selectedMode"), o.get("modes") or [])
+            if ma:
+                args += ["--mode", ma]
+            args += ["--pos", "%d,%d" % (c["x"], c["y"]), "--scale", "%g" % c["scale"],
+                     "--transform", NAMES_T[c["transform"]]]
+        r = subprocess.run(args, capture_output=True, text=True, timeout=15)
+        if r.returncode != 0:
+            why = ((r.stderr or r.stdout).strip().splitlines() or ["failed"])[-1]
+            problems.append("%s: %s" % (c["name"], why))
+    print("\n".join(problems) if problems else "ok")
+    return 0
+
+
+def save(items):
+    cs = clean(items)
+    names = {c["name"] for c in cs}
     try:
-        t=int(t)
-    except (TypeError,ValueError):
-        t=0
-    if t in tmap and t != 0:
-        args += ["--transform", tmap[t]]
-    subprocess.run(args, check=False)
-'
-        fi
-        echo ok
-        ;;
-    *) echo "usage: aequalyn-labwc-monitors {list|apply <json>}" >&2; exit 2 ;;
-esac
+        old = json.load(open(KEPT, encoding="utf-8"))
+    except (OSError, ValueError):
+        old = []
+    cs += [c for c in clean(old) if c["name"] not in names]
+    os.makedirs(CONF, exist_ok=True)
+    tmp = KEPT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cs, f, indent=1)
+        f.write("\n")
+    os.replace(tmp, KEPT)
+    print("ok")
+    return 0
+
+
+def restore():
+    try:
+        kept = json.load(open(KEPT, encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    return live(kept)
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "list"
+    if cmd == "list":
+        print(json.dumps(listing()))
+        return 0
+    if cmd == "restore":
+        return restore()
+    if cmd in ("live", "save", "apply"):
+        if len(argv) < 3:
+            print("usage: aequalyn-labwc-monitors %s <json>" % cmd, file=sys.stderr)
+            return 2
+        try:
+            items = json.loads(argv[2])
+        except ValueError:
+            print("not JSON", file=sys.stderr)
+            return 2
+        if cmd == "live":
+            return live(items)
+        if cmd == "save":
+            return save(items)
+        return live(items) or save(items)
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
