@@ -25,7 +25,10 @@ While the console is on screen and a window on another screen has the keyboard
 ($XDG_RUNTIME_DIR/aequalyn/console-up), nothing is typed into that window: the first press
 gives the keyboard back to the console (`qs ipc call console focus`).
 While the console's terminal is up ($XDG_RUNTIME_DIR/aequalyn/console-window: it has the keyboard)
-the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it.
+the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it, and
+A, which is Enter (the command typed runs; Send on the on-screen keyboard and Start do the same).
+While the console has stepped aside for an app ($XDG_RUNTIME_DIR/aequalyn/console-apps: not a
+game, not Steam, which use LB and RB themselves) LB and RB go to the previous and next app.
 A button is typed as a whole key (down and up) as it goes down, so the virtual keyboard never
 holds one: a controller that drops out mid-press (Bluetooth, a battery) can not leave Enter held,
 which swallowed the keyboard's own Enter. Held, the directions and Select (Backspace) repeat.
@@ -50,6 +53,7 @@ RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()
 OPEN = os.path.join(RUN, "console-open")
 WINDOW = os.path.join(RUN, "console-window")
 UP = os.path.join(RUN, "console-up")
+APPS = os.path.join(RUN, "console-apps")
 INPUT = os.path.join(RUN, "input")
 PADNAME = os.path.join(RUN, "padname")
 OSK = os.path.join(RUN, "osk.json")
@@ -79,14 +83,14 @@ LETTERS = [
     [K(c) for c in "qwertyuiop"],
     [K(c) for c in "asdfghjkl"] + [K("'")],
     [K("⇧", "[shift]", 1.5)] + [K(c) for c in "zxcvbnm"] + [K(","), K("."), K("⌫", "[erase]", 1.5)],
-    [K("?123", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("↵", "[enter]", 1.5), K("Done", "[close]", 1.5)],
+    [K("?123", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("Send", "[enter]", 1.5), K("Done", "[close]", 1.5)],
 ]
 SYMBOLS = [
     [K(c) for c in "!@#$%^&*()"],
     [K(c) for c in "-_=+[]{}\\|"],
     [K(c) for c in ";:\"/?<>`~"] + [K("€")],
     [K("⇧", "[shift]", 1.5)] + [K(c) for c in "£¥°§µ¿¡"] + [K("…"), K("·"), K("⌫", "[erase]", 1.5)],
-    [K("abc", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("↵", "[enter]", 1.5), K("Done", "[close]", 1.5)],
+    [K("abc", "[symbols]", 1.5), K("←", "[left]"), K("space", " ", 5), K("→", "[right]"), K("Send", "[enter]", 1.5), K("Done", "[close]", 1.5)],
 ]
 ACTION_KEYS = {"[erase]": E.KEY_BACKSPACE, "[enter]": E.KEY_ENTER, "[left]": E.KEY_LEFT, "[right]": E.KEY_RIGHT}
 
@@ -121,6 +125,11 @@ def console_open():
 def console_up():
     """the console is on screen but another window (on another screen) has the keyboard"""
     return os.path.exists(UP)
+
+
+def apps_open():
+    """the console stepped aside for an app (not a game, not Steam): LB and RB go through them"""
+    return os.path.exists(APPS)
 
 
 def window_open():
@@ -378,6 +387,13 @@ class Pads:
             if not console_open() and console_up() and not window_open() and ev.value == 1:
                 self.take_keys()
                 return
+            if not console_open() and ev.value == 1:
+                if window_open() and not self.osk["open"] and ev.code == E.BTN_SOUTH:
+                    self.press(E.KEY_ENTER)    # the terminal: A runs what was typed
+                    return
+                if apps_open() and not window_open() and ev.code in (E.BTN_TL, E.BTN_TR):
+                    self.cycle("prev" if ev.code == E.BTN_TL else "next")
+                    return
             if not console_open():
                 # the console's terminal: only the on-screen keyboard (Y), and the controller on it
                 if not (window_open() and (self.osk["open"] or ev.code == E.BTN_NORTH)):
@@ -435,6 +451,11 @@ class Pads:
             neg, pos = (E.KEY_LEFT, E.KEY_RIGHT) if ev.code in (E.ABS_X, E.ABS_HAT0X) else (E.KEY_UP, E.KEY_DOWN)
             self.direction(neg, v < 0)
             self.direction(pos, v > 0)
+
+    def cycle(self, where):
+        """the previous or next app on the console's workspace"""
+        game = shutil.which("aequalyn-game") or os.path.expanduser("~/.local/bin/aequalyn-game")
+        subprocess.Popen(["python3", game, "cycle", where], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def take_keys(self):
         """the console is on screen without the keyboard: it takes it back (once a second at most)"""
