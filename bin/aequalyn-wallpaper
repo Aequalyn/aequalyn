@@ -214,21 +214,50 @@ video_frame() { # first good frame of a video -> cached jpg (thumbnail + palette
     [[ -s "$out" ]] && printf '%s' "$out"
 }
 
-image_thumb() { # a small cached preview for still wallpapers; now=1 makes it
-                # synchronously (install/apply path), otherwise a list can hand
-                # back the full path immediately and make the thumb in background
-    local f=$1 now=${2:-0} key out
+image_thumb() { # a cached preview for still wallpapers, as sharp as a live one's frame
+                # (1280 wide). now=1 makes it at once (the apply path); otherwise it is
+                # queued for the one background worker (thumb_worker) and the older small
+                # preview, or the picture itself, stands in until it is made
+    local f=$1 now=${2:-0} key out old
     key=$(printf '%s' "$f" | md5sum | cut -c1-16)
-    out="$CACHE/thumbs/$key.jpg"
+    out="$CACHE/thumbs/$key-hq.jpg"
+    old="$CACHE/thumbs/$key.jpg"
     if [[ ! -s "$out" ]] && command -v magick >/dev/null 2>&1; then
         if [[ $now == 1 ]]; then
-            magick "$f" -auto-orient -resize '480x270>' -quality 72 "$out" >/dev/null 2>&1 || true
+            make_thumb "$f" "$out"
         else
-            ( magick "$f" -auto-orient -resize '480x270>' -quality 72 "$out" >/dev/null 2>&1 ) \
-                </dev/null >/dev/null 2>&1 &
+            printf '%s\0' "$f" >> "$CACHE/thumbs/.queue"
+            [[ -s "$old" ]] && { printf '%s' "$old"; return 0; }
         fi
     fi
     [[ -s "$out" ]] && printf '%s' "$out"
+}
+
+make_thumb() { # the first frame (an animated webp or avif has several), 1280x720 at most
+    magick "$1[0]" -auto-orient -resize '1280x720>' -quality 85 "$2.tmp.jpg" >/dev/null 2>&1 \
+        && mv -f "$2.tmp.jpg" "$2" || rm -f "$2.tmp.jpg"
+}
+
+thumb_worker() { # the queued previews, one at a time and at the lowest priority: a folder of
+                 # hundreds no longer starts hundreds of ImageMagicks at once. One worker runs.
+    [[ -s "$CACHE/thumbs/.queue" ]] || return 0
+    (
+        exec 9>"$CACHE/thumbs/.worker.lock"
+        flock -n 9 || exit 0
+        while [[ -s "$CACHE/thumbs/.queue" ]]; do
+            mv -f "$CACHE/thumbs/.queue" "$CACHE/thumbs/.queue.work"
+            while IFS= read -r -d '' f; do
+                local key out
+                key=$(printf '%s' "$f" | md5sum | cut -c1-16)
+                out="$CACHE/thumbs/$key-hq.jpg"
+                [[ -s "$out" || ! -f "$f" ]] && continue
+                nice -n 19 ionice -c 3 magick "$f[0]" -auto-orient -resize '1280x720>' -quality 85 "$out.tmp.jpg" \
+                    >/dev/null 2>&1 && mv -f "$out.tmp.jpg" "$out" && rm -f "$CACHE/thumbs/$key.jpg" || rm -f "$out.tmp.jpg"
+            done < "$CACHE/thumbs/.queue.work"
+            rm -f "$CACHE/thumbs/.queue.work"
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null || true
 }
 
 nvidia_beside_another_gpu() { # hybrid graphics: an NVIDIA card next to the Intel or AMD one
@@ -466,6 +495,7 @@ list_cmd() {
                 generated: ($p | test("/aequalyn/generated/")),
                 theme: ($p | test("/themes/[^/]+/backgrounds/")),
                 thumb: (if $t == "" then $p else $t end) })'
+    thumb_worker
 }
 
 status_cmd() {
