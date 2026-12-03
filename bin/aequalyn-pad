@@ -19,7 +19,9 @@ search). While it is up, the controller moves on it instead:
 
 The shell draws it ($XDG_RUNTIME_DIR/aequalyn/osk.json, written here) and a click on a key
 comes back through $XDG_RUNTIME_DIR/aequalyn/pad (a pipe: "osk toggle", "osk press <row> <col>").
-Text is typed with wtype when it is there (any keyboard layout), otherwise as US keys.
+Over an app, what it types is given to the app's text field itself through the input method
+(spaces and accents as they are, no key in between); elsewhere text is typed with wtype when it
+is there (any keyboard layout), otherwise as US keys.
 
 While the console is on screen and a window on another screen has the keyboard
 ($XDG_RUNTIME_DIR/aequalyn/console-up), nothing is typed into that window: the first press
@@ -147,6 +149,7 @@ class Fields:
         self.buf, self.next, self.out = b"", 2, []
         self.seat = self.manager = self.im = None
         self.pending = self.active = self.fresh = False
+        self.serial = 0      # the done events had: what commit says it answers
         self.registry = self.new()
         self.send(1, 1, struct.pack("<I", self.registry))     # wl_display.get_registry
 
@@ -165,6 +168,17 @@ class Fields:
         self.send(self.registry, 0, struct.pack("<II", name, len(s)) + s + b"\0" * (-len(s) % 4)
                   + struct.pack("<II", version, oid))
         return oid
+
+    def commit(self, text):
+        """text given to the text field that has the keyboard, as it is (spaces, accents,
+        anything): what an on-screen keyboard is for, with no key and no keymap in between.
+        False when no field has the keyboard."""
+        if self.im is None or not self.active or not text:
+            return False
+        s = text.encode() + b"\0"
+        self.send(self.im, 0, struct.pack("<I", len(s)) + s + b"\0" * (-len(s) % 4))   # commit_string
+        self.send(self.im, 3, struct.pack("<I", self.serial))                            # commit
+        return True
 
     def changes(self):
         data = self.sock.recv(65536)
@@ -200,6 +214,7 @@ class Fields:
             elif op == 1:          # deactivate
                 self.pending = False
             elif op == 5:          # done
+                self.serial += 1
                 if self.fresh:
                     self.out.append(True)
                 elif self.active and not self.pending:
@@ -383,7 +398,34 @@ class Pads:
         self.tap(key, True)
         self.tap(key, False)
 
+    def give(self, text):
+        """text to the app's text field through the input method. Each piece answers the field's
+        last word (its serial): what came from it is read first, and a field that has not
+        answered the piece before yet is waited for a moment, so presses in a row all land."""
+        self.read_fields()
+        f = getattr(self, "fields", None)
+        until = time.monotonic() + 0.2
+        while f is not None and f.serial <= getattr(self, "answered", -1) and time.monotonic() < until:
+            if select.select([f], [], [], max(0.0, until - time.monotonic()))[0]:
+                self.read_fields()
+            f = getattr(self, "fields", None)
+        if f is None:
+            return False
+        try:
+            if f.commit(text):
+                self.answered = f.serial
+                return True
+        except OSError:
+            self.fields = None
+            self.tell_fields("off: the compositor went away")
+        return False
+
     def type_text(self, text):
+        # over an app, into its text field: given to the field itself (a space typed as a key
+        # could be lost on the way, as on Hyprland with Chrome)
+        if getattr(self, "fields", None) is not None and apps_open() and not console_open() and not window_open():
+            if self.give(text):
+                return
         if self.wtype:
             subprocess.run([self.wtype, "--", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return

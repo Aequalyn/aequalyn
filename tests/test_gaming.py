@@ -489,6 +489,32 @@ if evdev:
         ok(sent == [(E.KEY_ENTER, 1), (E.KEY_ENTER, 0)], "Start sends what was typed")
         p.event(dev, ev(E.EV_KEY, E.BTN_TL, 1))
         ok(cycled == [] and p.osk["shift"], "LB is Shift on the keyboard, not the previous app")
+        # what the keyboard types into an app goes to its text field itself, not as keys
+        import socket as _so
+        _a, _b = _so.socketpair()
+        given = []
+        class FakeFields:
+            serial, active = 0, True
+            def fileno(self): return _a.fileno()
+            def changes(self):
+                try: _a.recv(64)
+                except BlockingIOError: raise
+                self.serial += 1; return []
+            def commit(self, t): given.append(t); return True
+        _a.setblocking(False)
+        p.fields = FakeFields(); p.osk["shift"] = False
+        sent.clear(); p.type_text("a")
+        ok(given == ["a"] and sent == [], "text goes to the app's text field itself, not as keys")
+        _b.send(b"."); t0 = time.monotonic(); p.type_text(" ")
+        ok(given == ["a", " "] and time.monotonic() - t0 < 0.1, "the field answered: the next piece (a space) goes at once")
+        t0 = time.monotonic(); p.type_text("b")
+        ok(given == ["a", " ", "b"] and time.monotonic() - t0 >= 0.15,
+           "one pressed before the field answered waits for it a moment, then goes anyway")
+        open(run + "/aequalyn/console-open", "w").close(); os.remove(run + "/aequalyn/console-apps")
+        p.type_text("c")
+        ok(given == ["a", " ", "b"] and sent == [(E.KEY_C, 1), (E.KEY_C, 0)], "in the console it is typed as keys")
+        os.remove(run + "/aequalyn/console-open"); open(run + "/aequalyn/console-apps", "w").close()
+        p.fields = None; p.osk["shift"] = True; _a.close(); _b.close()
         p.osk["shift"] = False; p.field(False)
         ok(not json.load(open(run + "/aequalyn/osk.json"))["open"], "the field lets the keyboard go: it goes")
         p.event(dev, ev(E.EV_KEY, E.BTN_TR, 1))
@@ -547,6 +573,7 @@ if evdev:
         f.sock, f.buf, f.next, f.out = a, b"", 3, []
         f.seat = f.manager = f.im = None
         f.pending = f.active = f.fresh = False
+        f.serial = 0
         f.registry = 2
         msg = lambda o, op, body=b"": struct.pack("<II", o, ((8 + len(body)) << 16) | op) + body
         def glob(n, iface):
@@ -559,6 +586,11 @@ if evdev:
         ok(f.changes() == [True] and f.im == 5, "a field taking the keyboard is told")
         b.sendall(msg(5, 3, b"\0" * 4) + msg(5, 5))
         ok(f.changes() == [], "a field's changes are not a new field")
+        ok(f.serial == 2 and f.commit("a b"), "a field that has the keyboard is given text")
+        got = b.recv(4096)
+        body = b"a b\0"
+        ok(got.endswith(msg(5, 0, struct.pack("<I", len(body)) + body) + msg(5, 3, struct.pack("<I", 2))),
+           "as the text itself (spaces too), then a commit answering the field's last word")
         b.sendall(msg(5, 1) + msg(5, 5))
         ok(f.changes() == [False], "the field letting it go is told")
         b.sendall(msg(5, 6))
