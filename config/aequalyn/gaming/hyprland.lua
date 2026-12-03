@@ -56,6 +56,19 @@ pcall(hl.window_rule, {
     match = { class = "^(gamescope|steam_app_.*)$" },
     fullscreen = true,
 })
+-- Minecraft full screen too, whichever launcher starts it (Prism, PolyMC, MultiMC, the official
+-- one, ...): the game's window is named after it ("Minecraft", "Minecraft* 1.21.1", "Lunar
+-- Client 1.20.4 ..."), the launchers' windows are not, so they stay windows.
+pcall(hl.window_rule, {
+    name = "aequalyn-gaming-minecraft",
+    match = { title = "^(Minecraft\\*?( [0-9].*)?|Lunar Client \\(?[0-9].*)$" },
+    fullscreen = true,
+})
+pcall(hl.window_rule, {
+    name = "aequalyn-gaming-minecraft-class",
+    match = { class = "^(Minecraft\\*?( [0-9].*)?)$" },
+    fullscreen = true,
+})
 hl.layer_rule({ name = "aequalyn-gaming-console", match = { namespace = "aequalyn-console" }, no_anim = true })
 
 -- the session's start: the same glue as the desktop's (the shell, under its watchdog),
