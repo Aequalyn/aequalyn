@@ -17,6 +17,7 @@
                                         screen showing it (--apply rewrites it for the screens there are)
     aequalyn-game apps [--json]         every app, for the console's Applications tab
     aequalyn-game app <desktop-id>      show an app over the console: its window, or started
+    aequalyn-game cycle next|prev       the next or previous app window on the console's workspace
 
 A game of Steam, Lutris, Heroic or a Minecraft launcher is started through its launcher, which
 already knows how, and followed by what it runs. A Minecraft launcher of its own (one that is not
@@ -825,6 +826,22 @@ def open_app(desktop_id):
     return 0
 
 
+def cycle(step):
+    """the next (step 1) or previous (-1) app window on the console's workspace (3), focused and
+    brought to the front: LB and RB while the console has stepped aside for an app"""
+    wins = windows_of(lambda c: str((c.get("workspace") or {}).get("name") or "") == "3"
+                      and c.get("mapped") is not False and c.get("hidden") is not True and c.get("address"))
+    if len(wins) < 2:
+        return 0
+    wins.sort(key=lambda c: (list(c.get("at") or [0, 0]), str(c.get("address"))))
+    now = min(wins, key=lambda c: c.get("focusHistoryID", 999) if c.get("focusHistoryID", -1) >= 0 else 999)
+    i = next((k for k, c in enumerate(wins) if c.get("address") == now.get("address")), 0)
+    w = wins[(i + (1 if step >= 0 else -1)) % len(wins)]
+    dispatch('hl.dsp.focus({ window = "address:%s" })' % w["address"])
+    dispatch('hl.dsp.window.alter_zorder({ mode = "top", window = "address:%s" })' % w["address"])
+    return 0
+
+
 # ---- what is run --------------------------------------------------------------------------
 def launcher(name, flatpak):
     if shutil.which(name):
@@ -1350,6 +1367,8 @@ def main(argv):
         return 0
     if cmd == "app" and rest:
         return open_app(rest[0])
+    if cmd == "cycle" and rest and rest[0] in ("next", "prev"):
+        return cycle(1 if rest[0] == "next" else -1)
     print(__doc__.strip(), file=sys.stderr)
     return 2
 
