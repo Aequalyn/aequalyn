@@ -38,6 +38,9 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **update** (core): restart the gaming session's controller reader so an update made from inside the session reaches it at once
+- **pad** (core): bring the on-screen keyboard up only when A clicks an app's text field, close it with B and erase with Select
+- **gaming** (core): open a launcher as a window on its slot, end any copy of it left outside the slots, and on closing end all it started and free the slot
 - **pad** (core): switch apps with the session's own aequalyn-game rather than a system copy that can be an update behind
 - **pad** (core): type each button as a whole key so a controller dropping out mid-press can never leave Enter held
 - **gaming** (core): make Minecraft full screen whichever launcher starts it
@@ -46,6 +49,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **osk** (shell): name B Close and Select Erase in the on-screen keyboard's hints
+- **console** (shell): show the slot a game or launcher already runs in instead of starting it again
 - **osk** (shell): show the on-screen keyboard at the foot of the screen that has the keyboard, the app's
 - **console** (shell): leave the controller to Steam's Big Picture while it is open and ask again before logging out, restarting or shutting down
 - **osk** (shell): name Start's key Send in the on-screen keyboard's hints
@@ -63,6 +68,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **readme** (core): describe the launchers' windows and the on-screen keyboard's A, B and Select
+- **changelog** (core): add the pad's app switching fix to 0.0.22
 - **changelog** (core): add the five slots, the apps on the other screen and the controller's pointer over apps to 0.0.22
 - **readme** (core): describe the five slots, the apps on the other screen and the controller's pointer over apps
 - **changelog** (core): add the pad's on-screen keyboard for apps' text fields to 0.0.22
