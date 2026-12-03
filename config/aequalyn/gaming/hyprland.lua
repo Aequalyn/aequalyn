@@ -69,6 +69,16 @@ pcall(hl.window_rule, {
     match = { class = "^(Minecraft\\*?( [0-9].*)?)$" },
     fullscreen = true,
 })
+-- the console's terminal (Settings, then Terminal) floats; the console then puts it exactly in
+-- the right part of its Settings tab (this is where it shows until then)
+pcall(hl.window_rule, {
+    name = "aequalyn-gaming-terminal",
+    match = { class = "^aequalyn-console-terminal$" },
+    float = true,
+    suppress_event = "maximize fullscreen",   -- a lone window is maximized otherwise
+    size = "monitor_w*0.5 monitor_h*0.65",
+    move = "monitor_w*0.46 monitor_h*0.17",
+})
 hl.layer_rule({ name = "aequalyn-gaming-console", match = { namespace = "aequalyn-console" }, no_anim = true })
 
 -- the session's start: the same glue as the desktop's (the shell, under its watchdog),
