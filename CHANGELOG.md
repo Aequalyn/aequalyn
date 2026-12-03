@@ -7,6 +7,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **pad** (core): bring the on-screen keyboard up by itself when an app's text field takes the keyboard and let the controller type and send on it over apps
 - **pad** (core): run the terminal's command with A, name the on-screen keyboard's Enter key Send and switch apps with LB and RB
 - **gaming** (core): add aequalyn-game cycle to focus the next or previous app on the console's workspace
 - **gaming** (core): float the console's terminal so the console can put it inside its Settings tab
@@ -57,6 +58,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the Big Picture and shut down safety fix to 0.0.22
 - **changelog** (core): add the terminal's Enter and app switching to 0.0.22
 - **changelog** (core): add the pad's whole-key typing to 0.0.22
 - **changelog** (core): add the gaming console fixes to 0.0.22
