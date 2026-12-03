@@ -309,6 +309,17 @@ else:
     tmp.write_text(rendered)
     os.replace(tmp, OUT)
     print(f"wrote {OUT}")
+    # rc.xml was written whole: put back the person's own edits from the Keyboard
+    # shortcuts page (labwc/aequalyn/keybinds.json), or they would be lost.
+    _edits = CONF / "labwc" / "aequalyn" / "keybinds.json"
+    _sync = CONF / "quickshell-labwc" / "plugins" / "keybinds" / "bin" / "keybinds-sync"
+    if _edits.is_file() and _sync.is_file():
+        try:
+            subprocess.run(["python3", str(_sync), "apply"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=20,
+                           env=dict(os.environ, KEYBINDS_NO_RELOAD="1"))
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 palette_path = CONF / "aequalyn" / "lock-palette.json"
 theme_dir = Path.home() / ".themes" / "Aequalyn" / "openbox-3"
@@ -389,7 +400,8 @@ palette_path = CONF / "aequalyn" / "lock-palette.json"
 if palette_path.is_file():
     try:
         import subprocess as _sp
-        _sp.run(["/usr/local/bin/aequalyn-labwc-theme", str(palette_path)],
+        _theme = Path.home() / ".local/bin/aequalyn-labwc-theme"
+        _sp.run([str(_theme) if _theme.is_file() else "aequalyn-labwc-theme", str(palette_path)],
                 stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
     except (OSError, Exception):
         pass
