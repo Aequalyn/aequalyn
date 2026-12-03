@@ -396,5 +396,60 @@ if evdev:
         ok(sent[-4:] == [(E.KEY_LEFTSHIFT, 1), (E.KEY_2, 1), (E.KEY_2, 0), (E.KEY_LEFTSHIFT, 0)], "RB brings the symbols")
         os.remove(run + "/aequalyn/console-open"); p.repeat()
         ok(not json.load(open(run + "/aequalyn/osk.json"))["open"], "a game takes the screen: the keyboard goes")
+
+        # an app has the screen: a text field brings the keyboard, the controller types on it
+        cycled = []; p.cycle = cycled.append
+        p.osk.update(symbols=False, shift=False, row=1, col=0)
+        p.field(True)
+        ok(not p.osk["open"], "a game's text field brings no keyboard")
+        open(run + "/aequalyn/console-apps", "w").close()
+        p.field(True)
+        ok(json.load(open(run + "/aequalyn/osk.json"))["open"], "an app's text field brings the keyboard")
+        p.repeat()
+        ok(p.osk["open"], "the keyboard stays over the app")
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 1)); p.event(dev, ev(E.EV_KEY, E.BTN_SOUTH, 0))
+        ok(sent == [(E.KEY_Q, 1), (E.KEY_Q, 0)], "A types into the app")
+        sent.clear(); p.event(dev, ev(E.EV_KEY, E.BTN_START, 1))
+        ok(sent == [(E.KEY_ENTER, 1), (E.KEY_ENTER, 0)], "Start sends what was typed")
+        p.event(dev, ev(E.EV_KEY, E.BTN_TL, 1))
+        ok(cycled == [] and p.osk["shift"], "LB is Shift on the keyboard, not the previous app")
+        p.osk["shift"] = False; p.field(False)
+        ok(not json.load(open(run + "/aequalyn/osk.json"))["open"], "the field lets the keyboard go: it goes")
+        p.event(dev, ev(E.EV_KEY, E.BTN_TR, 1))
+        ok(cycled == ["next"], "without the keyboard RB is the next app")
+        p.event(dev, ev(E.EV_KEY, E.BTN_NORTH, 1)); p.field(False)
+        ok(p.osk["open"], "Y brings the keyboard over an app, and a field letting go does not take it")
+        p.event(dev, ev(E.EV_KEY, E.BTN_NORTH, 1))
+        ok(not p.osk["open"], "Y takes it away")
+        p.field(True); os.remove(run + "/aequalyn/console-apps"); p.repeat()
+        ok(not p.osk["open"], "a game takes the screen from the app: the keyboard goes")
+
+        # the input method's messages, as a compositor sends them
+        import socket, struct
+        a, b = socket.socketpair()
+        f = pad.Fields.__new__(pad.Fields)
+        f.sock, f.buf, f.next, f.out = a, b"", 3, []
+        f.seat = f.manager = f.im = None
+        f.pending = f.active = f.fresh = False
+        f.registry = 2
+        msg = lambda o, op, body=b"": struct.pack("<II", o, ((8 + len(body)) << 16) | op) + body
+        def glob(n, iface):
+            s = iface.encode() + b"\0"
+            return msg(2, 0, struct.pack("<II", n, len(s)) + s + b"\0" * (-len(s) % 4) + struct.pack("<I", 1))
+        whole = glob(1, "wl_seat") + glob(2, "zwp_input_method_manager_v2") + msg(5, 0) + msg(5, 5)
+        b.sendall(whole[:13]); a.setblocking(False)
+        ok(f.changes() == [], "half a message waits for the rest")
+        b.sendall(whole[13:])
+        ok(f.changes() == [True] and f.im == 5, "a field taking the keyboard is told")
+        b.sendall(msg(5, 3, b"\0" * 4) + msg(5, 5))
+        ok(f.changes() == [], "a field's changes are not a new field")
+        b.sendall(msg(5, 1) + msg(5, 5))
+        ok(f.changes() == [False], "the field letting it go is told")
+        b.sendall(msg(5, 6))
+        try:
+            f.changes(); ok(False, "another input method on the seat stops it")
+        except OSError:
+            pass
+        a.close(); b.close()
 print("gaming:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

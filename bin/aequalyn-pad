@@ -28,7 +28,10 @@ While the console's terminal is up ($XDG_RUNTIME_DIR/aequalyn/console-window: it
 the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it, and
 A, which is Enter (the command typed runs; Send on the on-screen keyboard and Start do the same).
 While the console has stepped aside for an app ($XDG_RUNTIME_DIR/aequalyn/console-apps: not a
-game, not Steam, which use LB and RB themselves) LB and RB go to the previous and next app.
+game, not Steam, which use LB and RB themselves) LB and RB go to the previous and next app, Y
+brings the on-screen keyboard, and it comes up by itself when a text field of the app takes the
+keyboard (a browser's address bar, YouTube's search: the Wayland input-method protocol says so)
+and goes again when the field lets it go; Send on it (or Start) sends what was typed.
 A button is typed as a whole key (down and up) as it goes down, so the virtual keyboard never
 holds one: a controller that drops out mid-press (Bluetooth, a battery) can not leave Enter held,
 which swallowed the keyboard's own Enter. Held, the directions and Select (Backspace) repeat.
@@ -40,7 +43,7 @@ mouse or a keyboard is used), so the shell shows the buttons of what is in use.
 Needs python-evdev, read access to the controllers (systemd gives it to the seat's user) and
 write access to /dev/uinput (the udev rule that comes with Aequalyn).
 """
-import json, os, select, shutil, subprocess, sys, time
+import json, os, select, shutil, socket, struct, subprocess, sys, time
 
 try:
     import evdev
@@ -113,6 +116,87 @@ for ch, name, shift in [(" ", "SPACE", False), ("'", "APOSTROPHE", False), (",",
 ALL_KEYS = sorted(set(BUTTONS.values()) | {k for k, _ in US.values()} | set(ACTION_KEYS.values()) | {E.KEY_LEFTSHIFT})
 
 
+class Fields:
+    """the app's text fields, through zwp_input_method_v2 spoken on the bare Wayland socket (one
+    input method a seat; nothing is ever typed through it, wtype and the keys still do that):
+    changes() gives True when a field takes the keyboard and False when the last one lets it go"""
+    def __init__(self):
+        name = os.environ.get("WAYLAND_DISPLAY") or "wayland-0"
+        path = name if name.startswith("/") else os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "", name)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            self.sock.connect(path)
+        except OSError:
+            self.sock.close()
+            raise
+        self.sock.setblocking(False)
+        self.buf, self.next, self.out = b"", 2, []
+        self.seat = self.manager = self.im = None
+        self.pending = self.active = self.fresh = False
+        self.registry = self.new()
+        self.send(1, 1, struct.pack("<I", self.registry))     # wl_display.get_registry
+
+    def fileno(self):
+        return self.sock.fileno()
+
+    def new(self):
+        self.next += 1
+        return self.next - 1
+
+    def send(self, obj, op, payload):
+        self.sock.sendall(struct.pack("<II", obj, ((8 + len(payload)) << 16) | op) + payload)
+
+    def bind(self, name, iface, version):
+        oid, s = self.new(), iface.encode() + b"\0"
+        self.send(self.registry, 0, struct.pack("<II", name, len(s)) + s + b"\0" * (-len(s) % 4)
+                  + struct.pack("<II", version, oid))
+        return oid
+
+    def changes(self):
+        data = self.sock.recv(65536)
+        if not data:
+            raise OSError("the compositor went away")
+        self.buf += data
+        while len(self.buf) >= 8:
+            obj, word = struct.unpack_from("<II", self.buf)
+            size, op = word >> 16, word & 0xFFFF
+            if size < 8:
+                raise OSError("a broken message from the compositor")
+            if len(self.buf) < size:
+                break
+            body, self.buf = self.buf[8:size], self.buf[size:]
+            self.handle(obj, op, body)
+        out, self.out = self.out, []
+        return out
+
+    def handle(self, obj, op, body):
+        if obj == self.registry and op == 0 and len(body) >= 8:            # wl_registry.global
+            name, n = struct.unpack_from("<II", body)
+            iface = body[8:8 + n].rstrip(b"\0").decode(errors="replace")
+            if iface == "wl_seat" and self.seat is None:
+                self.seat = self.bind(name, iface, 1)
+            elif iface == "zwp_input_method_manager_v2" and self.manager is None:
+                self.manager = self.bind(name, iface, 1)
+            if self.seat and self.manager and self.im is None:
+                self.im = self.new()
+                self.send(self.manager, 0, struct.pack("<II", self.seat, self.im))
+        elif obj == self.im and self.im is not None:
+            if op == 0:            # activate: a field took the keyboard (applied at done)
+                self.pending = self.fresh = True
+            elif op == 1:          # deactivate
+                self.pending = False
+            elif op == 5:          # done
+                if self.fresh:
+                    self.out.append(True)
+                elif self.active and not self.pending:
+                    self.out.append(False)
+                self.active, self.fresh = self.pending, False
+            elif op == 6:          # unavailable: another input method has the seat
+                raise OSError("another input method has the seat")
+        elif obj == 1 and op == 0:  # wl_display.error
+            raise OSError("the compositor refused the input method")
+
+
 def is_pad(dev):
     keys = dev.capabilities().get(E.EV_KEY, [])
     return E.BTN_SOUTH in keys or E.BTN_GAMEPAD in keys
@@ -135,6 +219,11 @@ def apps_open():
 def window_open():
     """the console's terminal is up: Y brings the on-screen keyboard over it"""
     return os.path.exists(WINDOW)
+
+
+def beside():
+    """the console stepped aside for its terminal or an app: the on-screen keyboard works there"""
+    return window_open() or apps_open()
 
 
 def axis(dev, code, value):
@@ -185,6 +274,10 @@ class Pads:
         os.makedirs(RUN, exist_ok=True)
         self.publish()
         self.fifo = self.open_fifo()
+        try:
+            self.fields = Fields()
+        except OSError:
+            self.fields = None   # no compositor to ask: Y still brings the keyboard
 
     def reset(self):
         """the state, apart from the devices (tests start here)"""
@@ -196,6 +289,7 @@ class Pads:
         self.named = None   # the controller last used, as written to PADNAME
         self.osk = {"open": False, "shift": False, "symbols": False, "row": 1, "col": 0}
         self.down = set()   # keys typed down by a held button, let go with it
+        self.auto = False   # the on-screen keyboard came up for an app's text field
         self.buf = ""
 
     # ---- devices ----
@@ -292,6 +386,7 @@ class Pads:
 
     def osk_toggle(self, on=None):
         self.osk["open"] = (not self.osk["open"]) if on is None else on
+        self.auto = False
         self.held.clear()
         self.publish()
 
@@ -327,6 +422,7 @@ class Pads:
             self.osk["col"] = min(self.osk["col"], len(self.rows()[self.osk["row"]]) - 1)
         elif put == "[close]":
             self.osk["open"] = False
+            self.auto = False
         elif put in ACTION_KEYS:
             self.press(ACTION_KEYS[put])
         else:
@@ -343,6 +439,31 @@ class Pads:
             self.osk_toggle(False)
         elif words[:2] == ["osk", "press"] and len(words) == 4 and words[2].isdigit() and words[3].isdigit():
             self.osk_press(int(words[2]), int(words[3]))
+
+    def field(self, on):
+        """an app's text field took the keyboard (on) or let it go: the on-screen keyboard
+        comes up for it, over an app only (never over a game or the console), and goes with it"""
+        if on:
+            if apps_open() and not console_open() and not window_open() and not self.osk["open"]:
+                self.osk_toggle(True)
+                self.auto = True
+        elif self.auto:
+            if self.osk["open"]:
+                self.osk_toggle(False)
+            self.auto = False
+
+    def read_fields(self):
+        try:
+            for on in self.fields.changes():
+                self.field(on)
+        except BlockingIOError:
+            return
+        except (OSError, ValueError, struct.error):
+            try:
+                self.fields.sock.close()
+            except OSError:
+                pass
+            self.fields = None
 
     def read_fifo(self):
         try:
@@ -391,12 +512,12 @@ class Pads:
                 if window_open() and not self.osk["open"] and ev.code == E.BTN_SOUTH:
                     self.press(E.KEY_ENTER)    # the terminal: A runs what was typed
                     return
-                if apps_open() and not window_open() and ev.code in (E.BTN_TL, E.BTN_TR):
+                if apps_open() and not window_open() and not self.osk["open"] and ev.code in (E.BTN_TL, E.BTN_TR):
                     self.cycle("prev" if ev.code == E.BTN_TL else "next")
                     return
             if not console_open():
-                # the console's terminal: only the on-screen keyboard (Y), and the controller on it
-                if not (window_open() and (self.osk["open"] or ev.code == E.BTN_NORTH)):
+                # the console's terminal or an app: only the on-screen keyboard (Y), and the controller on it
+                if not (beside() and (self.osk["open"] or ev.code == E.BTN_NORTH)):
                     return
             if self.osk["open"]:
                 if ev.value != 1:
@@ -445,7 +566,7 @@ class Pads:
                 if not console_open() and console_up() and not window_open():
                     self.take_keys()
                     return
-            if not (console_open() or (window_open() and self.osk["open"])):
+            if not (console_open() or (beside() and self.osk["open"])):
                 self.held.clear()
                 return
             neg, pos = (E.KEY_LEFT, E.KEY_RIGHT) if ev.code in (E.ABS_X, E.ABS_HAT0X) else (E.KEY_UP, E.KEY_DOWN)
@@ -466,10 +587,10 @@ class Pads:
         subprocess.Popen(["qs", "ipc", "call", "console", "focus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def repeat(self):
-        if not console_open() and not (window_open() and self.osk["open"]):
+        if not console_open() and not (beside() and self.osk["open"]):
             self.held.clear()
             self.let_go()
-            if self.osk["open"] and not window_open():
+            if self.osk["open"] and not beside():
                 self.osk_toggle(False)   # a game has the screen: the keyboard goes
             return
         now = time.monotonic()
@@ -485,10 +606,15 @@ class Pads:
             if time.monotonic() - self.scanned > 2:
                 self.scan()
             watch = list(self.devs.values()) + ([self.fifo] if self.fifo is not None else [])
+            if self.fields is not None:
+                watch.append(self.fields)
             ready, _, _ = select.select(watch, [], [], 0.05)
             for d in ready:
                 if d == self.fifo:
                     self.read_fifo()
+                    continue
+                if d is self.fields:
+                    self.read_fields()
                     continue
                 try:
                     for ev in d.read():
