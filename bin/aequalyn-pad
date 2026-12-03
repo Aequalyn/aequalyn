@@ -21,6 +21,13 @@ The shell draws it ($XDG_RUNTIME_DIR/aequalyn/osk.json, written here) and a clic
 comes back through $XDG_RUNTIME_DIR/aequalyn/pad (a pipe: "osk toggle", "osk press <row> <col>").
 Text is typed with wtype when it is there (any keyboard layout), otherwise as US keys.
 
+While the console is on screen and a window on another screen has the keyboard
+($XDG_RUNTIME_DIR/aequalyn/console-up), nothing is typed into that window: the first press
+gives the keyboard back to the console (`qs ipc call console focus`).
+While the console's terminal is up ($XDG_RUNTIME_DIR/aequalyn/console-window: it has the keyboard)
+the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it.
+A button that was typed as a key is always let go again, even when the console went away in
+between (A on a game starts it): the key never stays held down, which would swallow the next Enter.
 The Guide button (the logo in the middle) opens and closes the console at any time, over a
 game too: `qs ipc call console toggle`. And whenever the controller is used, "pad" and the
 time are written to $XDG_RUNTIME_DIR/aequalyn/input (the shell writes "keys" there when the
@@ -40,6 +47,8 @@ except ImportError:
 
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "aequalyn")
 OPEN = os.path.join(RUN, "console-open")
+WINDOW = os.path.join(RUN, "console-window")
+UP = os.path.join(RUN, "console-up")
 INPUT = os.path.join(RUN, "input")
 PADNAME = os.path.join(RUN, "padname")
 OSK = os.path.join(RUN, "osk.json")
@@ -107,6 +116,16 @@ def console_open():
     return os.path.exists(OPEN)
 
 
+def console_up():
+    """the console is on screen but another window (on another screen) has the keyboard"""
+    return os.path.exists(UP)
+
+
+def window_open():
+    """the console's terminal is up: Y brings the on-screen keyboard over it"""
+    return os.path.exists(WINDOW)
+
+
 def axis(dev, code, value):
     """-1, 0 or 1: where a stick or the hat points"""
     if code in (E.ABS_HAT0X, E.ABS_HAT0Y):
@@ -165,6 +184,7 @@ class Pads:
         self.marked = 0     # when the controller's use was last written
         self.named = None   # the controller last used, as written to PADNAME
         self.osk = {"open": False, "shift": False, "symbols": False, "row": 1, "col": 0}
+        self.down = set()   # keys typed down by a held button, let go with it
         self.buf = ""
 
     # ---- devices ----
@@ -197,6 +217,15 @@ class Pads:
     def tap(self, key, down):
         self.kb.write(E.EV_KEY, key, 1 if down else 0)
         self.kb.syn()
+        if down:
+            self.down.add(key)
+        else:
+            self.down.discard(key)
+
+    def let_go(self):
+        """every key still held down goes up"""
+        for key in list(self.down):
+            self.tap(key, False)
 
     def press(self, key):
         self.tap(key, True)
@@ -338,8 +367,19 @@ class Pads:
                     subprocess.Popen(["qs", "ipc", "call", "console", "toggle"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
-            if not console_open() or ev.value == 2:
+            # a button let go whose key went down: up it goes, whoever has the screen now
+            if ev.value == 0 and ev.code in BUTTONS and BUTTONS[ev.code] in self.down:
+                self.tap(BUTTONS[ev.code], False)
                 return
+            if ev.value == 2:
+                return
+            if not console_open() and console_up() and not window_open() and ev.value == 1:
+                self.take_keys()
+                return
+            if not console_open():
+                # the console's terminal: only the on-screen keyboard (Y), and the controller on it
+                if not (window_open() and (self.osk["open"] or ev.code == E.BTN_NORTH)):
+                    return
             if self.osk["open"]:
                 if ev.value != 1:
                     if ev.code in (E.BTN_DPAD_UP, E.BTN_DPAD_DOWN, E.BTN_DPAD_LEFT, E.BTN_DPAD_RIGHT):
@@ -381,17 +421,29 @@ class Pads:
             if v:
                 self.mark()
                 self.name_pad(dev)
-            if not console_open():
+                if not console_open() and console_up() and not window_open():
+                    self.take_keys()
+                    return
+            if not (console_open() or (window_open() and self.osk["open"])):
                 self.held.clear()
                 return
             neg, pos = (E.KEY_LEFT, E.KEY_RIGHT) if ev.code in (E.ABS_X, E.ABS_HAT0X) else (E.KEY_UP, E.KEY_DOWN)
             self.direction(neg, v < 0)
             self.direction(pos, v > 0)
 
+    def take_keys(self):
+        """the console is on screen without the keyboard: it takes it back (once a second at most)"""
+        now = time.monotonic()
+        if now - getattr(self, "took", 0) < 1:
+            return
+        self.took = now
+        subprocess.Popen(["qs", "ipc", "call", "console", "focus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def repeat(self):
-        if not console_open():
+        if not console_open() and not (window_open() and self.osk["open"]):
             self.held.clear()
-            if self.osk["open"]:
+            self.let_go()
+            if self.osk["open"] and not window_open():
                 self.osk_toggle(False)   # a game has the screen: the keyboard goes
             return
         now = time.monotonic()
