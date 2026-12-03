@@ -21,6 +21,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
 - **launch** (shell): start apps from the launcher, the programs menu and the docks through aequalyn-launch, so a screen below scale 1 no longer shrinks them
@@ -30,6 +31,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the scale fixes to 0.0.22
 - **changelog** (core): bring 0.0.22 up to date with the day's work
 
 ## 0.0.21 - 2026-12-02
