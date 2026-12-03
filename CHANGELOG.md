@@ -21,10 +21,16 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **launch** (shell): start apps from the launcher, the programs menu and the docks through aequalyn-launch, so a screen below scale 1 no longer shrinks them
 - **atelier** (shell): load only the slices in sight on niri and labwc too
 - **atelier** (shell): load only the slices in sight, so a folder of hundreds of wallpapers no longer freezes the picker
 - **apply** (installer): write 0.0 as the release when the source has no VERSION, as 0.1.0 is not released yet
+
+### Documentation
+
+- **changelog** (core): bring 0.0.22 up to date with the day's work
 
 ## 0.0.21 - 2026-12-02
 
