@@ -1,28 +1,34 @@
 #!/usr/bin/env python3
-"""aequalyn-game -- the games of the gaming session, and its two slots.
+"""aequalyn-game -- the games of the gaming session, its five slots and its five apps.
 
     aequalyn-game list [--json]         the games installed: Steam's, Lutris's, Heroic's, the
                                         Minecraft instances of Prism Launcher, PolyMC and MultiMC,
                                         the game launchers (Sober for Roblox, Minecraft's, ...) and
                                         every app filed as a game
-    aequalyn-game run <id> [slot]       start a game on a free slot (1 or 2), on its own workspace
+    aequalyn-game run <id> [slot]       start a game or launcher on a free slot (1 to 5), on its own workspace
     aequalyn-game run -- <command...>   start any command as a game
     aequalyn-game focus <slot>          show the game in that slot (the console hides)
     aequalyn-game resume                show the game shown last, if one still runs
     aequalyn-game close <slot>          end the game in that slot; one that has not shown yet is
                                         given up at once, its slot freed
     aequalyn-game state [--json]        what runs in each slot
-    aequalyn-game screen [auto|<name>] [--mirror on|off]
+    aequalyn-game screen [auto|<name>] [--mirror on|off] [--split on|off]
                                         the screen the console and the games are on, or every
-                                        screen showing it (--apply rewrites it for the screens there are)
+                                        screen showing it, and with two screens or more the apps
+                                        on another one (--apply rewrites it for the screens there are)
     aequalyn-game apps [--json]         every app, for the console's Applications tab
     aequalyn-game app <desktop-id>      show an app over the console: its window, or started
-    aequalyn-game cycle next|prev       the next or previous app window on the console's workspace
+                                        (five apps at once: a sixth waits for one to close)
+    aequalyn-game window focus|close <address>
+                                        show or close an open app's window (the console's Playing tab)
+    aequalyn-game cycle next|prev       the next or previous app window on the apps' workspace
 
 A game of Steam, Lutris, Heroic or a Minecraft launcher is started through its launcher, which
 already knows how, and followed by what it runs. A Minecraft launcher of its own (one that is not
 a launcher's instance) hands itself over, from its loader to the launcher, then to the game: it
-holds its slot while anything it started runs, until the launcher is closed. Any other game runs
+holds its slot while anything it started runs, until the launcher is closed. Five games and
+launchers run at once, each on its workspace (1 to 5); the console's own is 6, where the apps
+open too, unless the apps are put on another screen: their workspace (7) is then there. Any other game runs
 in gamescope (full screen, at the screen's size), when it is installed; a ROM in a system's
 folder (~/Games/ROMs/psp, ps2, ps1, gc, wii) runs in the emulator installed for it. While a game
 started through Steam, Lutris or Heroic runs, the launcher's own window is kept out of sight. `run` stays until
@@ -33,7 +39,10 @@ import configparser, fcntl, json, os, re, shlex, shutil, signal, sqlite3, subpro
 from urllib.parse import quote
 from contextlib import contextmanager
 
-SLOTS = ("1", "2")
+SLOTS = ("1", "2", "3", "4", "5")
+CONSOLE_WS = "6"       # the console's own workspace, under its layer: the apps open on it too
+APPS_WS = "7"          # the apps' workspace, on another screen, when they are put there
+MAX_APPS = 5
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "aequalyn")
 STATE = os.path.join(RUN, "games.json")
 HOME = os.path.expanduser("~")
@@ -546,8 +555,9 @@ def bring_back(desktop_id, slot):
 
 # ---- the screens ---------------------------------------------------------------------------
 # The gaming session's screen: the one the console and the games are on, or every screen
-# showing the same picture. Kept in ~/.config/aequalyn/gaming.json ({"screen": name or "",
-# "mirror": bool}), written out as ~/.config/aequalyn/gaming-screens.lua, which the session's
+# showing the same picture, and with two screens or more the apps on another one. Kept in
+# ~/.config/aequalyn/gaming.json ({"screen": name or "", "mirror": bool, "split": bool}),
+# written out as ~/.config/aequalyn/gaming-screens.lua, which the session's
 # Hyprland config loads after the desktop's monitors: each screen at scale 1 (a console is
 # read from a couch, and launchers and apps draw sharp at their own size), the slots and the
 # console's workspace on the screen picked, and the others showing it when mirrored.
@@ -559,7 +569,7 @@ SCREENS_LUA = os.path.join(CONF, "gaming-screens.lua")
 def gaming_conf():
     c = read_json(GAMING_CONF)
     c = c if isinstance(c, dict) else {}
-    return {"screen": str(c.get("screen") or ""), "mirror": bool(c.get("mirror"))}
+    return {"screen": str(c.get("screen") or ""), "mirror": bool(c.get("mirror")), "split": bool(c.get("split"))}
 
 
 def monitors_all():
@@ -575,8 +585,26 @@ def main_screen(mons, conf):
     return conf["screen"] if conf["screen"] in names else (names[0] if names else "")
 
 
+def apps_screen(mons, conf):
+    """the screen the apps are on: another than the console's, when they are put apart and
+    there is one (and the screens are not mirrored); "" when they share the console's"""
+    if not conf["split"] or conf["mirror"]:
+        return ""
+    main = main_screen(mons, conf)
+    return next((m.get("name") for m in mons if m.get("name") and m.get("name") != main), "")
+
+
+def apps_ws():
+    """the workspace an app opens on: the apps' own on the other screen, or the console's"""
+    conf = gaming_conf()
+    if not conf["split"] or conf["mirror"]:
+        return CONSOLE_WS
+    return APPS_WS if apps_screen(monitors_all(), conf) else CONSOLE_WS
+
+
 def screens_lua(mons, conf):
     main = main_screen(mons, conf)
+    other = apps_screen(mons, conf)
     lines = ["-- Written by aequalyn-game screen: the gaming session's screens (~/.config/aequalyn/gaming.json).",
              "-- Rewritten when the screens or the choice change; changes made here do not last."]
     q = lambda v: json.dumps(str(v))
@@ -588,22 +616,26 @@ def screens_lua(mons, conf):
             spec += ", mirror = " + q(main)
         lines.append("pcall(hl.monitor, { %s })" % spec)
     if main:
-        lines.append("for n = 1, 3 do pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true, monitor = %s }) end" % q(main))
+        lines.append("for n = 1, %s do pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true, monitor = %s }) end"
+                     % (CONSOLE_WS, q(main)))
+        lines.append("pcall(hl.workspace_rule, { workspace = %s, persistent = true, monitor = %s })" % (q(APPS_WS), q(other or main)))
     return "\n".join(lines) + "\n"
 
 
 def screen(argv):
-    """screen [--apply] [auto|<name>] [--mirror on|off]: pick the screen, write the Lua out and,
-    in the gaming session, reload Hyprland and bring the slots to it when anything changed"""
+    """screen [--apply] [auto|<name>] [--mirror on|off] [--split on|off]: pick the screen, write
+    the Lua out and, in the gaming session, reload Hyprland and bring the slots to it (and the
+    apps to theirs) when anything changed"""
     conf = gaming_conf()
     args = [a for a in argv if a != "--apply"]
-    if "--mirror" in args:
-        i = args.index("--mirror")
-        val = args[i + 1] if i + 1 < len(args) else ""
-        if val not in ("on", "off"):
-            raise SystemExit("screen --mirror on|off")
-        conf["mirror"] = val == "on"
-        del args[i:i + 2]
+    for flag, key in (("--mirror", "mirror"), ("--split", "split")):
+        if flag in args:
+            i = args.index(flag)
+            val = args[i + 1] if i + 1 < len(args) else ""
+            if val not in ("on", "off"):
+                raise SystemExit("screen %s on|off" % flag)
+            conf[key] = val == "on"
+            del args[i:i + 2]
     if args:
         conf["screen"] = "" if args[0] == "auto" else args[0]
     if argv and argv != ["--apply"]:
@@ -611,7 +643,8 @@ def screen(argv):
         write_file(GAMING_CONF, json.dumps(conf, indent=2) + "\n")
     mons = monitors_all()
     if not mons or not argv:
-        print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf))))
+        print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf),
+                              apps=apps_screen(mons, conf))))
         return 0
     text = screens_lua(mons, conf)
     try:
@@ -633,14 +666,22 @@ def screen(argv):
             os.makedirs(RUN, exist_ok=True)
             write_file(stamp, "%d\n" % time.time())
             quiet(["hyprctl", "reload"])
-            main = main_screen(monitors_all() or mons, conf)
-            for n in ("1", "2", "3"):
+            now = monitors_all() or mons
+            main, other = main_screen(now, conf), apps_screen(now, conf)
+            for n in SLOTS + (CONSOLE_WS, APPS_WS):
                 show_workspace(n)
-                dispatch('hl.dsp.workspace.move({ monitor = "%s" })' % main)
+                dispatch('hl.dsp.workspace.move({ monitor = "%s" })' % (other if n == APPS_WS and other else main))
+            # the apps open follow: to their own screen, or back to the console's
+            there, gone = (APPS_WS, CONSOLE_WS) if other else (CONSOLE_WS, APPS_WS)
+            for c in windows_of(lambda c: ws_name(c) == gone and is_app_window(c)):
+                move_window(c.get("address"), there)
             with state() as s:
                 last = s.get("last") if s.get("last") in s["slots"] else None
-            show_workspace(last or "3")
-    print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf))))
+            if other:
+                show_workspace(APPS_WS)
+            show_workspace(last or CONSOLE_WS)
+    print(json.dumps(dict(conf, screens=[m.get("name") for m in mons], main=main_screen(mons, conf),
+                          apps=apps_screen(mons, conf))))
     return 0
 
 
@@ -805,19 +846,56 @@ def app_windows(desktop_id, e):
                       or str(c.get("initialClass") or "").lower() in want)
 
 
+def ws_name(c):
+    return str((c.get("workspace") or {}).get("name") or "")
+
+
+def is_app_window(c):
+    """a window of an app the console opened: not Steam's (a launcher), not the console's terminal"""
+    cls = str(c.get("class") or "").lower()
+    return (c.get("mapped") is not False and bool(c.get("address"))
+            and cls not in ("steam", "steamwebhelper", "aequalyn-console-terminal")
+            and not re.match(r"^(steam_app_|gamescope)", cls))   # a game Steam started from its own window
+
+
+def open_apps():
+    """the apps open, a window each (the one used last), on the apps' workspace and the
+    console's: [{address, class, name, workspace}]"""
+    seen, out = set(), []
+    wins = windows_of(lambda c: ws_name(c) in (CONSOLE_WS, APPS_WS) and is_app_window(c))
+    wins.sort(key=lambda c: c.get("focusHistoryID", 999) if c.get("focusHistoryID", -1) >= 0 else 999)
+    for c in wins:
+        cls = str(c.get("class") or c.get("initialClass") or "").lower()
+        if cls in seen:
+            continue
+        seen.add(cls)
+        out.append({"address": str(c.get("address")), "class": cls, "workspace": ws_name(c),
+                    "name": str(c.get("initialTitle") or c.get("title") or cls)})
+    out.sort(key=lambda a: a["address"])
+    return out
+
+
 def open_app(desktop_id):
-    """an app, on the console's workspace (3): its window if it runs, else started there"""
+    """an app, on the apps' workspace (the console's, or its own on the other screen): its
+    window if it runs, else started there; with five apps open a sixth waits for one to close.
+    Steam is a launcher: it stays on the console's screen, where its games come up."""
     e = entry_of(desktop_id)
     cmd = exec_of(desktop_id)
     if not e or not cmd:
         raise SystemExit("no such app: " + desktop_id)
-    show_workspace("3")
+    ws = CONSOLE_WS if desktop_id in STEAM_DESKTOP else apps_ws()
     # its main window first (Steam's is titled Steam; its dialogs are not)
     wins = sorted(app_windows(desktop_id, e), key=lambda c: str(c.get("title") or "") != e.get("Name", ""))
+    if not wins and desktop_id not in STEAM_DESKTOP and len(open_apps()) >= MAX_APPS:
+        print("five apps are open: close one first", file=sys.stderr)
+        console("show")
+        quiet(["qs", "ipc", "call", "console", "say", "Five apps are open: close one first (Playing, then X on it)"])
+        return 4
+    show_workspace(ws)
     if wins:
         w = wins[0]
-        if str((w.get("workspace") or {}).get("name") or "") != "3":
-            move_window(w.get("address"), "3")
+        if ws_name(w) != ws:
+            move_window(w.get("address"), ws)
         dispatch('hl.dsp.focus({ window = "address:%s" })' % w.get("address"))
         return 0
     cwd = e.get("Path") or None
@@ -826,10 +904,26 @@ def open_app(desktop_id):
     return 0
 
 
+def window(action, address):
+    """focus or close an open app's window, by its address (the console's Playing tab)"""
+    if not re.fullmatch(r"0x[0-9a-fA-F]+", address or ""):
+        raise SystemExit("window focus|close <address>")
+    if not any(a["address"] == address for a in open_apps()):
+        return 1
+    if action == "close":
+        dispatch('hl.dsp.window.close({ window = "address:%s" })' % address)
+        return 0
+    w = next(iter(windows_of(lambda c: str(c.get("address")) == address)), None)
+    show_workspace(ws_name(w) if w else apps_ws())
+    dispatch('hl.dsp.focus({ window = "address:%s" })' % address)
+    return 0
+
+
 def cycle(step):
-    """the next (step 1) or previous (-1) app window on the console's workspace (3), focused and
+    """the next (step 1) or previous (-1) app window on the apps' workspace, focused and
     brought to the front: LB and RB while the console has stepped aside for an app"""
-    wins = windows_of(lambda c: str((c.get("workspace") or {}).get("name") or "") == "3"
+    ws = apps_ws()
+    wins = windows_of(lambda c: ws_name(c) == ws
                       and c.get("mapped") is not False and c.get("hidden") is not True and c.get("address"))
     if len(wins) < 2:
         return 0
@@ -969,7 +1063,7 @@ def run(gid, cmd, follow, wanted=None, name=None):
     with state() as s:
         slot = free_slot(s, wanted)
         if not slot:
-            print("both slots are in use: close a game first" if not wanted else f"slot {wanted} is in use", file=sys.stderr)
+            print("every slot is in use: close a game first" if not wanted else f"slot {wanted} is in use", file=sys.stderr)
             return 3
         # the slot is taken at once, by this process, so two starts cannot both take it
         s["slots"][slot] = {"id": gid, "name": name or gid, "pid": os.getpid(), "started": int(time.time())}
@@ -1018,7 +1112,7 @@ def run(gid, cmd, follow, wanted=None, name=None):
         if other:
             show_workspace(other)
         else:
-            show_workspace("3")
+            show_workspace(CONSOLE_WS)
         console("show")
         if follow and code:
             quiet(["qs", "ipc", "call", "console", "say", (name or "The game") + " did not start"])
@@ -1336,6 +1430,7 @@ def main(argv):
     if cmd == "state":
         with state() as s:
             out = {"slots": s["slots"], "last": s.get("last") if s.get("last") in s["slots"] else None}
+        out["apps"] = open_apps()
         print(json.dumps(out) if as_json else "\n".join(f'{k}\t{v["name"]}' for k, v in sorted(out["slots"].items())))
         return 0
     if cmd == "run":
@@ -1367,6 +1462,8 @@ def main(argv):
         return 0
     if cmd == "app" and rest:
         return open_app(rest[0])
+    if cmd == "window" and len(rest) == 2 and rest[0] in ("focus", "close"):
+        return window(rest[0], rest[1])
     if cmd == "cycle" and rest and rest[0] in ("next", "prev"):
         return cycle(1 if rest[0] == "next" else -1)
     print(__doc__.strip(), file=sys.stderr)

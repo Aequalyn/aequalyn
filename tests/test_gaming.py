@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""python3 tests/test_gaming.py -- the gaming session: its games, its two slots, its session"""
+"""python3 tests/test_gaming.py -- the gaming session: its games, its five slots, its session"""
 import json, os, pathlib, subprocess, sys, tempfile, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -57,24 +57,38 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(games[1]["art"].endswith("620_library_600x900.jpg"), "a Steam game has its cover")
     ok(games[0]["icon"] == "kart", "an app has its icon")
 
-    # two games at once, a third refused
+    # five games at once, a sixth refused
     a = subprocess.Popen([sys.executable, str(GAME), "run", "--", "sleep", "30"], env=env)
     b = subprocess.Popen([sys.executable, str(GAME), "run", "--", "sleep", "30"], env=env)
-    for _ in range(50):
-        st = json.loads(game("state", "--json").stdout)
-        if len(st["slots"]) == 2 and all("child" in g for g in st["slots"].values()):
+    for _ in range(100):
+        if len(json.loads(game("state", "--json").stdout)["slots"]) == 2:
             break
         time.sleep(0.1)
-    ok(sorted(st["slots"]) == ["1", "2"], f"two games, a slot each: {st}")
-    third = game("run", "--", "sleep", "1")
-    ok(third.returncode == 3 and "both slots" in third.stderr, "a third game waits for a free slot")
+    more = [subprocess.Popen([sys.executable, str(GAME), "run", "--", "sleep", "30"], env=env) for _ in range(3)]
+    for _ in range(100):
+        st = json.loads(game("state", "--json").stdout)
+        if len(st["slots"]) == 5 and all("child" in g for g in st["slots"].values()):
+            break
+        time.sleep(0.1)
+    ok(sorted(st["slots"]) == ["1", "2", "3", "4", "5"], f"five games, a slot each: {st}")
+    sixth = game("run", "--", "sleep", "1")
+    ok(sixth.returncode == 3 and "every slot" in sixth.stderr, "a sixth game waits for a free slot")
     calls = log.read_text()
-    ok('hyprctl dispatch hl.dsp.focus({ workspace = "1" })' in calls and 'workspace = "2"' in calls, "each on its own workspace")
+    ok(all('hyprctl dispatch hl.dsp.focus({ workspace = "%d" })' % n in calls for n in range(1, 6)), "each on its own workspace")
     ok("gamescope -f -W 2560 -H 1440 -w 2560 -h 1440 -- sleep 30" in calls, "a game runs in gamescope at the screen's own pixels, whatever its scale")
     ok("qs ipc call console hide" in calls, "the console steps aside for the game")
 
     ok(game("focus", "2").returncode == 0 and json.loads(game("state", "--json").stdout)["last"] == "2", "a slot is shown")
-    ok(game("focus", "3").returncode == 1, "there is no third slot")
+    ok(game("focus", "6").returncode == 1, "there is no sixth slot")
+    mine = {p_.pid for p_ in more}
+    for slot, g_ in list(st["slots"].items()):
+        if g_["pid"] in mine:
+            game("close", slot)
+    for p_ in more:
+        p_.wait(timeout=10)
+    st = json.loads(game("state", "--json").stdout)
+    ok(len(st["slots"]) == 2 and {g_["pid"] for g_ in st["slots"].values()} == {a.pid, b.pid}, "closed, their slots are free")
+    ok(sorted(st["slots"]) == ["1", "2"], "the first two are in slots 1 and 2")
 
     # the game in slot 1 ends: the console comes back over the other one
     log.write_text("")
@@ -451,5 +465,49 @@ if evdev:
         except OSError:
             pass
         a.close(); b.close()
+# the screens: the apps on another screen, when there is one; five apps at once
+import importlib.util as _ilu
+from importlib.machinery import SourceFileLoader as _SFL
+_l = _SFL("aequalyn_game", str(GAME))
+g = _ilu.module_from_spec(_ilu.spec_from_loader("aequalyn_game", _l)); _l.exec_module(g)
+two = [{"name": "DP-1", "width": 2560, "height": 1440, "refreshRate": 144}, {"name": "HDMI-A-1", "width": 1920, "height": 1080, "refreshRate": 60}]
+one = two[:1]
+conf = {"screen": "", "mirror": False, "split": True}
+lua = g.screens_lua(two, conf)
+ok('for n = 1, 6 do pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true, monitor = "DP-1" })' in lua
+   and 'workspace = "7", persistent = true, monitor = "HDMI-A-1"' in lua, "split: the games and the console on one screen, the apps on the other")
+ok('workspace = "7", persistent = true, monitor = "DP-1"' in g.screens_lua(one, conf), "one screen: the apps stay with the console")
+ok('workspace = "7", persistent = true, monitor = "DP-1"' in g.screens_lua(two, dict(conf, split=False)), "not split: the same as one screen")
+ok(g.apps_screen(two, dict(conf, mirror=True)) == "" and g.apps_screen(two, dict(conf, screen="HDMI-A-1")) == "DP-1",
+   "mirrored there is no other screen; the apps go to whichever is not the console's")
+calls_, wins_ = [], []
+g.dispatch = calls_.append
+g.quiet = lambda cmd: calls_.append(" ".join(cmd))
+g.monitors_all = lambda: two
+g.gaming_conf = lambda: dict(conf)
+g.windows_of = lambda pred: [c for c in wins_ if pred(c)]
+g.entry_of = lambda i: {"Name": i, "Exec": i}
+g.exec_of = lambda i: ["true"]
+win = lambda n, cls, ws: {"address": "0x%x" % n, "class": cls, "title": cls, "workspace": {"name": ws}, "mapped": True}
+wins_[:] = [win(1, "firefox", "7"), win(2, "discord", "7"), win(3, "spotify", "6"), win(4, "steam", "6"),
+            win(5, "aequalyn-console-terminal", "6"), win(6, "steam_app_620", "6"), win(7, "firefox", "7")]
+ok([a["class"] for a in g.open_apps()] == ["firefox", "discord", "spotify"], "the apps open: one each, never Steam, the terminal or a game")
+ok(g.apps_ws() == "7", "split with two screens: the apps' own workspace")
+g.subprocess = type("S", (), {"Popen": staticmethod(lambda *a, **k: calls_.append("started")), "DEVNULL": None})
+calls_.clear(); ok(g.open_app("kodi.desktop") == 0 and 'hl.dsp.focus({ workspace = "7" })' in calls_ and "started" in calls_,
+                   "an app opens on the other screen")
+wins_ += [win(8, "kodi", "7"), win(9, "gimp", "7")]
+calls_.clear(); ok(g.open_app("vlc.desktop") == 4 and "started" not in calls_ and any("Five apps" in c for c in calls_),
+                   "a sixth app waits for one to close")
+calls_.clear(); ok(g.open_app("firefox.desktop") == 0 and any("address:0x1" in c for c in calls_), "an app open already is shown")
+calls_.clear(); ok(g.open_app("steam.desktop") == 0 and 'hl.dsp.focus({ workspace = "6" })' in calls_, "Steam stays on the console's screen")
+calls_.clear(); ok(g.window("close", "0x2") == 0 and calls_ == ['hl.dsp.window.close({ window = "address:0x2" })'], "an app is closed from the Playing tab")
+ok(g.window("close", "0x4") == 1, "only an app's window")
+try:
+    g.window("focus", "0x1; rm"); ok(False, "an address is checked")
+except SystemExit:
+    pass
+g.gaming_conf = lambda: dict(conf, split=False)
+ok(g.apps_ws() == "6", "not split: the console's workspace")
 print("gaming:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

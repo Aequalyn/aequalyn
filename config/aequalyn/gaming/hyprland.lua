@@ -4,7 +4,8 @@
 -- the desktop's screens, look, colours, environment and input (the files under
 -- ~/.config/hypr), and replaces the rest: no bar, dock or tiling, a full-screen console
 -- (the shell's console plugin) and games that each run in gamescope, full screen, on a
--- workspace of their own (aequalyn-game): two at once, 1 and 2, the console over them.
+-- workspace of their own (aequalyn-game): five at once, 1 to 5, the console over them on 6,
+-- the apps on 6 too, or on 7 on another screen when they are put there.
 --
 -- Updates replace this file. Your own changes go in ~/.config/aequalyn/gaming-user.lua,
 -- loaded last.
@@ -43,8 +44,9 @@ pcall(hl.config, {
 -- (the controller types through a keyboard), and comes back when the mouse moves
 pcall(hl.config, { cursor = { inactive_timeout = 3, hide_on_key_press = true } })
 
--- the two game slots, and the console's own workspace under them
-for n = 1, 3 do
+-- the five game slots, the console's own workspace under them (6) and the apps' own (7),
+-- which aequalyn-game screen puts on another screen when the apps are put there
+for n = 1, 7 do
     pcall(hl.workspace_rule, { workspace = tostring(n), persistent = true })
 end
 
@@ -101,8 +103,9 @@ pcall(hl.on, "monitor.removed", function() hl.exec_cmd("python3 " .. HOME .. "/.
 local M = "SUPER"
 hl.bind(M .. " + TAB",      hl.dsp.exec_cmd("qs ipc call console toggle"))
 hl.bind(M .. " + ESCAPE",   hl.dsp.exec_cmd("qs ipc call console toggle"))
-hl.bind(M .. " + 1",        hl.dsp.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game focus 1"))
-hl.bind(M .. " + 2",        hl.dsp.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game focus 2"))
+for n = 1, 5 do
+    hl.bind(M .. " + " .. n, hl.dsp.exec_cmd("python3 " .. HOME .. "/.local/bin/aequalyn-game focus " .. n))
+end
 hl.bind(M .. " + Q",        hl.dsp.window.close())
 hl.bind(M .. " + COMMA",    hl.dsp.exec_cmd("qs ipc call aequalyn settings"))
 hl.bind(M .. " + SHIFT + E", hl.dsp.exec_cmd("bash " .. HOME .. "/.local/bin/aequalyn-logout"))
