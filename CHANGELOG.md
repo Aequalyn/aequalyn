@@ -38,6 +38,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **pad** (core): switch apps with the session's own aequalyn-game rather than a system copy that can be an update behind
 - **pad** (core): type each button as a whole key so a controller dropping out mid-press can never leave Enter held
 - **gaming** (core): make Minecraft full screen whichever launcher starts it
 - **pad** (core): let go of every key it pressed, type only while the console has the keyboard and bring the on-screen keyboard over its terminal
@@ -62,6 +63,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the five slots, the apps on the other screen and the controller's pointer over apps to 0.0.22
 - **readme** (core): describe the five slots, the apps on the other screen and the controller's pointer over apps
 - **changelog** (core): add the pad's on-screen keyboard for apps' text fields to 0.0.22
 - **changelog** (core): add the Big Picture and shut down safety fix to 0.0.22
