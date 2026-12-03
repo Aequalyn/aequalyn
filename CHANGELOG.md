@@ -7,15 +7,24 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **keybinds** (core): open the welcome guide with Super + Alt + H
+- **version** (core): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
 - **gaming** (core): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
 - **pad** (core): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
+- **welcome** (shell): add a getting-started guide laid out like the installer, shown at the first login and on Super + Alt + H
+- **about** (shell): show the version installed instead of a fixed 0.1
 - **console** (shell): add an Applications tab of up to 30 apps, the battery, the screen settings and each controller's own button hints, with every card the size of a game's
+
+### Changed
+
+- **site** (site): lead with the aequalyn word mark and the install paths, list the Market as rows and lanes, and flip themes with T and D
 
 ### Fixed
 
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
 - **atelier** (shell): load only the slices in sight on niri and labwc too
 - **atelier** (shell): load only the slices in sight, so a folder of hundreds of wallpapers no longer freezes the picker
+- **apply** (installer): write 0.0 as the release when the source has no VERSION, as 0.1.0 is not released yet
 
 ## 0.0.21 - 2026-12-02
 
