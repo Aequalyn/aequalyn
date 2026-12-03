@@ -194,8 +194,12 @@ shell showing only the console and what it opens (control center, Store, themes)
 
 - **Games**: Steam's and every app filed as a game. A game that is not Steam's runs in
   gamescope at the screen's size.
-- **Two at once**: each game gets a slot, 1 or 2, a workspace of its own. When a game
-  ends, the console comes back; when the console is closed, the game shown last comes back.
+- **Five at once**: each game or launcher gets a slot, 1 to 5, a workspace of its own. When
+  a game ends, the console comes back; when the console is closed, the game shown last comes
+  back. Five apps can be open as well; the Playing tab lists both, A shows one, X closes it.
+- **Apps on the other screen**: with two screens, Settings → Apps on the other screen keeps
+  the games on the console's screen and opens the apps on the other one. With one screen,
+  the apps show where the games do.
 - **The controller drives everything**: `aequalyn-pad` types its buttons as keys while the
   console is open (A Enter, B back, X close a game, LB/RB tabs), and the Guide button opens
   the console over a game. Bluetooth, Wi-Fi, sound, screens, theme and wallpaper are in
@@ -203,6 +207,10 @@ shell showing only the console and what it opens (control center, Store, themes)
 - **An on-screen keyboard**: Y opens it (or Settings → On-screen keyboard), over the console,
   the Store or the control center, and it types into what has the keyboard (a Wi-Fi password,
   a search). A chooses a key, B erases, X is a space, LB Shift, RB symbols, Start Enter.
+- **Apps with the controller**: over an app the left stick is the pointer, the right stick
+  scrolls, A clicks, X right-clicks, B is Escape and LB/RB switch apps. A click on a text field
+  (a browser's address bar, YouTube's search) brings the on-screen keyboard up at the foot of
+  that app's screen; Send types Enter.
 - **Controller, or keyboard and mouse**: the console shows the buttons of what you use and
   switches as soon as you pick up the other; the pointer hides until the mouse moves.
 
@@ -210,7 +218,8 @@ shell showing only the console and what it opens (control center, Store, themes)
 aequalyn-game list                 # the games it finds
 aequalyn-game run steam:620        # start one on a free slot
 aequalyn-game run -- supertuxkart  # any command, as a game
-aequalyn-game state                # what runs in each slot
+aequalyn-game state                # what runs in each slot, and the apps open
+aequalyn-game screen --split on    # the apps on the other screen (two screens)
 ```
 
 Keys for a keyboard: Super + Tab (or Escape) the console, Super + 1 / 2 a slot, Super + Q
