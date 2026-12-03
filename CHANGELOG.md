@@ -7,6 +7,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **pad** (core): run the terminal's command with A, name the on-screen keyboard's Enter key Send and switch apps with LB and RB
+- **gaming** (core): add aequalyn-game cycle to focus the next or previous app on the console's workspace
 - **gaming** (core): float the console's terminal so the console can put it inside its Settings tab
 - **labwc** (core): bind Alt or Super + Tab to the window switcher from its Shortcut setting, and labwc's own switcher when it is off
 - **niri** (core): leave Alt + Tab to the window switcher's own altscape.kdl, and to niri's switcher when it is off
@@ -17,6 +19,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **version** (core): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
 - **gaming** (core): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
 - **pad** (core): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
+- **console** (shell): tell the controller when an app has the screen so LB and RB can switch between the apps
 - **altscape** (shell): give niri and labwc Hyprland's full Alt + Tab window switcher, with its twelve layouts, Shift to go back, switch on release and Window switcher page
 - **monitors** (shell): give niri and labwc the same Super + O monitor manager and Screens page as Hyprland
 - **plume** (shell): bring the full cursor, its trails, halos, shake to find and looks to niri and labwc, the same as on Hyprland
@@ -38,6 +41,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **osk** (shell): name Start's key Send in the on-screen keyboard's hints
 - **console** (shell): take the keyboard back when a window that comes up under the console takes it
 - **console** (shell): open the terminal inside the Settings tab and share the keyboard with windows on other screens
 - **console** (shell): scroll the game slots inside their page and always give Enter to the list of the tab shown
@@ -52,6 +56,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the pad's whole-key typing to 0.0.22
 - **changelog** (core): add the gaming console fixes to 0.0.22
 - **changelog** (core): add the niri and labwc window switcher work to 0.0.22
 - **changelog** (core): add the niri and labwc cursor and Super + O work to 0.0.22
