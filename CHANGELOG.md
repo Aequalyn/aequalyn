@@ -26,16 +26,19 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Changed
 
+- **store** (shell): keep the installed list and the catalog when an open brings the same answer, so nothing showing them is rebuilt
 - **site** (site): lead with the aequalyn word mark and the install paths, list the Market as rows and lanes, and flip themes with T and D
 
 ### Fixed
 
+- **pad** (core): type each button as a whole key so a controller dropping out mid-press can never leave Enter held
 - **gaming** (core): make Minecraft full screen whichever launcher starts it
 - **pad** (core): let go of every key it pressed, type only while the console has the keyboard and bring the on-screen keyboard over its terminal
 - **labwc** (core): keep Keyboard shortcuts edits and run the theme helper from ~/.local/bin whenever rc.xml is rewritten
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **console** (shell): take the keyboard back when a window that comes up under the console takes it
 - **console** (shell): open the terminal inside the Settings tab and share the keyboard with windows on other screens
 - **console** (shell): scroll the game slots inside their page and always give Enter to the list of the tab shown
 - **labwc** (shell): run aequalyn-labwc-theme from ~/.local/bin where it is installed, so window and menu colours follow the theme
@@ -49,6 +52,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the gaming console fixes to 0.0.22
 - **changelog** (core): add the niri and labwc window switcher work to 0.0.22
 - **changelog** (core): add the niri and labwc cursor and Super + O work to 0.0.22
 - **changelog** (core): add the Chromium and title bar fixes to 0.0.22
