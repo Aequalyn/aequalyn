@@ -363,6 +363,27 @@ main() {
         fi
     fi
 
+    # The gaming session's controller reader runs the code it started with: started again, the
+    # same way and in the same session's environment, so an update made from inside the gaming
+    # session reaches the controller at once and not only at the next login.
+    _pad=$(pgrep -u "$RUN_UID" -f -x 'python3 [^ ]*/aequalyn-pad' 2>/dev/null | head -n1)
+    if [[ -n "$_pad" ]]; then
+        echo "==> restarting the controller"
+        step="restarting the controller"
+        _padenv=() _padcmd=()
+        mapfile -d '' _padenv < "/proc/$_pad/environ" 2>/dev/null || true
+        mapfile -d '' _padcmd < "/proc/$_pad/cmdline" 2>/dev/null || true
+        if (( ${#_padenv[@]} && ${#_padcmd[@]} )); then
+            kill -TERM "$_pad" 2>/dev/null || true
+            for _ in $(seq 1 25); do
+                kill -0 "$_pad" 2>/dev/null || break
+                sleep 0.2
+            done
+            kill -KILL "$_pad" 2>/dev/null || true
+            run_as_user env -i "${_padenv[@]}" setsid -f "${_padcmd[@]}" </dev/null >/dev/null 2>&1 || true
+        fi
+    fi
+
     echo "==> done: Aequalyn $(g "$AQ_ROOT" rev-parse --short HEAD 2>/dev/null || echo '?'), shell $(g "$SHELL_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')."
     echo "    Your settings are as you left them; a copy is in ~/.local/state/aequalyn/backups."
 }
