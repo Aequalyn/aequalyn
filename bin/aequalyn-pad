@@ -13,9 +13,9 @@ virtual keyboard:
 The on-screen keyboard types into whatever has the keyboard (a Wi-Fi password, the Store's
 search). While it is up, the controller moves on it instead:
 
-    D-pad, left stick   choose a key    A      type it         B       erase
+    D-pad, left stick   choose a key    A      type it         B       close it
     X                   space           Y      close it        Start   Enter
-    LB                  Shift           RB     letters / symbols
+    LB                  Shift           RB     letters / symbols    Select   erase
 
 The shell draws it ($XDG_RUNTIME_DIR/aequalyn/osk.json, written here) and a click on a key
 comes back through $XDG_RUNTIME_DIR/aequalyn/pad (a pipe: "osk toggle", "osk press <row> <col>").
@@ -34,10 +34,10 @@ game, not Steam, which use LB and RB themselves) the controller is a pointer, on
     right stick         scroll             B      Escape           D-pad   arrows
     LB / RB             the previous and next app                  Y       the on-screen keyboard
 
-and the on-screen keyboard comes up by itself, at the foot of the app's screen, when a text field
-of the app takes the keyboard (a click on a browser's address bar, YouTube's search: the Wayland
-input-method protocol says so), and goes again when the field lets it go; Send on it (or Start)
-sends what was typed.
+and the on-screen keyboard comes up, at the foot of the app's screen, when A clicks a text field
+of the app (a browser's address bar, YouTube's search: the Wayland input-method protocol says
+it has the keyboard), not when a page puts the cursor in one as it loads; it goes again when the
+field lets the keyboard go, or with B. Send on it (or Start) sends what was typed.
 A button is typed as a whole key (down and up) as it goes down, so the virtual keyboard never
 holds one: a controller that drops out mid-press (Bluetooth, a battery) can not leave Enter held,
 which swallowed the keyboard's own Enter. Held, the directions and Select (Backspace) repeat.
@@ -65,6 +65,7 @@ UP = os.path.join(RUN, "console-up")
 APPS = os.path.join(RUN, "console-apps")
 INPUT = os.path.join(RUN, "input")
 PADNAME = os.path.join(RUN, "padname")
+FIELDS = os.path.join(RUN, "pad-fields")   # whether the apps' text fields are heard, and if not why
 OSK = os.path.join(RUN, "osk.json")
 FIFO = os.path.join(RUN, "pad")
 NAME = "Aequalyn controller keys"
@@ -76,6 +77,7 @@ LEAN = 0.15         # the sticks as a pointer: how far they must lean before it 
 SPEED = 1400        # the pointer's speed, in pixels a second, with the stick leaned all the way
 SCROLL = 14         # the right stick's scrolling, in notches of a wheel a second, all the way
 MOUSE_BUTTONS = (E.BTN_LEFT, E.BTN_RIGHT)
+CLICKED = 0.4       # after A clicks over an app: when to look whether a text field has the keyboard
 
 BUTTONS = {
     E.BTN_SOUTH: E.KEY_ENTER, E.BTN_EAST: E.KEY_ESC, E.BTN_WEST: E.KEY_X,
@@ -310,8 +312,10 @@ class Pads:
         self.fifo = self.open_fifo()
         try:
             self.fields = Fields()
-        except OSError:
+            self.tell_fields("listening")
+        except OSError as e:
             self.fields = None   # no compositor to ask: Y still brings the keyboard
+            self.tell_fields("off: %s" % e)
 
     def reset(self):
         """the state, apart from the devices (tests start here)"""
@@ -328,6 +332,8 @@ class Pads:
         self.holding = {}   # a controller button held -> the mouse button it holds down
         self.rest = [0.0, 0.0, 0.0, 0.0]   # what is left of a pixel, a notch: x, y, wheel, sideways
         self.glided = 0.0   # when the pointer last moved
+        self.typing = False # an app's text field has the keyboard (the input method says so)
+        self.look_at = 0.0  # when to look whether A clicked a text field (0: no click to look at)
         self.buf = ""
 
     # ---- devices ----
@@ -482,16 +488,24 @@ class Pads:
             self.osk_press(int(words[2]), int(words[3]))
 
     def field(self, on):
-        """an app's text field took the keyboard (on) or let it go: the on-screen keyboard
-        comes up for it, over an app only (never over a game or the console), and goes with it"""
-        if on:
-            if apps_open() and not console_open() and not window_open() and not self.osk["open"]:
-                self.osk_toggle(True)
-                self.auto = True
-        elif self.auto:
+        """an app's text field took the keyboard (on) or let it go. Taking it brings nothing by
+        itself (a page puts the cursor in its search box as it loads): A clicking one does (see
+        clicked). Letting it go takes the keyboard that came up for it away."""
+        self.typing = on
+        if not on and self.auto:
             if self.osk["open"]:
                 self.osk_toggle(False)
             self.auto = False
+
+    def clicked(self):
+        """a moment after A clicked over an app: a text field has the keyboard (the one clicked:
+        a click anywhere else takes the keyboard from a field) brings the on-screen keyboard, over
+        an app only (never over a game or the console)"""
+        self.look_at = 0.0
+        if (self.typing and apps_open() and not console_open() and not window_open()
+                and not self.osk["open"]):
+            self.osk_toggle(True)
+            self.auto = True
 
     def read_fields(self):
         try:
@@ -499,12 +513,20 @@ class Pads:
                 self.field(on)
         except BlockingIOError:
             return
-        except (OSError, ValueError, struct.error):
+        except (OSError, ValueError, struct.error) as e:
             try:
                 self.fields.sock.close()
             except OSError:
                 pass
             self.fields = None
+            self.tell_fields("off: %s" % e)
+
+    def tell_fields(self, text):
+        """written down for whoever wonders why a text field brings no keyboard"""
+        try:
+            write_atomic(FIELDS, "%s\n" % text)
+        except OSError:
+            pass
 
     def read_fifo(self):
         try:
@@ -599,6 +621,8 @@ class Pads:
                         button = E.BTN_LEFT if ev.code == E.BTN_SOUTH else E.BTN_RIGHT
                         self.tap(button, True)
                         self.holding[ev.code] = button
+                        if ev.code == E.BTN_SOUTH:
+                            self.look_at = time.monotonic() + CLICKED
                         return
                     if ev.code == E.BTN_EAST:
                         self.press(E.KEY_ESC)
@@ -619,6 +643,8 @@ class Pads:
                 elif ev.code == E.BTN_SOUTH:
                     self.osk_press()
                 elif ev.code == E.BTN_EAST:
+                    self.osk_toggle(False)       # B (Circle) closes it, as it goes back everywhere
+                elif ev.code == E.BTN_SELECT:
                     self.press(E.KEY_BACKSPACE)
                 elif ev.code == E.BTN_WEST:
                     self.type_text(" ")
@@ -687,6 +713,8 @@ class Pads:
         subprocess.Popen(["qs", "ipc", "call", "console", "focus"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def repeat(self):
+        if self.look_at and time.monotonic() >= self.look_at:
+            self.clicked()
         if self.pointing():
             self.glide()
         else:
