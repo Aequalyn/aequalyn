@@ -7,6 +7,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **labwc** (core): bind Alt or Super + Tab to the window switcher from its Shortcut setting, and labwc's own switcher when it is off
+- **niri** (core): leave Alt + Tab to the window switcher's own altscape.kdl, and to niri's switcher when it is off
 - **monitors** (core): list, apply live and keep the screens on niri and labwc for the full Super + O manager, restoring labwc's at login
 - **cursor** (core): write the cursor theme, size and hiding to niri's and labwc's own config and reload it live
 - **pointer** (core): add aequalyn-pointer, which reports the pointer's position on labwc through cursor capture and on niri through libinput anchored by screencopy
@@ -14,6 +16,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **version** (core): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
 - **gaming** (core): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
 - **pad** (core): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
+- **altscape** (shell): give niri and labwc Hyprland's full Alt + Tab window switcher, with its twelve layouts, Shift to go back, switch on release and Window switcher page
 - **monitors** (shell): give niri and labwc the same Super + O monitor manager and Screens page as Hyprland
 - **plume** (shell): bring the full cursor, its trails, halos, shake to find and looks to niri and labwc, the same as on Hyprland
 - **welcome** (shell): add a getting-started guide laid out like the installer, shown at the first login and on Super + Alt + H
@@ -26,9 +29,13 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **labwc** (core): keep Keyboard shortcuts edits and run the theme helper from ~/.local/bin whenever rc.xml is rewritten
 - **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
 - **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
 - **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+- **labwc** (shell): run aequalyn-labwc-theme from ~/.local/bin where it is installed, so window and menu colours follow the theme
+- **labwc** (shell): give every window an id of its own that survives others closing, and list new windows at once
+- **niri** (shell): keep the window list, focus and urgency current from niri's window events instead of only the first snapshot
 - **launch** (shell): start apps from the launcher, the programs menu and the docks through aequalyn-launch, so a screen below scale 1 no longer shrinks them
 - **atelier** (shell): load only the slices in sight on niri and labwc too
 - **atelier** (shell): load only the slices in sight, so a folder of hundreds of wallpapers no longer freezes the picker
@@ -37,9 +44,11 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the niri and labwc cursor and Super + O work to 0.0.22
 - **changelog** (core): add the Chromium and title bar fixes to 0.0.22
 - **changelog** (core): add the scale fixes to 0.0.22
 - **changelog** (core): bring 0.0.22 up to date with the day's work
+- **labwc** (shell): record that labwc has the full window switcher and what it cannot show there
 - **variants** (shell): record that niri and labwc now have the cursor effects and live screen changes
 
 ### Maintenance
