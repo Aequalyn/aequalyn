@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""aequalyn-launch -- start an app the right size, whatever the screen's scale.
+
+    aequalyn-launch [--cwd DIR] [--terminal] -- <command...>
+
+A screen scaled below 1 (0.75, 0.5) shows more, but every app on it is drawn smaller than it
+was made to be: small, thin text and cramped windows. The desktop (its launcher, docks and
+programs menu) starts apps through this, and on such a screen it scales the app back up by
+1 / scale, so the app looks as it would at 1 while the desktop keeps its scale:
+
+  - Electron and Chromium apps (Heroic, VS Code, Discord, Chromium, Vivaldi, ...):
+    --force-device-scale-factor
+  - Qt apps: QT_SCALE_FACTOR
+  - GTK apps: GDK_DPI_SCALE (their text, which their layout follows)
+
+At a scale of 1 or more the command runs as it is. X11 apps are made sharp by Hyprland
+itself (aequalyn/scale.lua). The scale is the focused screen's, asked of Hyprland, niri or
+labwc (wlr-randr). AEQUALYN_LAUNCH_DRY_RUN=1 prints what would run instead of running it.
+"""
+import json, os, re, shutil, subprocess, sys
+
+
+def run_json(cmd):
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout
+        return json.loads(out)
+    except Exception:
+        return None
+
+
+def screen_scale():
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
+        mons = run_json(["hyprctl", "monitors", "-j"]) or []
+        m = next((m for m in mons if m.get("focused")), None) or (mons[0] if mons else None)
+        if m and m.get("scale"):
+            return float(m["scale"])
+    if os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
+        o = run_json(["niri", "msg", "-j", "focused-output"]) or {}
+        s = (o.get("logical") or {}).get("scale")
+        if s:
+            return float(s)
+    if shutil.which("wlr-randr"):
+        outs = run_json(["wlr-randr", "--json"]) or []
+        on = [o for o in outs if o.get("enabled", True) and o.get("scale")]
+        if on:
+            return float(on[0]["scale"])
+    return 1.0
+
+
+# Electron and CEF apps whose starter does not sit beside Chromium's files (Discord's downloads
+# the app on its first start, Spotify's is CEF): known by name
+KNOWN = {"discord", "discord-ptb", "discord-canary", "Discord", "vesktop", "legcord", "slack", "spotify",
+         "obsidian", "signal-desktop", "element-desktop", "teams-for-linux", "code", "codium", "cursor",
+         "bitwarden", "bitwarden-desktop", "1password", "notion-app", "postman", "heroic", "lunarclient"}
+
+
+def is_chromium(argv0):
+    """an Electron or Chromium app: the binary beside Chromium's files, or a script that starts one"""
+    path = shutil.which(argv0) or argv0
+    try:
+        real = os.path.realpath(path)
+    except OSError:
+        return False
+    base = os.path.basename(real)
+    if base in KNOWN or os.path.basename(argv0) in KNOWN:
+        return True
+    marks = ("resources/app.asar", "chrome_100_percent.pak", "resources.pak", "v8_context_snapshot.bin")
+    # beside it, or where a small starter keeps the real one (/usr/bin/chromium -> /usr/lib/chromium)
+    for d in (os.path.dirname(real), "/usr/lib/" + base, "/opt/" + base):
+        if any(os.path.exists(os.path.join(d, m)) for m in marks):
+            return True
+    try:
+        with open(real, "rb") as f:
+            head = f.read(65536)
+    except OSError:
+        return False
+    if head.startswith(b"\x7fELF"):
+        return False
+    text = head.decode("utf-8", "replace")
+    return bool(re.search(r"\belectron\d*\b|\bchromium\b|\bgoogle-chrome\b|/opt/[\w.-]+/(chrome|vivaldi|brave|opera)\b|app\.asar", text))
+
+
+def terminal(cmd):
+    if shutil.which("xdg-terminal-exec"):
+        return ["xdg-terminal-exec", *cmd]
+    for t, flag in (("kitty", "-e"), ("foot", None), ("alacritty", "-e"), ("ghostty", "-e")):
+        if shutil.which(t):
+            return [t, *([flag] if flag else []), *cmd]
+    return cmd
+
+
+def main(argv):
+    cwd, term = None, False
+    while argv and argv[0] != "--":
+        a = argv.pop(0)
+        if a == "--cwd" and argv:
+            cwd = argv.pop(0)
+        elif a == "--terminal":
+            term = True
+        elif a in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        else:
+            argv.insert(0, a)
+            break
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    # the field codes of a desktop entry (%f, %U, ...) stand for files: started without
+    cmd = [a for a in argv if not re.fullmatch(r"%[a-zA-Z%]", a)]
+    if not cmd:
+        print("aequalyn-launch: no command", file=sys.stderr)
+        return 2
+    env = dict(os.environ)
+    scale = screen_scale()
+    if 0 < scale < 0.995:
+        f = round(1.0 / scale, 4)
+        if is_chromium(cmd[0]):
+            cmd = [cmd[0], "--force-device-scale-factor=%s" % f, *cmd[1:]]
+        else:
+            env["QT_SCALE_FACTOR"] = str(f)
+            env["GDK_DPI_SCALE"] = str(f)
+    if term:
+        cmd = terminal(cmd)
+    if os.environ.get("AEQUALYN_LAUNCH_DRY_RUN") == "1":
+        extra = {k: env[k] for k in ("QT_SCALE_FACTOR", "GDK_DPI_SCALE") if env.get(k) != os.environ.get(k)}
+        print(json.dumps({"scale": scale, "env": extra, "cmd": cmd, "cwd": cwd}))
+        return 0
+    if cwd and os.path.isdir(cwd):
+        os.chdir(cwd)
+    try:
+        os.execvpe(cmd[0], cmd, env)
+    except OSError as e:
+        print(f"aequalyn-launch: {cmd[0]}: {e}", file=sys.stderr)
+        return 127
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -49,6 +49,7 @@ pcall(dofile, (os.getenv("HOME") or "") .. "/.config/hypr/monitors.lua")
 -- them even though Lua caches modules).
 include("aequalyn/clipboard.lua")
 include("aequalyn/look.lua")
+include("aequalyn/scale.lua")            -- apps the right size at any screen scale
 include("aequalyn/layouts.lua")            -- 33 window layouts (geometry.lua)
 include("aequalyn/workspace-layouts.lua")  -- per-workspace choices (aequalyn-layout)
 include("aequalyn/colors.lua")

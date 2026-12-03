@@ -349,9 +349,15 @@ fi
 #     modules are part of Aequalyn, not something people tune by hand (that's user.lua):
 #     keep them current, and reload Hyprland so the running session uses them.
 if [[ "$SKIP_HYPR" -eq 1 && -d "$TARGET/.config/hypr/aequalyn" ]]; then
-    for f in geometry.lua layouts.lua floating.lua keys.lua tiles.lua; do
+    for f in geometry.lua layouts.lua floating.lua keys.lua tiles.lua scale.lua; do
         [[ -f "$ROOT/config/hypr/aequalyn/$f" ]] && cp "$ROOT/config/hypr/aequalyn/$f" "$TARGET/.config/hypr/aequalyn/$f"
     done
+    # Backfill the scale module (apps the right size on a screen below 1) for installs before it.
+    if [[ -f "$TARGET/.config/hypr/hyprland.lua" ]] && ! grep -q 'aequalyn/scale.lua' "$TARGET/.config/hypr/hyprland.lua" \
+        && grep -q '^include("aequalyn/look.lua")' "$TARGET/.config/hypr/hyprland.lua"; then
+        sed -i 's|^include("aequalyn/look.lua")$|include("aequalyn/look.lua")\ninclude("aequalyn/scale.lua")            -- apps the right size at any screen scale|' \
+            "$TARGET/.config/hypr/hyprland.lua"
+    fi
     # Backfill the generated webapps.lua include for installs that predate Web apps.
     if [[ -f "$TARGET/.config/hypr/hyprland.lua" ]] && ! grep -q 'include_optional("webapps.lua")' "$TARGET/.config/hypr/hyprland.lua"; then
         python3 - "$TARGET/.config/hypr/hyprland.lua" <<'PY'
