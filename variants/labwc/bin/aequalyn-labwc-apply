@@ -84,7 +84,26 @@ kb.append(keybind("W-A-f", exec_action('aequalyn-qs-ipc call aequalyn-fm open $H
 kb.append(keybind("W-b", exec_action(browser)))
 kb.append(keybind("W-Space", exec_action("aequalyn-qs-ipc call programs toggle")))
 kb.append(keybind("W-d", exec_action("aequalyn-qs-ipc call launcher toggle")))
-kb.append(keybind("A-Tab", exec_action("aequalyn-qs-ipc call altscape toggle")))
+# The window switcher keys follow its Shortcut setting (the shell's Window switcher
+# page), as on Hyprland: Alt or Super + Tab opens it, Shift goes back; off gives
+# labwc's own window switcher Alt + Tab back.
+def altscape_shortcut():
+    value = os.environ.get("AEQUALYN_ALTSCAPE_SHORTCUT", "")
+    if not value:
+        state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+        saved = load(state / "aequalyn-altscape/settings.json", {})
+        value = saved.get("shortcut", "alt") if isinstance(saved, dict) else "alt"
+    return value if value in ("alt", "super", "off") else "alt"
+
+_switcher = altscape_shortcut()
+if _switcher == "off":
+    kb.append(keybind("A-Tab", '<action name="NextWindow" />'))
+    kb.append(keybind("A-S-Tab", '<action name="PreviousWindow" />'))
+else:
+    _mod = "A" if _switcher == "alt" else "W"
+    kb.append(keybind(f"{_mod}-Tab", exec_action("aequalyn-qs-ipc call altscape next")))
+    kb.append(keybind(f"{_mod}-S-Tab", exec_action("aequalyn-qs-ipc call altscape prev")))
+    kb.append(keybind("W-A-S-s", exec_action("aequalyn-qs-ipc call altscape settings")))
 kb.append(keybind("W-o", exec_action("aequalyn-qs-ipc call monitors toggle")))
 kb.append(keybind("W-S-o", exec_action("aequalyn-qs-ipc call monitors refresh")))
 kb.append(keybind("W-v", exec_action("aequalyn-universal v")))
