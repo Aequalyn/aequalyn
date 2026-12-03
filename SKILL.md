@@ -33,7 +33,7 @@ The project is split across github.com/Aequalyn:
 - `scripts/` — `layouts-json.py` (regenerates `config/aequalyn/layouts.json` from `geometry.lua`).
 - `plymouth/` — boot splash theme.
 - `install.sh` — installs Aequalyn into a target home (`--skel` for `/etc/skel`).
-- `VERSION` (`0.1.0`), `LICENSE` (GPL-3.0), `README.md`, `Security.md`, `SKILL.md`, `PLUGINS.md`, `THEMES.md`.
+- `VERSION` (`0.0.<day>` until the 0.1.0 release; `scripts/changelog.py --write` sets it and `CHANGELOG.md`), `LICENSE` (GPL-3.0), `README.md`, `Security.md`, `SKILL.md`, `PLUGINS.md`, `THEMES.md`.
 
 ## Key concepts
 

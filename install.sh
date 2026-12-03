@@ -519,6 +519,12 @@ for _keep in theme.conf wallpaper.conf; do
     fi
 done
 
+# 4a. The version installed (0.0.<day> until 0.1.0), read by the Control Center's About page.
+if [[ -f "$ROOT/VERSION" ]]; then
+    mkdir -p "$TARGET/.local/share/aequalyn"
+    cp "$ROOT/VERSION" "$TARGET/.local/share/aequalyn/VERSION"
+fi
+
 # 4b. Themes (folder themes with palettes + backgrounds). Packaged installs
 #     ship them in /usr/share/aequalyn/themes; a home install keeps a copy in
 #     ~/.local/share/aequalyn/themes. User themes live in
