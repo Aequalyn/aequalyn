@@ -206,11 +206,15 @@ shell showing only the console and what it opens (control center, Store, themes)
   its Settings.
 - **An on-screen keyboard**: Y opens it (or Settings → On-screen keyboard), over the console,
   the Store or the control center, and it types into what has the keyboard (a Wi-Fi password,
-  a search). A chooses a key, B erases, X is a space, LB Shift, RB symbols, Start Enter.
+  a search). A chooses a key, B closes it, Select erases, X is a space, LB Shift, RB symbols,
+  Start Enter.
 - **Apps with the controller**: over an app the left stick is the pointer, the right stick
-  scrolls, A clicks, X right-clicks, B is Escape and LB/RB switch apps. A click on a text field
-  (a browser's address bar, YouTube's search) brings the on-screen keyboard up at the foot of
-  that app's screen; Send types Enter.
+  scrolls, A clicks, X right-clicks, B is Escape and LB/RB switch apps. A on a text field (a
+  browser's address bar, YouTube's search) brings the on-screen keyboard up at the foot of that
+  app's screen (a page that puts the cursor in a field as it loads does not); Send types Enter.
+- **Launchers**: Heroic, Lutris, Bottles, an emulator and the rest open from the Launchers tab
+  as a window on their slot. Closing one (X in Playing, or its window when it would stay in
+  the tray) ends it with all it started and frees the slot.
 - **Controller, or keyboard and mouse**: the console shows the buttons of what you use and
   switches as soon as you pick up the other; the pointer hides until the mouse moves.
 
