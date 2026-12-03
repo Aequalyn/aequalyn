@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("hyprctl", "qs", "gamescope"):
         body = f'#!/bin/sh\necho "{name} $*" >> "{log}"\n'
         if name == "hyprctl":
-            body += 'case "$1" in monitors) echo \'[{"focused":true,"width":2560,"height":1440,"scale":1.25}]\';; clients) echo "[]";; esac\n'
+            body += 'case "$1" in monitors) echo \'[{"focused":true,"width":2560,"height":1440,"scale":1.25}]\';; clients) cat "%s/clients.json" 2>/dev/null || echo "[]";; esac\n' % tmp
         if name == "gamescope":
             body += 'while [ "$1" != "--" ]; do shift; done; shift; exec "$@"\n'
         (fake / name).write_text(body)
@@ -107,6 +107,66 @@ with tempfile.TemporaryDirectory() as tmp:
     second.wait(timeout=10)
     ok(game("resume").returncode == 1, "with no game running there is nothing to go back to")
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "both slots are free again")
+
+    # a launcher (Heroic here): a window of its own, followed with all it starts, ended as a whole
+    (fake / "heroic").write_text(f"""#!/bin/sh
+setsid sleep 300 &
+echo $! >> {tmp}/heroic.kids
+sleep 300
+""")
+    (fake / "heroic").chmod(0o755)
+    (apps / "heroic.desktop").write_text("[Desktop Entry]\nType=Application\nName=Heroic Games Launcher\nExec=heroic %U\n")
+    ok(next(g_ for g_ in json.loads(game("list", "--json").stdout) if g_["id"] == "desktop:heroic.desktop")["source"] == "Launcher",
+       "Heroic is on the Launchers tab")
+    lenv = dict(env, AEQUALYN_LAUNCHER_BARE="2")
+    clients = tmp / "clients.json"
+    def launcher_slot():
+        for _ in range(100):
+            st_ = json.loads(game("state", "--json").stdout)
+            sl = next(((k, v) for k, v in st_["slots"].items() if v["id"] == "desktop:heroic.desktop" and "session" in v), None)
+            if sl:
+                return sl
+            time.sleep(0.1)
+        return None, {}
+    def dead(pid):
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+        except OSError:
+            return True
+    def kids():
+        return [int(x) for x in (tmp / "heroic.kids").read_text().split()] if (tmp / "heroic.kids").exists() else []
+    old = subprocess.Popen([str(fake / "heroic")], env=env, start_new_session=True)   # a copy in the tray
+    time.sleep(0.5)
+    log.write_text("")
+    run_ = subprocess.Popen([sys.executable, str(GAME), "run", "desktop:heroic.desktop"], env=lenv)
+    slot, info = launcher_slot()
+    ok(slot and info.get("window") and not info.get("handsOver"), f"a launcher takes a slot as a window: {info}")
+    ok(old.wait(timeout=10) is not None, "its copy already running (in the tray) is ended first")
+    ok("gamescope" not in log.read_text(), "not in gamescope")
+    ok(game("run", "desktop:heroic.desktop").returncode == 0 and len(json.loads(game("state", "--json").stdout)["slots"]) == 1,
+       "started again it is shown, not a second copy")
+    clients.write_text(json.dumps([{"address": "0x9", "class": "heroic", "pid": int(info["session"]), "workspace": {"name": slot}}]))
+    for _ in range(50):
+        if json.loads(game("state", "--json").stdout)["slots"].get(slot, {}).get("seen"):
+            break
+        time.sleep(0.1)
+    ok(json.loads(game("state", "--json").stdout)["slots"][slot].get("seen"), "its window up: it has shown")
+    mine = [int(info["session"])] + kids()[-1:]
+    game("close", slot)
+    run_.wait(timeout=15)
+    ok(all(dead(p_) for p_ in mine), "closed: the launcher and what it started in a session of its own are ended")
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and its slot is free")
+    # its window closed while it stays on in the tray: ended too, the slot free
+    run_ = subprocess.Popen([sys.executable, str(GAME), "run", "desktop:heroic.desktop"], env=lenv)
+    slot, info = launcher_slot()
+    clients.write_text(json.dumps([{"address": "0x9", "class": "heroic", "pid": int(info["session"]), "workspace": {"name": slot}}]))
+    time.sleep(2)
+    clients.write_text("[]")
+    run_.wait(timeout=20)
+    ok(dead(int(info["session"])) and all(dead(p_) for p_ in kids()), "its window closed: all of it is ended")
+    ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and the slot is free")
+    clients.unlink()
 
     # a Steam game: started through Steam, followed by what Steam says it runs (any game, a
     # native one too, whatever its window is called), with time for a first start

@@ -26,7 +26,11 @@
 A game of Steam, Lutris, Heroic or a Minecraft launcher is started through its launcher, which
 already knows how, and followed by what it runs. A Minecraft launcher of its own (one that is not
 a launcher's instance) hands itself over, from its loader to the launcher, then to the game: it
-holds its slot while anything it started runs, until the launcher is closed. Five games and
+holds its slot while anything it started runs, until the launcher is closed. Any other launcher
+(Heroic, Lutris, Bottles, an emulator's own window, ...) is a window of its own on its slot, not
+in gamescope: the slot follows all it starts (its Flatpak's too), a copy of it already running
+outside the slots is ended first so the one started is the slot's, and closing it (the slot's
+X, or its window, when it would stay on in the tray) ends all of it and frees the slot. Five games and
 launchers run at once, each on its workspace (1 to 5); the console's own is 6, where the apps
 open too, unless the apps are put on another screen: their workspace (7) is then there. Any other game runs
 in gamescope (full screen, at the screen's size), when it is installed; a ROM in a system's
@@ -113,6 +117,7 @@ ROM_SYSTEMS = {
 # what is said by close to a game's run (`run` gives the game up): not SIGTERM, which ends it
 # with the session
 CANCEL = signal.SIGUSR1
+BARE = int(os.environ.get("AEQUALYN_LAUNCHER_BARE", "4"))   # looks (a second each) with no window of a launcher: it is closed
 
 
 # ---- state ------------------------------------------------------------------------------
@@ -341,7 +346,7 @@ def desktop_games():
             e = read_desktop(os.path.join(d, n))
             if not e:
                 continue
-            known = (n[:-8] in LAUNCHERS or bool(MC_NAMES.search(e.get("Name", ""))) or is_emulator(n, e))
+            known = is_launcher(n, e)
             if not (known or "Game" in e.get("Categories", "").split(";")):
                 continue
             if e.get("NoDisplay") == "true" or e.get("Hidden") == "true" or e.get("Type", "Application") != "Application":
@@ -352,6 +357,12 @@ def desktop_games():
             games.append({"id": "desktop:" + n, "name": LAUNCHERS.get(n[:-8]) or e.get("Name", n[:-8]),
                           "source": "Launcher" if known else "App", "art": "", "icon": e.get("Icon", "")})
     return games
+
+
+def is_launcher(desktop_id, e):
+    """a launcher (Heroic, Lutris, Bottles, an emulator, Minecraft's, ...): the Launchers tab's"""
+    stem = desktop_id[:-8] if desktop_id.endswith(".desktop") else desktop_id
+    return stem in LAUNCHERS or bool(MC_NAMES.search((e or {}).get("Name", ""))) or is_emulator(desktop_id, e or {})
 
 
 def is_emulator(desktop_id, e):
@@ -996,8 +1007,146 @@ def command_for(gid):
         if hands_over(gid[8:], e):
             # not in gamescope, which ends with the loader and takes the launcher with it
             return cmd, {"session": True, "cwd": e.get("Path") or ""}
+        if is_launcher(gid[8:], e):
+            # a window of its own on the slot, followed with all it starts, ended as a whole
+            return cmd, {"session": True, "window": True, "cwd": e.get("Path") or "", "flatpak": flatpak_id(cmd)}
         return cmd, None
     raise SystemExit("unknown game: " + gid)
+
+
+def flatpak_id(cmd):
+    """the app a `flatpak run ... <app id> ...` command starts, or """""
+    if not cmd or os.path.basename(cmd[0]) != "flatpak" or "run" not in cmd:
+        return ""
+    return next((a for a in cmd[cmd.index("run") + 1:] if not a.startswith("-")), "")
+
+
+# what a command's own program cannot be told by: an interpreter or a wrapper runs many others
+GENERIC = re.compile(r"^(env|sh|bash|dash|zsh|python[0-9.]*|java|mono|wine[0-9]*|perl|node|electron[0-9]*|gamemoderun|"
+                     r"prime-run|mangohud|xdg-open|gtk-launch|exec)$")
+
+
+def program_of(cmd):
+    """the file a launcher's command runs, to know its copies by: the program itself, or the
+    script an interpreter runs; None when it cannot be told (a wrapper, a command line)"""
+    words = list(cmd or [])
+    if words and os.path.basename(words[0]) == "env":
+        words = words[1:]
+        while words and (words[0].startswith("-") or "=" in words[0]):
+            words = words[1:]
+    if not words:
+        return None
+    first = shutil.which(words[0]) if "/" not in words[0] else words[0]
+    if not first:
+        return None
+    if GENERIC.match(os.path.basename(first)):
+        script = words[1] if len(words) > 1 and words[1].startswith("/") else None
+        return os.path.realpath(script) if script and os.path.isfile(script) else None
+    return os.path.realpath(first)
+
+
+def procs():
+    """every process: pid -> (parent, session, state)"""
+    out = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % d) as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+            out[int(d)] = (int(fields[1]), int(fields[3]), fields[0])
+        except (OSError, IndexError, ValueError):
+            continue
+    return out
+
+
+def flatpak_pids(app):
+    """the processes of a Flatpak app, by the scope its every process runs in"""
+    if not app:
+        return []
+    pids = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open("/proc/%s/cgroup" % d) as f:
+                if "app-flatpak-%s-" % app in f.read():
+                    pids.append(int(d))
+        except OSError:
+            continue
+    return pids
+
+
+def tree_pids(sid, flatpak=""):
+    """a launcher started in its own session: the processes of that session, all they started
+    (in sessions of their own too: a Flatpak's sandbox makes one) and its Flatpak's"""
+    found = set(descendants([pid for pid, (_, sess, st) in procs().items() if sess == sid and st != "Z"] + [sid]))
+    found |= set(flatpak_pids(flatpak))
+    found.discard(os.getpid())
+    return sorted(found)
+
+
+def copies(cmd, flatpak=""):
+    """the copies of a launcher running already: its Flatpak's processes, or those running its
+    program (or its script)"""
+    if flatpak:
+        return flatpak_pids(flatpak)
+    prog = program_of(cmd)
+    if not prog:
+        return []
+    out = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit() or int(d) == os.getpid():
+            continue
+        try:
+            exe = os.path.realpath("/proc/%s/exe" % d)
+            with open("/proc/%s/cmdline" % d, "rb") as f:
+                argv = [a.decode(errors="replace") for a in f.read().split(b"\0")[:2]]
+        except OSError:
+            continue
+        if exe == prog or any(a.startswith("/") and os.path.realpath(a) == prog for a in argv):
+            out.append(int(d))
+    return descendants(out)
+
+
+def descendants(pids):
+    """those processes and all they started, in sessions of their own too"""
+    table = procs()
+    kids = {}
+    for pid, (parent, _, _) in table.items():
+        kids.setdefault(parent, []).append(pid)
+    todo, found = list(pids), set()
+    while todo:
+        pid = todo.pop()
+        if pid in found or pid not in table or table[pid][2] == "Z":
+            continue
+        found.add(pid)
+        todo += kids.get(pid, [])
+    found.discard(os.getpid())
+    return sorted(found)
+
+
+def stop(pids, grace=5.0):
+    """end them: asked first (SIGTERM), then made to (SIGKILL) for whatever is left after grace"""
+    end(pids)
+    deadline = time.time() + grace
+    left = [p for p in pids if alive(p)]
+    while left and time.time() < deadline:
+        time.sleep(0.2)
+        left = [p for p in left if alive(p) and not zombie(p)]
+    for pid in left:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def zombie(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except (OSError, IndexError):
+        return True
 
 
 def hands_over(desktop_id, e):
@@ -1060,6 +1209,18 @@ def note(slot, key, value):
 def run(gid, cmd, follow, wanted=None, name=None):
     # before the slot names this process, so close can never find it without the handler
     signal.signal(CANCEL, on_cancel)
+    window = bool(follow and follow.get("window"))
+    with state() as s:
+        # a launcher in a slot already: that slot is shown, not a second copy
+        have = next((k for k, g in s["slots"].items() if g.get("id") == gid), None) if window else None
+        if have:
+            s["last"] = have
+    if have:
+        show_workspace(have)
+        console("hide")
+        return 0
+    if window:
+        clear_copies(gid, cmd, follow.get("flatpak", ""))
     with state() as s:
         slot = free_slot(s, wanted)
         if not slot:
@@ -1069,9 +1230,12 @@ def run(gid, cmd, follow, wanted=None, name=None):
         s["slots"][slot] = {"id": gid, "name": name or gid, "pid": os.getpid(), "started": int(time.time())}
         if follow and follow.get("dir"):
             s["slots"][slot]["dir"] = follow["dir"]
-        if follow and follow.get("session"):
+        if follow and follow.get("session") and not window:
             # the console does not come back while the launcher hands over and the screen is bare
             s["slots"][slot]["handsOver"] = True
+        if window:
+            s["slots"][slot]["window"] = True
+            s["slots"][slot]["flatpak"] = follow.get("flatpak", "")
         s["last"] = slot
     show_workspace(slot)
     console("hide")
@@ -1084,7 +1248,8 @@ def run(gid, cmd, follow, wanted=None, name=None):
         if follow and "steam" in follow:
             code = follow_steam(cmd, follow["steam"], seen)
         elif follow and follow.get("session"):
-            code = follow_session(cmd, follow.get("cwd"), seen, lambda pid: note(slot, "session", pid))
+            code = follow_session(cmd, follow.get("cwd"), seen, lambda pid: note(slot, "session", pid),
+                                  slot=slot if window else None, flatpak=follow.get("flatpak", ""))
         elif follow:
             code = follow_launcher(cmd, follow.get("dir"), seen)
         else:
@@ -1119,6 +1284,26 @@ def run(gid, cmd, follow, wanted=None, name=None):
     if gave_up:
         linger(gid, follow)
     return code
+
+
+def clear_copies(gid, cmd, flatpak):
+    """A launcher keeps one copy (Heroic and others stay on in the tray): one started again hands
+    over to it and ends, and the slot could not follow it. A copy running outside the slots is
+    ended first, so the one started is the slot's. Not while a game of that launcher plays in a
+    slot (Heroic's and Lutris's run through it): its start then shows that copy."""
+    kind = next((k for k in ("heroic", "lutris") if k in gid.lower()), None)
+    with state() as s:
+        others = list(s["slots"].values())
+    if kind and any(str(g.get("id", "")).startswith(kind + ":") for g in others):
+        return
+    keep = set()
+    for g in others:
+        if g.get("session"):
+            keep |= set(tree_pids(int(g["session"]), g.get("flatpak", "")))
+        keep.add(int(g.get("pid") or 0))
+    pids = [p for p in copies(cmd, flatpak) if p not in keep]
+    if pids:
+        stop(pids)
 
 
 def end_group(p):
@@ -1266,16 +1451,19 @@ def session_pids(sid):
     return pids
 
 
-def follow_session(cmd, cwd, seen=lambda: None, started=lambda pid: None):
+def follow_session(cmd, cwd, seen=lambda: None, started=lambda pid: None, slot=None, flatpak=""):
     """A launcher that hands itself over: its loader shows, starts the launcher and ends; the
     launcher starts the game and closes or hides, and may come back when the game ends. All of
     them are in the session it is started in (and run from its folder, for one that leaves the
-    session): the slot lasts until none of them runs, so the launcher closed by hand ends it."""
+    session): the slot lasts until none of them runs, so the launcher closed by hand ends it.
+    Any other launcher (slot given): a window of its own; the slot follows all it starts and
+    lasts while one of their windows, or any window on the slot, is up. Its last one closed (it
+    would stay on in the tray), all of it is ended and the slot is free."""
     cwd = cwd if cwd and os.path.isdir(cwd) else None
     p = subprocess.Popen(cmd, start_new_session=True, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     started(p.pid)
     folder = cwd if cwd and os.path.realpath(cwd) != os.path.realpath(HOME) else None
-    running = lambda: session_pids(p.pid) + (pids_in(folder) if folder else [])
+    running = lambda: (tree_pids(p.pid, flatpak) if slot else session_pids(p.pid)) + (pids_in(folder) if folder else [])
     try:
         # shown: a window of one of them is up. None of them, twice in a row, is the end:
         # one look can fall between a process that forks and the one it forked showing
@@ -1295,15 +1483,27 @@ def follow_session(cmd, cwd, seen=lambda: None, started=lambda pid: None):
                 gone = 0
             wait(0.5)
     except Cancelled:
-        end(running())
+        (stop if slot else end)(running())
         raise
     seen()
-    # ended: none of them, twice in a row
-    gone = 0
+    # ended: none of them, twice in a row; or, for a launcher, no window of theirs (nor any on
+    # its slot) for BARE looks in a row: closed to the tray, it is ended
+    gone = bare = 0
     while gone < 2:
         p.poll()   # the loader that is done is no zombie in the session
-        gone = 0 if running() else gone + 1
-        wait(1)
+        pids = set(running())
+        gone = 0 if pids else gone + 1
+        if slot and pids:
+            up = windows_of(lambda c: c.get("pid") in pids or ws_name(c) == slot)
+            bare = 0 if up else bare + 1
+            if bare >= BARE:
+                stop(sorted(pids))
+                return 0
+        try:
+            wait(1)
+        except Cancelled:
+            stop(running())
+            raise
     return 0
 
 
@@ -1392,6 +1592,8 @@ def close(slot):
         end(steam_pids_and_windows(gid[6:]))
     elif g.get("dir"):
         end(pids_in(g["dir"]))
+    elif g.get("session") and g.get("window"):
+        stop(tree_pids(int(g["session"]), g.get("flatpak", "")))
     elif g.get("session"):
         end(session_pids(int(g["session"])))
     elif g.get("child"):
