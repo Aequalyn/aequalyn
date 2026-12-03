@@ -38,6 +38,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **pad** (core): give the on-screen keyboard's text to an app's text field through the input method so spaces are typed
 - **update** (core): restart the gaming session's controller reader so an update made from inside the session reaches it at once
 - **pad** (core): bring the on-screen keyboard up only when A clicks an app's text field, close it with B and erase with Select
 - **gaming** (core): open a launcher as a window on its slot, end any copy of it left outside the slots, and on closing end all it started and free the slot
@@ -68,6 +69,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the launchers' windows and closing, the keyboard's A, B and Select and the controller's restart to 0.0.22
 - **readme** (core): describe the launchers' windows and the on-screen keyboard's A, B and Select
 - **changelog** (core): add the pad's app switching fix to 0.0.22
 - **changelog** (core): add the five slots, the apps on the other screen and the controller's pointer over apps to 0.0.22
