@@ -82,6 +82,7 @@ hl.bind(M .. " + SHIFT + M", hl.dsp.exec_cmd("qs ipc call power toggle"))
 -- on: control center › Plugins.
 hl.bind(M .. " + SLASH",          hl.dsp.exec_cmd("qs ipc call keyHints toggle"))     -- Key hints
 hl.bind(M .. " + F1",             hl.dsp.exec_cmd("qs ipc call manual toggle"))       -- Manual
+hl.bind(M .. " + ALT + H",        hl.dsp.exec_cmd("qs ipc call welcome toggle"))      -- Welcome: getting started
 hl.bind(M .. " + SHIFT + SPACE",  hl.dsp.exec_cmd("qs ipc call palette toggle"))      -- Command palette
 hl.bind(M .. " + ALT + C",        hl.dsp.exec_cmd("qs ipc call calculator toggle"))   -- Calculator
 hl.bind(M .. " + PERIOD",         hl.dsp.exec_cmd("qs ipc call emoji toggle"))        -- Emoji
