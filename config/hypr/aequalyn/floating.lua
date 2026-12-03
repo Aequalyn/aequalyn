@@ -183,20 +183,37 @@ local function ui_font()
   return text:match('"uiFont"%s*:%s*"([^"\\]+)"') or "JetBrainsMono Nerd Font"
 end
 
+-- a screen scaled below 1 (0.75, 0.5) draws the title bar smaller than its own pixels: tiny,
+-- jagged text. The bar is made larger by 1 / scale there, so it looks as it does at 1.
+local function bar_scale()
+  local f = io.open((os.getenv("HOME") or "") .. "/.config/hypr/monitors.lua", "r")
+  if not f then return 1 end
+  local text = f:read("*a") or ""
+  f:close()
+  local low = 1
+  for v in text:gmatch("scale%s*=%s*([%d%.]+)") do
+    local n = tonumber(v)
+    if n and n > 0 and n < low then low = n end
+  end
+  return 1 / low
+end
+local BAR = bar_scale()
+local function px(n) return math.floor(n * BAR + 0.5) end
+
 local function configure_decorations()
   if not F.decorations.loaded or not fn("config") then return end
   local ok, err = pcall(hl.config, {
     plugin = {
       hyprbars = {
-        bar_height = 26,
+        bar_height = px(26),
         bar_color = accent("e6"),
         col = { text = "rgba(f2f2f2ff)" },
-        bar_text_size = 11,
+        bar_text_size = px(11),
         bar_text_font = ui_font(),
         bar_text_align = "left",
         bar_buttons_alignment = "right",
-        bar_padding = 10,
-        bar_button_padding = 4,
+        bar_padding = px(10),
+        bar_button_padding = px(4),
         bar_part_of_window = true,
         bar_precedence_over_border = true,
         on_double_click = "hyprctl eval 'hl.dispatch(hl.dsp.window.fullscreen())'",
@@ -210,7 +227,7 @@ local function configure_decorations()
   if type(add) == "function" then
     local button = function(bg, icon, action)
       pcall(add, {
-        bg_color = bg, fg_color = "rgb(101010)", size = 15, icon = icon, action = action,
+        bg_color = bg, fg_color = "rgb(101010)", size = px(15), icon = icon, action = action,
       })
     end
     -- hyprbars lays right-aligned buttons out right-to-left, so register them
@@ -411,7 +428,7 @@ local sized_on_open = {}
 
 local function titlebar_height()
   if not F.decorations.loaded then return 0 end
-  local h = 26
+  local h = px(26)
   if fn("get_config") then
     local ok, opt = pcall(hl.get_config, "plugin:hyprbars:bar_height")
     if ok then

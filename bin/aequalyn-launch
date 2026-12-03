@@ -8,8 +8,9 @@ was made to be: small, thin text and cramped windows. The desktop (its launcher,
 programs menu) starts apps through this, and on such a screen it scales the app back up by
 1 / scale, so the app looks as it would at 1 while the desktop keeps its scale:
 
-  - Electron and Chromium apps (Heroic, VS Code, Discord, Chromium, Vivaldi, ...):
-    --force-device-scale-factor
+  - Electron and Chromium apps (Heroic, VS Code, Discord, Chromium, Vivaldi, ...): through
+    XWayland (on Wayland below 1 they fill only part of their window), drawn larger on niri
+    and labwc
   - Qt apps: QT_SCALE_FACTOR
   - GTK apps: GDK_DPI_SCALE (their text, which their layout follows)
 
@@ -115,7 +116,18 @@ def main(argv):
     if 0 < scale < 0.995:
         f = round(1.0 / scale, 4)
         if is_chromium(cmd[0]):
-            cmd = [cmd[0], "--force-device-scale-factor=%s" % f, *cmd[1:]]
+            # Chromium on Wayland below scale 1 draws into only part of its window: through
+            # XWayland it fills it. Hyprland draws XWayland at the screen's own pixels there
+            # (aequalyn/scale.lua), the size the app was made for; niri and labwc scale it
+            # down with the screen, so it is drawn larger to make up for it. With no XWayland,
+            # Wayland and the larger size are the best there is.
+            if env.get("DISPLAY"):
+                extra = ["--ozone-platform=x11"]
+                if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+                    extra.append("--force-device-scale-factor=%s" % f)
+            else:
+                extra = ["--force-device-scale-factor=%s" % f]
+            cmd = [cmd[0], *extra, *cmd[1:]]
         else:
             env["QT_SCALE_FACTOR"] = str(f)
             env["GDK_DPI_SCALE"] = str(f)
