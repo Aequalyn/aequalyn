@@ -27,7 +27,7 @@ mkdir -p "$(dirname "$OUT")"
     echo '    Mod+Space { spawn "aequalyn-qs-ipc" "call" "programs" "toggle"; }'
     echo '    Mod+D { spawn "aequalyn-qs-ipc" "call" "launcher" "toggle"; }'
     echo '    Mod+G { spawn "aequalyn-qs-ipc" "call" "snap" "toggle"; }'
-    echo '    Alt+Tab { spawn "aequalyn-qs-ipc" "call" "altscape" "toggle"; }'
+    echo '    // Alt + Tab belongs to the window switcher: aequalyn/altscape.kdl, written by the shell.'
     echo '    Mod+Ctrl+O { toggle-overview; }'
     echo '    // The same keys as on Hyprland: Super+O screens, Super+Shift+V float.'
     echo '    Mod+O { spawn "aequalyn-qs-ipc" "call" "monitors" "toggle"; }'
