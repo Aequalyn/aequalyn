@@ -26,8 +26,9 @@ While the console is on screen and a window on another screen has the keyboard
 gives the keyboard back to the console (`qs ipc call console focus`).
 While the console's terminal is up ($XDG_RUNTIME_DIR/aequalyn/console-window: it has the keyboard)
 the controller is the terminal's, apart from Y, which brings the on-screen keyboard over it.
-A button that was typed as a key is always let go again, even when the console went away in
-between (A on a game starts it): the key never stays held down, which would swallow the next Enter.
+A button is typed as a whole key (down and up) as it goes down, so the virtual keyboard never
+holds one: a controller that drops out mid-press (Bluetooth, a battery) can not leave Enter held,
+which swallowed the keyboard's own Enter. Held, the directions and Select (Backspace) repeat.
 The Guide button (the logo in the middle) opens and closes the console at any time, over a
 game too: `qs ipc call console toggle`. And whenever the controller is used, "pad" and the
 time are written to $XDG_RUNTIME_DIR/aequalyn/input (the shell writes "keys" there when the
@@ -65,6 +66,7 @@ BUTTONS = {
     E.BTN_DPAD_RIGHT: E.KEY_RIGHT,
 }
 DIRS = (E.KEY_UP, E.KEY_DOWN, E.KEY_LEFT, E.KEY_RIGHT)
+REPEATS = DIRS + (E.KEY_BACKSPACE,)   # held, these repeat (typed again by this, not held down)
 
 # ---- the on-screen keyboard -----------------------------------------------------------------
 # A key: what it shows, what it types (a character, or an action in brackets) and its width.
@@ -352,7 +354,7 @@ class Pads:
             del self.held[key]
 
     def step(self, key):
-        if self.osk["open"]:
+        if self.osk["open"] and key in DIRS:
             self.osk_move({E.KEY_LEFT: -1, E.KEY_RIGHT: 1}.get(key, 0), {E.KEY_UP: -1, E.KEY_DOWN: 1}.get(key, 0))
         else:
             self.press(key)
@@ -409,10 +411,13 @@ class Pads:
             if ev.code not in BUTTONS:
                 return
             key = BUTTONS[ev.code]
-            if key in DIRS:
+            if key in REPEATS:
                 self.direction(key, ev.value == 1)
-            else:
-                self.tap(key, ev.value == 1)
+            elif ev.value == 1:
+                # typed whole (down and up) as the button goes down: the virtual keyboard
+                # never holds a key, so none can stay held when a controller drops out
+                # mid-press (Bluetooth, a battery): that swallowed the keyboard's own Enter
+                self.press(key)
         elif ev.type == E.EV_ABS and ev.code in (E.ABS_X, E.ABS_Y, E.ABS_HAT0X, E.ABS_HAT0Y):
             v = axis(dev, ev.code, ev.value)
             if self.axes.get((dev.path, ev.code)) == v:
@@ -469,6 +474,10 @@ class Pads:
                         self.event(d, ev)
                 except OSError:   # unplugged, or out of battery
                     self.devs.pop(d.path, None)
+                    # what it was holding goes: no direction keeps repeating, no key stays down
+                    self.held.clear()
+                    self.axes = {k: v for k, v in self.axes.items() if k[0] != d.path}
+                    self.let_go()
                     try:
                         d.close()
                     except OSError:
