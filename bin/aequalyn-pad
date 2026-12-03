@@ -671,7 +671,11 @@ class Pads:
 
     def cycle(self, where):
         """the previous or next app on the console's workspace"""
-        game = shutil.which("aequalyn-game") or os.path.expanduser("~/.local/bin/aequalyn-game")
+        # the session's own, as its Hyprland config and the console run it (a system copy on
+        # $PATH can be an update behind)
+        game = os.path.expanduser("~/.local/bin/aequalyn-game")
+        if not os.path.exists(game):
+            game = shutil.which("aequalyn-game") or game
         subprocess.Popen(["python3", game, "cycle", where], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def take_keys(self):
