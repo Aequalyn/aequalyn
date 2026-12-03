@@ -41,6 +41,7 @@ except ImportError:
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "aequalyn")
 OPEN = os.path.join(RUN, "console-open")
 INPUT = os.path.join(RUN, "input")
+PADNAME = os.path.join(RUN, "padname")
 OSK = os.path.join(RUN, "osk.json")
 FIFO = os.path.join(RUN, "pad")
 NAME = "Aequalyn controller keys"
@@ -117,6 +118,28 @@ def axis(dev, code, value):
     return -1 if v < -DEAD else 1 if v > DEAD else 0
 
 
+SONY, MICROSOFT = 0x054C, 0x045E
+PS5_IDS = {0x0CE6, 0x0DF2}            # DualSense, DualSense Edge
+PS4_IDS = {0x05C4, 0x09CC, 0x0BA0}    # DualShock 4 (both), its wireless adapter
+
+
+def pad_kind(dev):
+    """which buttons the controller has printed on it: "ps5", "ps4", "xbox", or "pc" (any
+    other, its buttons named by where they are, as on an Xbox's)"""
+    try:
+        vendor, product = dev.info.vendor, dev.info.product
+    except AttributeError:
+        vendor = product = 0
+    name = (getattr(dev, "name", "") or "").lower()
+    if vendor == SONY or any(w in name for w in ("dualsense", "dualshock", "playstation", "sony")):
+        if product in PS5_IDS or "dualsense" in name:
+            return "ps5"
+        return "ps4"
+    if vendor == MICROSOFT or any(w in name for w in ("xbox", "x-box", "xinput")):
+        return "xbox"
+    return "pc"
+
+
 def write_atomic(path, text):
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -140,6 +163,7 @@ class Pads:
         self.axes = {}      # (device, axis) -> -1/0/1
         self.scanned = 0
         self.marked = 0     # when the controller's use was last written
+        self.named = None   # the controller last used, as written to PADNAME
         self.osk = {"open": False, "shift": False, "symbols": False, "row": 1, "col": 0}
         self.buf = ""
 
@@ -191,6 +215,17 @@ class Pads:
             self.press(key)
             if shift:
                 self.tap(E.KEY_LEFTSHIFT, False)
+
+    def name_pad(self, dev):
+        """the controller pressed last: the shell shows its buttons (written when it changes)"""
+        kind = "%s\t%s\n" % (pad_kind(dev), getattr(dev, "name", "") or "")
+        if kind == self.named:
+            return
+        try:
+            write_atomic(PADNAME, kind)
+            self.named = kind
+        except OSError:
+            pass
 
     def mark(self):
         """the controller was used: the shell shows its buttons. Written on every press (the
@@ -297,6 +332,7 @@ class Pads:
         if ev.type == E.EV_KEY:
             if ev.value == 1:
                 self.mark()
+                self.name_pad(dev)
             if ev.code == E.BTN_MODE:
                 if ev.value == 1:
                     subprocess.Popen(["qs", "ipc", "call", "console", "toggle"],
@@ -344,6 +380,7 @@ class Pads:
             self.axes[(dev.path, ev.code)] = v
             if v:
                 self.mark()
+                self.name_pad(dev)
             if not console_open():
                 self.held.clear()
                 return
