@@ -422,7 +422,7 @@ end
 
 -- ------------------------------------------------------------- new windows
 -- A window opened on a Floating workspace starts at half the monitor's logical
--- resolution. Reserved edges and the decorated titlebar are removed from that
+-- resolution, if it opened tiled and the sweep floated it (menus and dialogs keep theirs). Reserved edges and the decorated titlebar are removed from that
 -- rectangle so the visible window, not just its client area, is half the screen.
 local sized_on_open = {}
 
@@ -469,6 +469,10 @@ local function on_window_open(event)
     if not addr or sized_on_open[addr] then return end
     local w = window_by_address(addr)
     if not w or w.mapped == false or not F.is_ws(w.workspace) then return end
+    -- Only a window the sweep floated is sized. One that opened floating chose its own
+    -- size: a menu, tooltip or popup (XWayland draws those as windows too), a dialog, a
+    -- picker. Made half the screen, a menu is laid out across all of it.
+    if not has_tag(w, TAG) then return end
 
     local mon = w.monitor
     if not mon and fn("get_monitor_at_cursor") then
