@@ -366,7 +366,9 @@ main() {
     # The gaming session's controller reader runs the code it started with: started again, the
     # same way and in the same session's environment, so an update made from inside the gaming
     # session reaches the controller at once and not only at the next login.
-    _pad=$(pgrep -u "$RUN_UID" -f -x 'python3 [^ ]*/aequalyn-pad' 2>/dev/null | head -n1)
+    # outside the gaming session there is none: pgrep then fails, and under pipefail that
+    # must not stop the update
+    _pad=$(pgrep -u "$RUN_UID" -f -x 'python3 [^ ]*/aequalyn-pad' 2>/dev/null | head -n1 || true)
     if [[ -n "$_pad" ]]; then
         echo "==> restarting the controller"
         step="restarting the controller"

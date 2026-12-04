@@ -643,5 +643,14 @@ except SystemExit:
     pass
 g.gaming_conf = lambda: dict(conf, split=False)
 ok(g.apps_ws() == "6", "not split: the console's workspace")
+
+# the update looks for the controller reader under `set -Eeuo pipefail`: outside the gaming
+# session there is none, and that must not stop the update (it once did, as "restarting the shell")
+upd = (ROOT / "bin/aequalyn-update").read_text()
+line = next((l.strip() for l in upd.splitlines() if l.strip().startswith("_pad=$(pgrep")), "")
+r = subprocess.run(["bash", "-c", 'set -Eeuo pipefail; RUN_UID=999999; trap "echo TRAPPED" ERR; ' + line + '; echo "pad=[$_pad]"'],
+                   capture_output=True, text=True)
+ok(line != "" and r.returncode == 0 and "TRAPPED" not in r.stdout and "pad=[]" in r.stdout,
+   "the update goes on when no controller reader runs")
 print("gaming:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)
