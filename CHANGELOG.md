@@ -7,7 +7,9 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **aequalynfm** (shell): mirror whole app on Move sidebar to left
 - **notifications** (shell): add a bar bell that counts new notifications and opens its own quick panel in every session
+- **site** (site): add a Sessions section to the home page, fade its hero's compositor through niri, labwc and Gaming every five seconds and update its numbers
 - **deploy** (site): send the site over HTTPS in signed batches to its own receiver when DEPLOY_KEY is set
 - **site** (site): serve the site at aequalyn.com
 - **site** (site): send a Content-Security-Policy, HSTS and cross-origin headers, refuse hidden and source files and redirect www to the bare domain
@@ -30,10 +32,16 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **sessions** (core): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
+- **changelog** (core): add the signed HTTPS deploy and the site going live on aequalyn.com to 0.0.23
 - **changelog** (core): add the site's security hardening and its move to aequalyn.com to 0.0.23
 - **changelog** (core): add the media tooltip fix and the Market's site fixes to 0.0.23
 - **changelog** (core): add the bar's notification bell to 0.0.23
 - **changelog** (core): start 0.0.23 with menus and popups keeping their own size on floating workspaces
+- **dev** (shell): name labwc in the build, run and check scripts' usage
+- **shell** (shell): describe the three compositor variants and labwc as it ships, and drop the duplicate labwc.md
+- **readme** (installer): say which sessions an install gets and what the compositor option chooses
+- **site** (site): add pages for the sessions, Hyprland, niri, labwc and Aequalyn Gaming and name all three compositors
 - **readme** (site): describe the EasyHost setup and the signed HTTPS deploy
 - **readme** (site): explain how to put the site on EasyHost or any cPanel host and what keeps it secure
 - **readme** (site): describe how the Market's counters count views, copies and hearts
