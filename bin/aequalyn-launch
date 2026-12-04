@@ -57,6 +57,10 @@ KNOWN = {"discord", "discord-ptb", "discord-canary", "Discord", "vesktop", "legc
 
 def is_chromium(argv0):
     """an Electron or Chromium app: the binary beside Chromium's files, or a script that starts one"""
+    # Aequalyn's own commands are never the browser: they take subcommands, not Chromium's
+    # options (aequalyn-webapp launches its browser through this itself)
+    if os.path.basename(argv0).startswith("aequalyn-"):
+        return False
     path = shutil.which(argv0) or argv0
     try:
         real = os.path.realpath(path)

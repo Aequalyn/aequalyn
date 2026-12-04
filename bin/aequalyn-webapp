@@ -608,6 +608,11 @@ def launch(app: dict, cfg: dict) -> int:
     env = os.environ.copy()
     if browser in FIREFOX_ORDER and env.get("WAYLAND_DISPLAY"):
         env.setdefault("MOZ_ENABLE_WAYLAND", "1")
+    # through aequalyn-launch, like every app the desktop starts: on a screen scaled below 1 it
+    # gives the browser the options or scale it needs to be the size it was made for
+    launcher = HOME / ".local/bin/aequalyn-launch"
+    if launcher.is_file() and os.access(launcher, os.X_OK):
+        cmd = [str(launcher), "--", *cmd]
     try:
         subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
