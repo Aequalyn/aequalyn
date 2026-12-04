@@ -21,6 +21,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **webapp** (core): open web apps from the dock again by keeping Chromium's options off aequalyn-webapp and giving them to its browser
 - **update** (core): keep going when no gaming controller reader is running instead of stopping at the shell restart
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
 - **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
@@ -35,6 +36,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the border gradient beside a theme's palette to 0.0.23
 - **changelog** (core): add the update's controller check fix to 0.0.23
 - **changelog** (core): add the sessions documentation and the site's Sessions pages to 0.0.23
 - **sessions** (core): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
