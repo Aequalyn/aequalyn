@@ -12,10 +12,17 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 ### Fixed
 
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
+- **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
+- **api** (site): count views and hearts and limit writes per address as well as per cookie, and read the counters under a lock
+- **build** (site): link community items only to https addresses and keep only hex commits and numeric issues
+- **site** (site): keep the Market's view switcher in the toolbar's last track so its last button is never clipped
+- **market** (site): apply the night and day filter only to themes, check the filters in the address and show No preview for items without one
 
 ### Documentation
 
+- **changelog** (core): add the bar's notification bell to 0.0.23
 - **changelog** (core): start 0.0.23 with menus and popups keeping their own size on floating workspaces
+- **readme** (site): describe how the Market's counters count views, copies and hearts
 
 ## 0.0.22 - 2026-12-03
 
