@@ -3,6 +3,12 @@
 Aequalyn is numbered by its days until 0.1.0, its first release: each day something was
 committed to one of its repositories is the next 0.0.x. Written by `scripts/changelog.py --write`.
 
+## 0.0.23 - 2026-12-04
+
+### Fixed
+
+- **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
+
 ## 0.0.22 - 2026-12-03
 
 ### Added
@@ -69,6 +75,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the on-screen keyboard's spaces in apps to 0.0.22
 - **changelog** (core): add the launchers' windows and closing, the keyboard's A, B and Select and the controller's restart to 0.0.22
 - **readme** (core): describe the launchers' windows and the on-screen keyboard's A, B and Select
 - **changelog** (core): add the pad's app switching fix to 0.0.22
