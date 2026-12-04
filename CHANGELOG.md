@@ -8,6 +8,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 ### Added
 
 - **notifications** (shell): add a bar bell that counts new notifications and opens its own quick panel in every session
+- **deploy** (site): send the site over HTTPS in signed batches to its own receiver when DEPLOY_KEY is set
 - **site** (site): serve the site at aequalyn.com
 - **site** (site): send a Content-Security-Policy, HSTS and cross-origin headers, refuse hidden and source files and redirect www to the bare domain
 
@@ -19,6 +20,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
 - **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
+- **deploy** (site): ignore spaces and newlines around the deploy key on both ends
 - **api** (site): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
 - **docs** (site): rebuild raw HTML in Markdown from an allow-list, keep only safe link schemes and escape quotes in alt text
 - **api** (site): count views and hearts and limit writes per address as well as per cookie, and read the counters under a lock
@@ -28,14 +30,17 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the site's security hardening and its move to aequalyn.com to 0.0.23
 - **changelog** (core): add the media tooltip fix and the Market's site fixes to 0.0.23
 - **changelog** (core): add the bar's notification bell to 0.0.23
 - **changelog** (core): start 0.0.23 with menus and popups keeping their own size on floating workspaces
+- **readme** (site): describe the EasyHost setup and the signed HTTPS deploy
 - **readme** (site): explain how to put the site on EasyHost or any cPanel host and what keeps it secure
 - **readme** (site): describe how the Market's counters count views, copies and hearts
 
 ### Maintenance
 
+- **deploy** (site): upload over FTP with TLS through lftp, trying explicit then implicit TLS and refusing plain FTP unless allowed
 - **deploy** (site): pin the FTP upload action to the commit of v4.3.5
 
 ## 0.0.22 - 2026-12-03
