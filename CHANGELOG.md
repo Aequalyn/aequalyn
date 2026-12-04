@@ -5,9 +5,17 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ## 0.0.23 - 2026-12-04
 
+### Added
+
+- **notifications** (shell): add a bar bell that counts new notifications and opens its own quick panel in every session
+
 ### Fixed
 
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
+
+### Documentation
+
+- **changelog** (core): start 0.0.23 with menus and popups keeping their own size on floating workspaces
 
 ## 0.0.22 - 2026-12-03
 
