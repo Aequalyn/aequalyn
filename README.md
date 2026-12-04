@@ -1,8 +1,10 @@
 # Aequalyn
 
 Aequalyn is an Arch Linux ISO and desktop built around a [QuickShell](https://quickshell.org/)
-shell for [Hyprland](https://hyprland.org/), with wallpaper-driven
-[matugen](https://github.com/InioX/matugen) colours applied systemwide.
+shell, with wallpaper-driven [matugen](https://github.com/InioX/matugen) colours applied
+systemwide. It runs on [Hyprland](https://hyprland.org/), [niri](https://github.com/YaLTeR/niri)
+or [labwc](https://labwc.github.io/), chosen at the login screen, and **Aequalyn Gaming** turns
+the same machine into a console for the controller.
 
 ![The desktop](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/desktop.jpg)
 
@@ -62,6 +64,9 @@ shell for [Hyprland](https://hyprland.org/), with wallpaper-driven
   repository.
 - **Colours** — one wallpaper change repaints the shell, Hyprland borders, kitty, foot,
   fuzzel, GTK 3/4, qt6ct, btop and the lock screen.
+- **Sessions** — four at the login screen: Aequalyn on Hyprland, on niri (scrollable
+  columns) or on labwc (light, stacking), with one shell and one set of settings, and Aequalyn
+  Gaming. See [Sessions](#sessions).
 - **Installer** — offline or online, dual boot, LUKS2, Btrfs subvolumes, Limine, eight
   package profiles, config-first `install.toml`, a hardware proposal.
 
@@ -103,7 +108,24 @@ aequalyn/
 `install.sh` finds the shell and themes next to this checkout
 (`../aequalyn-shell`, `../aequalyn-themes`) or clones them.
 
-## Install onto an existing Arch + Hyprland system
+## Sessions
+
+The login screen offers **Aequalyn** (Hyprland), **Aequalyn (niri)**, **Aequalyn (labwc)** and
+**Aequalyn Gaming**. Every one is installed on every system, so you can try another at the next
+login. They share the shell, the keys and `~/.config/aequalyn/settings.json`; what differs is
+how windows are laid out and what the compositor itself can draw:
+
+| | Hyprland | niri | labwc |
+| --- | --- | --- | --- |
+| Windows | 38 layouts and Floating | scrollable columns | stacking, snapped to edges |
+| Effects | blur, rounding, opacity | painted by the shell | painted by the shell |
+| Lock screen | thirty designs | the shell's lock | the shell's lock |
+| Config | `~/.config/hypr/hyprland.lua` | `~/.config/niri/config.kdl` | `~/.config/labwc/rc.xml` |
+
+[docs/sessions.md](docs/sessions.md) describes each one; Aequalyn Gaming has its own section
+below.
+
+## Install onto an existing Arch system
 
 ```sh
 git clone https://github.com/Aequalyn/aequalyn.git
@@ -114,7 +136,9 @@ aequalyn-theme ~/Pictures/Wallpapers/beach.jpg
 ```
 
 Dependencies: `quickshell`, `matugen`, `awww`, `hyprland`, `jq`, `brightnessctl`,
-`playerctl`, `ttf-jetbrains-mono-nerd`, plus the Qt6/GTK runtime. See
+`playerctl`, `ttf-jetbrains-mono-nerd`, plus the Qt6/GTK runtime; for the other sessions
+`niri`, `xwayland-satellite`, `labwc`, `wlr-randr`, `swaylock` and `swayidle`, and for Aequalyn
+Gaming `gamescope` (and Steam for its games). `install.sh` installs the shell for all three compositors. See
 `aequalyn-pkgs` (`lists/desktop.packages`); in the assembled ISO tree this is
 `packages/desktop.packages`.
 
@@ -226,8 +250,8 @@ aequalyn-game state                # what runs in each slot, and the apps open
 aequalyn-game screen --split on    # the apps on the other screen (two screens)
 ```
 
-Keys for a keyboard: Super + Tab (or Escape) the console, Super + 1 / 2 a slot, Super + Q
-closes a game, Super + Shift + E logs out.
+Keys for a keyboard: Super + Tab (or Escape) the console, Super + 1 to 5 a slot, Super + Q
+closes a game, Super + , settings, Super + Shift + E logs out.
 
 ## Keybinds
 
@@ -333,4 +357,5 @@ See [LICENSE](LICENSE) for the full text.
 - `SKILL.md` — development/install skill reference.
 - `PLUGINS.md` — plugins (core side).
 - `THEMES.md` — themes (core side).
+- `docs/sessions.md` — the Hyprland, niri and labwc sessions, what they share and what differs.
 - `docs/architecture.md`, `docs/lock.md`, `docs/floating.md`, `docs/quickshell-base.md` — how it works inside.

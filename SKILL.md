@@ -47,7 +47,7 @@ The project is split across github.com/Aequalyn:
 
 ## Install Aequalyn
 
-### On an existing Arch + Hyprland system
+### On an existing Arch system
 
 1. Install runtime/build dependencies (QuickShell, Hyprland 0.57+, matugen, awww, jq, brightnessctl, playerctl, PipeWire stack, Nerd font, Qt6/GTK deps, etc.). See `aequalyn-pkgs/lists/desktop.packages` (assembled ISO: `packages/desktop.packages`).
 2. From repo root:
