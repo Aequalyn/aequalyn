@@ -17,6 +17,8 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Changed
 
+- **install** (installer): pre-read the login screens' themes too, each part only while it fits in half the free memory
+- **install** (installer): install NVIDIA's prebuilt open driver, build the initramfs once through Limine and take no snapshots while installing
 - **install** (installer): read the bundled packages into memory at idle priority while the wizard is filled in
 - **install** (installer): build the initramfs once, check package names in one listing, cache fonts in the new system and log each step's elapsed time
 - **site** (site): move the inline scripts into files so every page runs under a script policy without inline code
@@ -44,6 +46,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the website's phone fixes to 0.0.23
 - **changelog** (core): add the faster install to 0.0.23
 - **changelog** (core): add web apps opening from the dock again to 0.0.23
 - **changelog** (core): add the border gradient beside a theme's palette to 0.0.23
