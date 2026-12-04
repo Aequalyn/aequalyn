@@ -27,6 +27,12 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **update** (core): keep going when no gaming controller reader is running instead of stopping at the shell restart
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
 - **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
+- **site** (site): give small links a finger-sized tap area on touch screens
+- **site** (site): hide the closed theme picker from taps, the keyboard and screen readers
+- **site** (site): close the phone menu on a tap outside it or on one of its links
+- **market** (site): turn the carousel with a finger swipe without taking the tap that ends it
+- **site** (site): open the link or button a picture belongs to instead of enlarging the picture
+- **site** (site): stop the closed phone menu's invisible Market links from catching taps meant for the page
 - **build** (site): take a built-in theme's borderColors from beside its palette too
 - **deploy** (site): ignore spaces and newlines around the deploy key on both ends
 - **api** (site): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
@@ -38,6 +44,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the faster install to 0.0.23
 - **changelog** (core): add web apps opening from the dock again to 0.0.23
 - **changelog** (core): add the border gradient beside a theme's palette to 0.0.23
 - **changelog** (core): add the update's controller check fix to 0.0.23
