@@ -7,6 +7,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **themes** (core): accept a theme's borderColors beside its palette as well as inside it, the palette's winning
 - **aequalynfm** (shell): mirror whole app on Move sidebar to left
 - **notifications** (shell): add a bar bell that counts new notifications and opens its own quick panel in every session
 - **site** (site): add a Sessions section to the home page, fade its hero's compositor through niri, labwc and Gaming every five seconds and update its numbers
@@ -23,6 +24,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 - **update** (core): keep going when no gaming controller reader is running instead of stopping at the shell restart
 - **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
 - **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
+- **build** (site): take a built-in theme's borderColors from beside its palette too
 - **deploy** (site): ignore spaces and newlines around the deploy key on both ends
 - **api** (site): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
 - **docs** (site): rebuild raw HTML in Markdown from an allow-list, keep only safe link schemes and escape quotes in alt text
@@ -33,6 +35,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the update's controller check fix to 0.0.23
 - **changelog** (core): add the sessions documentation and the site's Sessions pages to 0.0.23
 - **sessions** (core): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
 - **changelog** (core): add the signed HTTPS deploy and the site going live on aequalyn.com to 0.0.23
