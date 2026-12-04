@@ -412,7 +412,8 @@ def check_theme(root, src, market):
         if not isinstance(pal, dict):
             raise Fail("theme.json has no palette")
         name = t.get("name", ident)
-        bc = pal.get("borderColors")
+        # the border gradient, in the palette or beside it (the palette's own wins)
+        bc = pal.get("borderColors") if "borderColors" in pal else t.get("borderColors")
         if bc is not None and (not isinstance(bc, list) or not all(isinstance(c, str) and HEX.match(c) for c in bc)):
             raise Fail("borderColors must be a list of #rrggbb colours")
     elif (root / "colors.toml").exists():

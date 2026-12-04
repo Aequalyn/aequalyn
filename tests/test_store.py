@@ -81,5 +81,42 @@ with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run([sys.executable, str(STORE), "check", "plugin", str(d)], capture_output=True, text=True, timeout=60)
         ok(any(w in r.stdout + r.stderr for w in ("widget must name", "has no widget")) != good, f"widget {name}: {(r.stdout + r.stderr)[-160:]}")
 
+# a theme's border gradient: in the palette or beside it, at the top of theme.json; the one in
+# the palette wins, and only #rrggbb colours are taken, wherever they are
+import struct, zlib
+PAL = {k: "#16202f" for k in ("bgBase", "bgSurface", "bgHover", "bgSelected", "bgBorder", "textPrimary",
+                              "textSecondary", "textMuted", "accentPrimary", "accentCyan", "accentGreen",
+                              "accentOrange", "accentRed")}
+def png():
+    w = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + w(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + w(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")) + w(b"IEND", b""))
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    themes = tmp / "config/aequalyn/themes"
+    cases = {
+        "inside": ({**PAL, "borderColors": ["#111111", "#222222"]}, None, True, ["#111111", "#222222"]),
+        "toplevel": (PAL, ["#333333", "#444444"], True, ["#333333", "#444444"]),
+        "both": ({**PAL, "borderColors": ["#555555", "#666666"]}, ["#777777", "#888888"], True, ["#555555", "#666666"]),
+        "none": (PAL, None, True, None),
+        "badtop": (PAL, ["red", "#444444"], False, None),
+    }
+    for name, (pal, top, good, _) in cases.items():
+        d = themes / name
+        (d / "backgrounds").mkdir(parents=True)
+        (d / "backgrounds/01.png").write_bytes(png())
+        meta = {"name": name, "variant": "dark", "palette": pal}
+        if top is not None:
+            meta["borderColors"] = top
+        (d / "theme.json").write_text(json.dumps(meta))
+        r = subprocess.run([sys.executable, str(STORE), "check", "theme", str(d)], capture_output=True, text=True,
+                           timeout=60, env=dict(os.environ, HOME=str(tmp)))
+        ok((r.returncode == 0) == good, f"check theme {name}: {(r.stdout + r.stderr)[-160:]}")
+    r = subprocess.run(["bash", str(ROOT / "bin/aequalyn-themes"), "list", "--json"], capture_output=True, text=True,
+                       timeout=60, env=dict(os.environ, HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config")))
+    listed = {t["id"]: (t.get("palette") or {}).get("borderColors") for t in json.loads(r.stdout or "[]")}
+    for name, (_, _, _, want) in cases.items():
+        ok(listed.get(name, "missing") == want, f"themes list {name}: {listed.get(name, 'missing')} != {want}")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)

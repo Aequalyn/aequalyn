@@ -125,6 +125,12 @@ for tid, d in rows:
     b = sorted((p for p in bgs[d] if p in rank), key=rank.get)
     preview = next((p for p in (d + "/preview." + e for e in ("png", "jpg", "webp")) if os.path.isfile(p)), "")
     palette = first(meta.get("palette"))
+    # the border gradient may sit in the palette or beside it, at the top of theme.json;
+    # the one in the palette wins when both are there
+    top = meta.get("borderColors")
+    if (isinstance(palette, dict) and "borderColors" not in palette and isinstance(top, list)
+            and all(isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c) for c in top)):
+        palette = dict(palette, borderColors=top)
     res.append({"id": tid, "dir": d,
                 "name": first(meta.get("name"), re.sub(r"\b(.)", lambda m: m[1].upper(), re.sub(r"[-_]+", " ", tid))),
                 "family": first(meta.get("family"), "Folder" if colors is not None else "Aequalyn"),
