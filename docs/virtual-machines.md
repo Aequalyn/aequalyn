@@ -5,6 +5,18 @@ full install without touching your own disks. Start from the ISO (see the downlo
 putting its parts back together), then create the machine in GNOME Boxes, Oracle VirtualBox
 or VMware Workstation.
 
+> **For testing, not for daily use.** While we offer VM support for testing purposes, we don't
+> encourage running Aequalyn for daily use in a VM. For the best experience, install and use it
+> on the disk using the **Install Aequalyn** wizard.
+
+## How well it runs
+
+| | Live ISO | Install | Installed system |
+| --- | --- | --- | --- |
+| GNOME Boxes | works | works | works, changes persist |
+| Oracle VirtualBox | works | works | works, changes persist |
+| VMware Workstation | functional | functional | functional, with a few small issues |
+
 ## What to give the machine
 
 - **Memory**: 4 GB at least, 8 GB for a smooth desktop.
