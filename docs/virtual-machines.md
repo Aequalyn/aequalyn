@@ -15,6 +15,11 @@ or VMware Workstation.
 - **Install type**: choose the whole disk. Inside a virtual machine the disk is a file, so
   nothing on your own PC is erased.
 
+The installer sees when it runs inside VirtualBox or VMware and sets up that program's guest
+tools by itself (clipboard, shared folders, the screen following the window's size). In
+VirtualBox it also has Hyprland draw in software, since VirtualBox gives it no usable graphics
+card. Systems installed before this get the same through `aequalyn-update`.
+
 A virtual graphics card is slower than a real one: blur, animations and the lock screen
 designs cost more there. The **labwc** session is the lightest of the three if the desktop
 feels slow.

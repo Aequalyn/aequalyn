@@ -49,6 +49,8 @@ The project is split across github.com/Aequalyn:
 
 ### On an existing Arch system
 
+Recommended on a minimal Arch Linux (base system, no other desktop). Other Arch-based distributions (CachyOS, EndeavourOS, Manjaro, ...) are not guaranteed to work as intended for now.
+
 1. Install runtime/build dependencies (QuickShell, Hyprland 0.57+, matugen, awww, jq, brightnessctl, playerctl, PipeWire stack, Nerd font, Qt6/GTK deps, etc.). See `aequalyn-pkgs/lists/desktop.packages` (assembled ISO: `packages/desktop.packages`).
 2. From repo root:
    ```sh

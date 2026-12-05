@@ -127,6 +127,11 @@ below.
 
 ## Install onto an existing Arch system
 
+**Recommended on a minimal Arch Linux**: a fresh install of the base system, with no other desktop on it.
+Other Arch-based distributions (CachyOS, EndeavourOS, Manjaro and the like) ship their own
+kernels, repositories and defaults, so Aequalyn on them is not guaranteed to work as intended
+for now.
+
 ```sh
 git clone https://github.com/Aequalyn/aequalyn.git
 cd aequalyn
