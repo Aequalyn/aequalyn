@@ -47,8 +47,6 @@ main() {
     # lists) or have no clone of their own (the installer), refreshed from here.
     SRC_DIR=${AEQUALYN_SRC:-/var/lib/aequalyn/src}
 
-    [[ -d "$AQ_ROOT" ]] || { echo "aequalyn-update: $AQ_ROOT not found" >&2; exit 1; }
-
     SUDO=""
     [[ $EUID -ne 0 ]] && SUDO=sudo
     # The account whose desktop is being updated. aequalyn-update may be run
@@ -78,6 +76,21 @@ main() {
     # Say where it stopped: a failed step leaves everything after it as it was.
     step="starting"
     trap 'echo; echo "aequalyn-update: stopped while $step." >&2; echo "Nothing after that step was changed; your settings are as they were." >&2' ERR
+
+    # An Aequalyn installed over an existing Arch/CachyOS can lose
+    # /usr/share/aequalyn (a package manager replacing it, a cleanup). Everything
+    # below reads it: the shell, the migrations and install.sh. Clone it back
+    # first; --no-pull has nothing to clone from.
+    if [[ ! -d "$AQ_ROOT" ]]; then
+        [[ $DO_PULL -eq 1 ]] || { echo "aequalyn-update: $AQ_ROOT not found" >&2; exit 1; }
+        step="cloning Aequalyn into $AQ_ROOT"
+        echo "==> $AQ_ROOT is missing: getting Aequalyn from GitHub"
+        $SUDO mkdir -p "$(dirname "$AQ_ROOT")"
+        $SUDO rm -rf "$AQ_ROOT.new"
+        $SUDO git clone -q --depth 1 --branch main "$SYSTEM_URL" "$AQ_ROOT.new"
+        $SUDO mv "$AQ_ROOT.new" "$AQ_ROOT"
+        $SUDO chmod -R a+rX "$AQ_ROOT"
+    fi
 
     # git in a root-owned clone. safe.directory is given per command, so git's global
     # config isn't touched (it used to grow by a line on every update).
