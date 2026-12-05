@@ -19,13 +19,24 @@
 
 main() {
     set -u
-    local run marker state here launcher runner rc
+    local run marker state here launcher runner rc vm
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
     [[ $runner == niri || $runner == hyprland || $runner == labwc || $runner == gaming ]] || runner=hyprland
     local gaming=0
     if [[ $runner == gaming ]]; then gaming=1; runner=hyprland; fi
     export AEQUALYN_COMPOSITOR="$runner"
+    # VirtualBox and VMware have no usable GPU: render the desktop in software.
+    # The WLR_* variables only matter to labwc (wlroots); niri and Hyprland
+    # ignore them. Real hardware keeps its GPU.
+    vm=$(systemd-detect-virt --vm 2>/dev/null || true)
+    if [[ $vm == oracle || $vm == vmware ]] \
+       || grep -qi virtualbox /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor 2>/dev/null \
+       || grep -qi vmware /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor 2>/dev/null; then
+        export LIBGL_ALWAYS_SOFTWARE=1
+        export WLR_RENDERER=pixman
+        export WLR_NO_HARDWARE_CURSORS=1
+    fi
     run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     marker=$run/aequalyn-relogin
     state=$run/aequalyn-session.pid

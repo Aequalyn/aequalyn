@@ -3,11 +3,15 @@
 #
 # Under VMware the guest utilities provide clipboard, shared folders, display
 # resizing and the vmblock fuse mount. This installs open-vm-tools (with the
-# gtkmm3 and libxtst plugins for drag and drop / resolution) and enables
-# vmtoolsd.service and vmware-vmblock-fuse.service. On other machines it does
-# nothing.
+# gtkmm3 and libxtst plugins for drag and drop / resolution), enables
+# vmtoolsd.service and vmware-vmblock-fuse.service and adds
+#
+#     hl.env("LIBGL_ALWAYS_SOFTWARE", "1")
+#
+# to every user's ~/.config/hypr/hyprland.lua. On other machines it does nothing.
 #
 # Usage:  sudo bash 20261205-2.sh        (run by aequalyn-update, or by hand)
+#         AEQUALYN_MIGRATION_HOMES=/tmp/homes/u bash 20261205-2.sh  (tests)
 
 set -euo pipefail
 
@@ -29,17 +33,38 @@ if ! in_vmware; then
     exit 0
 fi
 
-[[ $EUID -eq 0 ]] || { echo "run as root (sudo $0)" >&2; exit 1; }
-if ! command -v pacman >/dev/null 2>&1; then
-    warn "no pacman here: cannot install open-vm-tools"
-    exit 3
+LINE='hl.env("LIBGL_ALWAYS_SOFTWARE", "1")'
+
+if [[ -z "${AEQUALYN_MIGRATION_HOMES:-}" ]]; then
+    [[ $EUID -eq 0 ]] || { echo "run as root (sudo $0)" >&2; exit 1; }
+    homes=(/home/*)
+else
+    read -r -a homes <<< "$AEQUALYN_MIGRATION_HOMES"
 fi
 
-info "installing open-vm-tools (with gtkmm3 and libxtst)"
-# 3: not ready (offline?); the next update tries again
-pacman -S --needed --noconfirm open-vm-tools gtkmm3 libxtst || exit 3
+# The guest utilities and their services need root; the config edit does not.
+if [[ $EUID -eq 0 ]]; then
+    if ! command -v pacman >/dev/null 2>&1; then
+        warn "no pacman here: cannot install open-vm-tools"
+        exit 3
+    fi
+    info "installing open-vm-tools (with gtkmm3 and libxtst)"
+    # 3: not ready (offline?); the next update tries again
+    pacman -S --needed --noconfirm open-vm-tools gtkmm3 libxtst || exit 3
 
-info "enabling vmtoolsd.service and vmware-vmblock-fuse.service"
-systemctl enable --now vmtoolsd.service vmware-vmblock-fuse.service || exit 3
+    info "enabling vmtoolsd.service and vmware-vmblock-fuse.service"
+    systemctl enable --now vmtoolsd.service vmware-vmblock-fuse.service || exit 3
+fi
+
+for home in "${homes[@]}"; do
+    f=$home/.config/hypr/hyprland.lua
+    [[ -f $f && ! -L $f ]] || continue
+    if grep -qF "$LINE" "$f"; then
+        ok "$f: software GL already set"
+        continue
+    fi
+    printf '\n-- VMware guest: no GPU, render with software GL\n%s\n' "$LINE" >> "$f"
+    info "$f: software GL enabled"
+done
 
 ok "migration 20261205-2 complete"
