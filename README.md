@@ -358,4 +358,5 @@ See [LICENSE](LICENSE) for the full text.
 - `PLUGINS.md` — plugins (core side).
 - `THEMES.md` — themes (core side).
 - `docs/sessions.md` — the Hyprland, niri and labwc sessions, what they share and what differs.
+- `docs/virtual-machines.md` — running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation.
 - `docs/architecture.md`, `docs/lock.md`, `docs/floating.md`, `docs/quickshell-base.md` — how it works inside.
