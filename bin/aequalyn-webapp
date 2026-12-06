@@ -520,8 +520,8 @@ def niri_windows() -> list:
 
 def matching_windows(app: dict, browser: str) -> list:
     wanted = {window_class(app, browser)}
-    # niri's app id for a Chromium --app window is derived from the URL, not
-    # the --class we also pass for X11.
+    # A Chromium --app window's app id is derived from the URL; the plain
+    # class still finds Firefox windows and ones opened before that changed.
     niri_ids = wanted | {chromium_app_class(app, browser)}
     hits = [{"address": str(w.get("id")), "app_id": w.get("app_id")}
             for w in niri_windows() if str(w.get("app_id") or "") in niri_ids]
@@ -580,9 +580,11 @@ def launch_command(app: dict, browser: str) -> list:
     _, kind, binary, _ = BROWSERS[browser]
     url = app["url"]
     if kind == "chromium":
-        # --class is still passed for X11; the Wayland app id comes from the URL.
-        return [binary, f"--app={url}", f"--class={window_class(app, browser)}",
-                f"--name={window_class(app, browser)}"]
+        # No --class: the --app window's id comes from the URL anyway, and a
+        # --class given to the process that starts Chromium is worn by every
+        # plain browser window it opens later, so the dock filed those under
+        # the web app instead of the browser.
+        return [binary, f"--app={url}"]
     profile = ensure_firefox_profile(app, browser)
     cls = window_class(app, browser)
     return [binary, f"--class={cls}", f"--name={cls}", f"--profile={profile}",
@@ -599,7 +601,9 @@ def launch(app: dict, cfg: dict) -> int:
     cmd = launch_command(app, browser)
     if os.environ.get("AEQUALYN_WEBAPP_DRY_RUN") == "1":
         print("BROWSER=%s" % browser)
-        print("CLASS=%s" % window_class(app, browser))
+        print("CLASS=%s" % (chromium_app_class(app, browser)
+                            if BROWSERS[browser][1] == "chromium"
+                            else window_class(app, browser)))
         print("CMD: " + " ".join(cmd))
         return 0
     if not have(cmd[0]) and not Path(cmd[0]).is_file():

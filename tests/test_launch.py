@@ -33,5 +33,14 @@ webapp = (ROOT / "bin/aequalyn-webapp").read_text()
 ok('HOME / ".local/bin/aequalyn-launch"' in webapp and 'cmd = [str(launcher), "--", *cmd]' in webapp,
    "aequalyn-webapp starts its browser through aequalyn-launch")
 
+loader = SourceFileLoader("webapp", str(ROOT / "bin/aequalyn-webapp"))
+spec = importlib.util.spec_from_loader("webapp", loader)
+wa = importlib.util.module_from_spec(spec)
+loader.exec_module(wa)
+app = {"name": "Reddit", "slug": "reddit", "url": "https://www.reddit.com/"}
+cmd = wa.launch_command(app, "chromium")
+ok(not any(x.startswith(("--class", "--name")) for x in cmd),
+   "a Chromium web app passes no --class, which the browser's own windows would wear")
+
 print("launch:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)
