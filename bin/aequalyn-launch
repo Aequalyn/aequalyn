@@ -8,9 +8,12 @@ was made to be: small, thin text and cramped windows. The desktop (its launcher,
 programs menu) starts apps through this, and on such a screen it scales the app back up by
 1 / scale, so the app looks as it would at 1 while the desktop keeps its scale:
 
-  - Electron and Chromium apps (Heroic, VS Code, Discord, Chromium, Vivaldi, ...): through
-    XWayland (on Wayland below 1 they fill only part of their window), drawn larger on niri
-    and labwc
+  - Chromium-based browsers (Chromium, Chrome, Brave, Edge, Vivaldi, Opera): on Wayland,
+    drawn larger through its UI scale (WaylandUiScale, which fills the window). They stay
+    off XWayland: there one browser process gives all its windows one class, so its web
+    apps and its own windows would share one dock icon.
+  - Electron apps (Heroic, VS Code, Discord, ...): through XWayland (on Wayland below 1 they
+    fill only part of their window), drawn larger on niri and labwc
   - Qt apps: QT_SCALE_FACTOR
   - GTK apps: GDK_DPI_SCALE (their text, which their layout follows)
 
@@ -53,6 +56,22 @@ def screen_scale():
 KNOWN = {"discord", "discord-ptb", "discord-canary", "Discord", "vesktop", "legcord", "slack", "spotify",
          "obsidian", "signal-desktop", "element-desktop", "teams-for-linux", "code", "codium", "cursor",
          "bitwarden", "bitwarden-desktop", "1password", "notion-app", "postman", "heroic", "lunarclient"}
+
+
+# The Chromium-based browsers, by the names their starters have
+BROWSERS = {"chromium", "chromium-browser", "chrome", "google-chrome", "google-chrome-stable",
+            "google-chrome-beta", "google-chrome-unstable", "brave", "brave-browser",
+            "brave-origin", "microsoft-edge", "microsoft-edge-stable", "vivaldi",
+            "vivaldi-stable", "opera"}
+
+
+def is_browser(argv0):
+    """a Chromium-based browser, as opposed to an Electron app"""
+    names = {os.path.basename(argv0)}
+    path = shutil.which(argv0)
+    if path:
+        names.add(os.path.basename(os.path.realpath(path)))
+    return bool(names & BROWSERS)
 
 
 def is_chromium(argv0):
@@ -119,7 +138,12 @@ def main(argv):
     scale = screen_scale()
     if 0 < scale < 0.995:
         f = round(1.0 / scale, 4)
-        if is_chromium(cmd[0]):
+        if env.get("WAYLAND_DISPLAY") and is_browser(cmd[0]):
+            # Wayland with its UI scale: --force-device-scale-factor alone draws into part
+            # of the window there, WaylandUiScale makes it fill it
+            cmd = [cmd[0], "--ozone-platform=wayland", "--enable-features=WaylandUiScale",
+                   "--force-device-scale-factor=%s" % f, *cmd[1:]]
+        elif is_chromium(cmd[0]):
             # Chromium on Wayland below scale 1 draws into only part of its window: through
             # XWayland it fills it. Hyprland draws XWayland at the screen's own pixels there
             # (aequalyn/scale.lua), the size the app was made for; niri and labwc scale it
