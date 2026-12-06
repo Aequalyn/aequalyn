@@ -105,8 +105,8 @@ do_autologin_off() {
 }
 
 # The Aequalyn login screens in the desktop theme's colours: a theme.conf.user beside each one's
-# theme.conf (SDDM reads it over theme.conf). Dawn, made light, takes a light theme only; with a
-# dark one it keeps its own. "off" takes them all away, back to each screen's own colours.
+# theme.conf (SDDM reads it over theme.conf), every one of them, dark theme or light. "off" takes
+# them all away, back to each screen's own colours.
 PALETTE_KEYS="background background2 surface text muted accent warm"
 palette_body() { # <light: 1|0> <colours, in PALETTE_KEYS order>
     local light=$1; shift
@@ -116,11 +116,10 @@ palette_body() { # <light: 1|0> <colours, in PALETTE_KEYS order>
     printf 'palette=%s\n' "$([[ $light == 1 ]] && echo light || echo dark)"
 }
 do_palette() { # on <light> <7 colours> | off
-    local d id
+    local d
     for d in "$THEMES_DIR"/aequalyn*/; do
         [[ -f "$d/Main.qml" && -f "$d/metadata.desktop" ]] || continue
-        id=$(basename "$d")
-        if [[ $1 == on && ( $id != aequalyn-dawn || $2 == 1 ) ]]; then
+        if [[ $1 == on ]]; then
             palette_body "${@:2}" > "$d/theme.conf.user.new"
             chmod 644 "$d/theme.conf.user.new"
             mv -f "$d/theme.conf.user.new" "$d/theme.conf.user"

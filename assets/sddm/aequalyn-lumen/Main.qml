@@ -45,7 +45,9 @@ Rectangle {
     readonly property string logo: String(cfg("logo", "ae")) === "aequalyn" ? "aequalyn" : "ae"
     function moves(what) { return root.animate.split(",").map(x => x.trim()).indexOf(what) >= 0 }
     readonly property string font: aequalynFont.status === FontLoader.Ready ? aequalynFont.name : "sans-serif"
-    readonly property real s: Math.min(width / 1920, height / 1080)   // one scale for every size
+    readonly property real s: Math.min(width / 1920, height / 1080)
+    // light colours (a light desktop theme): rings drawn stronger, the field more solid
+    readonly property bool isLight: 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b > 0.5   // one scale for every size
 
     color: bg
     FontLoader { id: aequalynFont; source: "Aequalyn-Regular.ttf" }
@@ -111,7 +113,7 @@ Rectangle {
         id: rings
         anchors.fill: parent
         visible: root.has("rings")
-        opacity: root.style === "dawn" ? 0.5 : 0.35
+        opacity: root.isLight ? 0.5 : 0.35
         readonly property real cx: root.lay.rings ? root.lay.rings[0] : root.logoCx
         readonly property real cy: root.lay.rings ? root.lay.rings[1] : root.logoCy
         readonly property real step: 26 * root.s
@@ -491,7 +493,7 @@ Rectangle {
         y: who.y + who.height + 22 * root.s
         width: 340 * root.s; height: 52 * root.s
         radius: root.style === "basalt" ? 10 * root.s : height / 2
-        color: Qt.rgba(root.surface.r, root.surface.g, root.surface.b, root.style === "dawn" ? 0.9 : 0.72)
+        color: Qt.rgba(root.surface.r, root.surface.g, root.surface.b, root.isLight ? 0.9 : 0.72)
         border.width: password.activeFocus ? 2 : 1
         border.color: root.failed ? "#e06c6c" : password.activeFocus ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.12)
         Behavior on border.color { ColorAnimation { duration: 150 } }

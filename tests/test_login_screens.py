@@ -85,7 +85,7 @@ ok('cp -p "/usr/share/sddm/themes/$name/theme.conf.user"' in upd, "so does every
 # the theme's colours: a gated root half that trusts nothing it is handed
 sd = (ROOT / "bin/aequalyn-sddm").read_text()
 ok("gate-palette)" in sd and "^#[0-9a-fA-F]{6}$" in sd, "the root half takes only #rrggbb colours")
-ok('$id != aequalyn-dawn || $2 == 1' in sd, "Dawn takes a light theme only")
+ok("aequalyn-dawn" not in sd, "every Aequalyn login screen follows the theme, Dawn too")
 ok('"palette on (as it is)"' in sd and '"palette off (as it is)"' in sd, "a sync with nothing to change asks nothing")
 ok("true1" not in sd and "2>        qs" not in sd, "the preview's lines are whole again")
 print("login screens:", "ok" if not fails else f"{fails} failed")
