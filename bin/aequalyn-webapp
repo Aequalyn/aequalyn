@@ -73,6 +73,7 @@ DESKTOP_DIR = HOME / ".local" / "share" / "applications"
 ICON_DIR = HOME / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps"
 SCALABLE_ICON_DIR = HOME / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
 PROFILE_BASE = HOME / ".local" / "share" / "aequalyn" / "webapps" / "profiles"
+CHROMIUM_PROFILE_BASE = HOME / ".local" / "share" / "aequalyn" / "webapps" / "chromium"
 HYPR_FILE = HOME / ".config" / "hypr" / "webapps.lua"
 
 DESKTOP_PREFIX = "aequalyn-webapp-"
@@ -227,6 +228,18 @@ CHROMIUM_PREFIXES = {
     "microsoft-edge": "msedge",
     "vivaldi": "vivaldi",
     "opera": "opera",
+}
+
+
+# Each Chromium variant's own user data dir, where a web app's first launch
+# takes the sign-ins from.
+CHROMIUM_USER_DATA = {
+    "chromium": HOME / ".config" / "chromium",
+    "google-chrome": HOME / ".config" / "google-chrome",
+    "brave": HOME / ".config" / "BraveSoftware" / "Brave-Browser",
+    "microsoft-edge": HOME / ".config" / "microsoft-edge",
+    "vivaldi": HOME / ".config" / "vivaldi",
+    "opera": HOME / ".config" / "opera",
 }
 
 
@@ -501,9 +514,11 @@ def window_class(app: dict, browser: str) -> str:
 
 def chromium_app_class(app: dict, browser: str = None) -> str:
     """What a Chromium variant's --app window is actually called on Wayland."""
+    # Chromium names it after the host and the path, each "/" an "_"
     host = host_of(app["url"])
+    path = urllib.parse.urlparse(app["url"]).path or "/"
     prefix = chromium_prefix(browser) if browser else "chrome"
-    return f"{prefix}-{host}__-Default" if host else ""
+    return f"{prefix}-{host}_{path.replace('/', '_')}-Default" if host else ""
 
 
 def niri_windows() -> list:
@@ -520,8 +535,8 @@ def niri_windows() -> list:
 
 def matching_windows(app: dict, browser: str) -> list:
     wanted = {window_class(app, browser)}
-    # A Chromium --app window's app id is derived from the URL; the plain
-    # class still finds Firefox windows and ones opened before that changed.
+    # A Chromium --app window's app id is derived from the URL on Wayland;
+    # under X11 and for Firefox it is the --class we pass.
     niri_ids = wanted | {chromium_app_class(app, browser)}
     hits = [{"address": str(w.get("id")), "app_id": w.get("app_id")}
             for w in niri_windows() if str(w.get("app_id") or "") in niri_ids]
@@ -576,15 +591,58 @@ def ensure_firefox_profile(app: dict, flavor: str) -> Path:
     return profile
 
 
+def chromium_profile(app: dict, browser: str) -> Path:
+    return CHROMIUM_PROFILE_BASE / browser / app["slug"]
+
+
+def seed_chromium_profile(app: dict, browser: str) -> None:
+    """Give a new web app profile the browser's sign-ins: its cookies, local
+    storage and the site's IndexedDB. Only once, when the profile is made."""
+    data = chromium_profile(app, browser)
+    if data.exists():
+        return
+    dst = data / "Default"
+    dst.mkdir(parents=True, exist_ok=True)
+    src = CHROMIUM_USER_DATA.get(browser, Path("/nonexistent")) / "Default"
+    if not src.is_dir():
+        return
+    import sqlite3
+    for rel in ("Cookies", "Network/Cookies"):
+        if (src / rel).is_file():
+            try:
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                with sqlite3.connect(f"file:{src / rel}?mode=ro", uri=True) as a, \
+                        sqlite3.connect(str(dst / rel)) as b:
+                    a.backup(b)
+            except sqlite3.Error:
+                (dst / rel).unlink(missing_ok=True)
+    skip = shutil.ignore_patterns("LOCK")
+    if (src / "Local Storage").is_dir():
+        shutil.copytree(src / "Local Storage", dst / "Local Storage", ignore=skip,
+                        dirs_exist_ok=True)
+    host = host_of(app["url"])
+    if host and (src / "IndexedDB").is_dir():
+        for d in (src / "IndexedDB").glob(f"https_{glob_escape(host)}_0.indexeddb.*"):
+            shutil.copytree(d, dst / "IndexedDB" / d.name, ignore=skip, dirs_exist_ok=True)
+
+
+def glob_escape(text: str) -> str:
+    return re.sub(r"([*?\[])", r"[\1]", text)
+
+
 def launch_command(app: dict, browser: str) -> list:
     _, kind, binary, _ = BROWSERS[browser]
     url = app["url"]
     if kind == "chromium":
-        # No --class: the --app window's id comes from the URL anyway, and a
-        # --class given to the process that starts Chromium is worn by every
-        # plain browser window it opens later, so the dock filed those under
-        # the web app instead of the browser.
-        return [binary, f"--app={url}"]
+        # Its own profile, so its own process: one Chromium process gives all
+        # its windows one class under X11 (a screen scaled below 1), and a
+        # --class it starts with is worn by every browser window it opens
+        # later, so sharing the browser's process put the web app and the
+        # browser under one dock icon.
+        cls = window_class(app, browser)
+        return [binary, f"--user-data-dir={chromium_profile(app, browser)}",
+                "--no-first-run", "--no-default-browser-check",
+                f"--class={cls}", f"--name={cls}", f"--app={url}"]
     profile = ensure_firefox_profile(app, browser)
     cls = window_class(app, browser)
     return [binary, f"--class={cls}", f"--name={cls}", f"--profile={profile}",
@@ -608,6 +666,11 @@ def launch(app: dict, cfg: dict) -> int:
         return 0
     if not have(cmd[0]) and not Path(cmd[0]).is_file():
         die(f"{cmd[0]} is not installed (chosen browser: {browser})")
+    if BROWSERS[browser][1] == "chromium":
+        try:
+            seed_chromium_profile(app, browser)
+        except OSError:
+            pass
 
     env = os.environ.copy()
     if browser in FIREFOX_ORDER and env.get("WAYLAND_DISPLAY"):
@@ -1038,9 +1101,11 @@ def cmd_remove(args) -> int:
             f.unlink()
         except OSError:
             pass
-    profile = PROFILE_BASE / app["slug"]
-    if PROFILE_BASE in profile.parents and profile.is_dir():
-        shutil.rmtree(profile, ignore_errors=True)
+    profiles = [PROFILE_BASE / app["slug"]]
+    profiles += [chromium_profile(app, b) for b in CHROMIUM_ORDER]
+    for profile in profiles:
+        if HOME / ".local" / "share" / "aequalyn" / "webapps" in profile.parents and profile.is_dir():
+            shutil.rmtree(profile, ignore_errors=True)
     sync(cfg)
     notify("Web app removed", app["name"])
     print(app["slug"])
