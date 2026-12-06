@@ -1,45 +1,57 @@
-# Aequalyn Plymouth theme
-# Animated mark + circular loader + LUKS password dialog + retry/failure + scaling.
+# Aequalyn Plymouth theme: Horizon.
+# The aequalyn name over a black screen, the horizon's waves drifting along the foot. The boot's
+# progress lights the waves up from the left; the disk password is asked in the login screens'
+# own field. At shutdown and restart: the name alone, the waves still.
+#
+# Plymouth only shows pictures (made by scripts/plymouth-horizon.py) and moves, fades and scales
+# them. Everything is scaled to the screen once (and again if the screen changes size); a frame
+# only moves pictures, so the splash costs the boot nothing.
 
 # ---- Tuning ------------------------------------------------------------------
 # Called once per refresh frame; Plymouth runs this at 50 fps.
 REFRESH_HZ = 50;
-SPINNER_STEP = 0.25;     # degrees per frame -> one full turn every ~29 s
-
 # Time from pressing Enter in the LUKS dialog until Plymouth hands the screen
 # over to the display manager: key derivation + dm-crypt setup + mount +
 # switch-root + userspace up to plymouth-quit.
 # Written per machine by bin/aequalyn-plymouth-calibrate (runs during the
-# Plymouth migration); on hardware slower than this estimate the bar keeps
-# creeping instead of parking at full, and it is snapped full on quit.
+# Plymouth migration); on hardware slower than this estimate the waves keep
+# lighting slowly instead of parking at full, and they are lit fully on quit.
 BOOT_SECONDS = 4.6;
-
 # Live media has no passphrase to unlock, so there is no submit to start the
-# bar from. The ISO build switches this to 1 and the bar runs with the splash;
-# installs keep 0 and start counting when the passphrase is answered.
+# progress from. The ISO build switches this to 1 and the progress runs with the
+# splash; installs keep 0 and start counting when the passphrase is answered.
 START_BAR_ON_SPLASH = 0;
 
-# ---- Background ---------------------------------------------------------------
-Window.SetBackgroundTopColor(0.0784, 0.1647, 0.1882);
-Window.SetBackgroundBottomColor(0.0784, 0.1647, 0.1882);
+# ---- Background: #0b0f10 ------------------------------------------------------
+Window.SetBackgroundTopColor(0.0431, 0.0588, 0.0627);
+Window.SetBackgroundBottomColor(0.0431, 0.0588, 0.0627);
 
-# ---- Load base images --------------------------------------------------------
-logo_base = Image("logo.png");
-ring_track_base = Image("track.png");
-ring_spinner_base = Image("spinner.png");
-box_base = Image("box.png");
+# ---- Pictures, made at 1080p --------------------------------------------------
+word_base = Image("wordmark.png");
+wave_base[0] = Image("waves-0.png");
+wave_base[1] = Image("waves-1.png");
+wave_base[2] = Image("waves-2.png");
+lit_base[0] = Image("waves-lit-0.png");
+lit_base[1] = Image("waves-lit-1.png");
+lit_base[2] = Image("waves-lit-2.png");
+cover_base = Image("cover.png");
+field_base = Image("field.png");
+field_wrong_base = Image("field-wrong.png");
+label_base = Image("label.png");
+label_wrong_base = Image("label-wrong.png");
 lock_base = Image("lock.png");
-entry_base = Image("entry.png");
-entry_error_base = Image("entry_error.png");
-bullet_base = Image("bullet.png");
-pbox_base = Image("progress_box.png");
-pbar_base = Image("progress_bar.png");
+dot_base = Image("dot.png");
 
-# ---- Scaling -----------------------------------------------------------------
+PERIOD = 960;                 # every wave picture repeats every PERIOD px (at 1080p)
+# how far each layer drifts per frame at 1080p, and which way
+speed[0] = 0.50;
+speed[1] = -0.34;
+speed[2] = 0.22;
+
+# ---- Layout --------------------------------------------------------------------
 # Worked out from the screen's size, and again whenever that changes: on hybrid
 # graphics (and whenever the firmware's framebuffer hands over to the real GPU
-# driver) the screen changes resolution while the splash is up, and a layout made
-# for the old size left the mark off centre.
+# driver) the screen changes resolution while the splash is up.
 fun relayout() {
     global.screen_w = Window.GetWidth();
     global.screen_h = Window.GetHeight();
@@ -47,349 +59,240 @@ fun relayout() {
     if (s < 0.55) s = 0.55;
     if (s > 2.5) s = 2.5;
     global.scale = s;
+    global.x0 = Window.GetX();
+    global.y0 = Window.GetY();
+    global.cx = global.x0 + global.screen_w / 2;
 
-    global.logo_size = Math.Int(180 * s);
-    global.logo_img = logo_base.Scale(global.logo_size, global.logo_size);
+    global.word_img = word_base.Scale(Math.Int(word_base.GetWidth() * s), Math.Int(word_base.GetHeight() * s));
+    global.strip_w = Math.Int(wave_base[0].GetWidth() * s);
+    global.strip_h = Math.Int(wave_base[0].GetHeight() * s);
+    global.period = PERIOD * s;
+    for (i = 0; i < 3; i++) {
+        global.wave_img[i] = wave_base[i].Scale(global.strip_w, global.strip_h);
+        global.lit_img[i] = lit_base[i].Scale(global.strip_w, global.strip_h);
+    }
+    # the cover reaches past the screen's right edge, whatever its width
+    global.cover_w = global.screen_w + Math.Int(140 * s);
+    global.cover_img = cover_base.Scale(global.cover_w, global.strip_h);
+    global.field_w = Math.Int(field_base.GetWidth() * s);
+    global.field_h = Math.Int(field_base.GetHeight() * s);
+    global.field_img = field_base.Scale(global.field_w, global.field_h);
+    global.field_wrong_img = field_wrong_base.Scale(global.field_w, global.field_h);
+    global.label_img = label_base.Scale(Math.Int(label_base.GetWidth() * s), Math.Int(label_base.GetHeight() * s));
+    global.label_wrong_img = label_wrong_base.Scale(Math.Int(label_wrong_base.GetWidth() * s), Math.Int(label_wrong_base.GetHeight() * s));
+    global.lock_img = lock_base.Scale(Math.Int(lock_base.GetWidth() * s), Math.Int(lock_base.GetHeight() * s));
+    global.dot_w = Math.Int(dot_base.GetWidth() * s * 0.5);
+    if (global.dot_w < 6) global.dot_w = 6;
+    global.dot_img = dot_base.Scale(global.dot_w, global.dot_w);
 
-    global.ring_size = Math.Int(230 * s);
-    global.ring_track_img = ring_track_base.Scale(global.ring_size, global.ring_size);
-    global.ring_spinner_img = ring_spinner_base.Scale(global.ring_size, global.ring_size);
-
-    global.box_w = Math.Int(box_base.GetWidth() * s);
-    global.box_h = Math.Int(box_base.GetHeight() * s);
-    global.box_img = box_base.Scale(global.box_w, global.box_h);
-
-    global.lock_w = Math.Int(lock_base.GetWidth() * s);
-    global.lock_h = Math.Int(lock_base.GetHeight() * s);
-    global.lock_img = lock_base.Scale(global.lock_w, global.lock_h);
-
-    global.entry_w = Math.Int(entry_base.GetWidth() * s);
-    global.entry_h = Math.Int(entry_base.GetHeight() * s);
-    global.entry_img = entry_base.Scale(global.entry_w, global.entry_h);
-    global.entry_error_img = entry_error_base.Scale(global.entry_w, global.entry_h);
-
-    global.bullet_w = Math.Int(bullet_base.GetWidth() * s);
-    global.bullet_h = Math.Int(bullet_base.GetHeight() * s);
-    global.bullet_img = bullet_base.Scale(global.bullet_w, global.bullet_h);
-
-    global.pbox_w = Math.Int(pbox_base.GetWidth() * s);
-    global.pbox_h = Math.Int(pbox_base.GetHeight() * s);
-    global.pbox_img = pbox_base.Scale(global.pbox_w, global.pbox_h);
-
-    global.pbar_h = Math.Int(pbar_base.GetHeight() * s);
-    global.pbar_base_scaled = pbar_base.Scale(Math.Int(pbar_base.GetWidth() * s), global.pbar_h);
-
-    global.cx = Window.GetX() + global.screen_w / 2;
-    global.cy = Window.GetY() + global.screen_h / 2;
+    # the name a little above the middle, the field under it, the waves along the foot
+    global.word_y = global.y0 + global.screen_h * 0.40 - global.word_img.GetHeight() / 2;
+    global.field_y = global.word_y + global.word_img.GetHeight() + Math.Int(64 * s);
+    global.strip_y = global.y0 + global.screen_h - global.strip_h - Math.Int(20 * s);
 }
 relayout();
 
-# ---- State -------------------------------------------------------------------
+# ---- State ---------------------------------------------------------------------
 status = "normal";
-spinner_angle = 0;
-logo_opacity_angle = 0;
-fail_timer = 0;
-fail_active = 0;
 submit_seen = 0;      # a password was submitted and the theme went back to normal
-retry = 0;            # the current prompt is a retry, i.e. the last password was wrong
-prev_bullets = 0;
-post_submit = START_BAR_ON_SPLASH;   # the boot bar is running
-post_submit_frames = 0;   # frames since that answer
-progress_px = 0;
+retry = 0;            # the current prompt is a retry: the last password was wrong
+shake_frames = 0;
+post_submit = START_BAR_ON_SPLASH;   # the progress is running
+post_submit_frames = 0;
+progress = 0;         # 0..1, how far the waves are lit
+word_alpha = 0;       # the name fades in
 mode = Plymouth.GetMode();
-# shutting down or restarting: the mark alone, no loader ring and no bar
+# shutting down or restarting: the name alone, the waves still, no progress
 logo_only = 0;
 if (mode == "shutdown" || mode == "reboot") logo_only = 1;
 if (logo_only == 1) post_submit = 0;
+for (i = 0; i < 3; i++) offset[i] = (i * 317) % PERIOD;   # where each layer starts, at 1080p
 
-# ---- Sprites -----------------------------------------------------------------
-logo_sprite = Sprite(logo_img);
-logo_sprite.SetOpacity(1);
+# ---- Sprites (z: lit waves, cover, waves, the name, the field) -------------------
+# Two of each wave picture side by side: wide enough for any screen once one wraps.
+for (i = 0; i < 3; i++) {
+    lit_a[i] = Sprite(lit_img[i]);  lit_b[i] = Sprite(lit_img[i]);
+    wave_a[i] = Sprite(wave_img[i]); wave_b[i] = Sprite(wave_img[i]);
+}
+cover_sprite = Sprite(cover_img);
+word_sprite = Sprite(word_img);
+word_sprite.SetOpacity(0);
 
-ring_track_sprite = Sprite(ring_track_img);
-ring_spinner_sprite = Sprite(ring_spinner_img);
-
-# (positioned by place(), below)
-
-# dialog (lazy)
-dialog = 0;
-dialog_box = 0;
-dialog_lock = 0;
-dialog_entry = 0;
-dialog_bullets = [];
-dialog_visible = 0;
-dialog_y = 0;
-
-fun dialog_setup() {
-    if (dialog == 1) return;
-    db = Sprite(box_img);
-    dl = Sprite(lock_img);
-    de = Sprite(entry_img);
-
-    global.dialog_box = db;
-    global.dialog_lock = dl;
-    global.dialog_entry = de;
-    global.dialog = 1;
-    global.dialog_bullets = [];
-    dialog_place();
+fun place_waves() {
+    for (i = 0; i < 3; i++) {
+        x = global.x0 - offset[i] * global.scale;
+        lit_a[i].SetPosition(x, global.strip_y, 1);
+        lit_b[i].SetPosition(x + global.strip_w, global.strip_y, 1);
+        wave_a[i].SetPosition(x, global.strip_y, 3 + i);
+        wave_b[i].SetPosition(x + global.strip_w, global.strip_y, 3 + i);
+    }
+    # the cover's soft edge sits where the progress has got to; to its right, the lit waves are
+    # hidden. At 0 it covers the whole strip, at 1 it has slid off the right edge.
+    edge = Math.Int(120 * global.scale);
+    cover_sprite.SetPosition(global.x0 + (global.screen_w + edge) * global.progress - edge, global.strip_y, 2);
 }
 
-# the dialog sits directly underneath the mark, horizontally centred
-fun dialog_place() {
-    if (dialog == 0) return;
-    dialog_box.SetImage(box_img);
-    dialog_lock.SetImage(lock_img);
-    if (global.retry == 1) dialog_entry.SetImage(entry_error_img);
-    else dialog_entry.SetImage(entry_img);
+fun place() {
+    for (i = 0; i < 3; i++) {
+        lit_a[i].SetImage(lit_img[i]); lit_b[i].SetImage(lit_img[i]);
+        wave_a[i].SetImage(wave_img[i]); wave_b[i].SetImage(wave_img[i]);
+    }
+    cover_sprite.SetImage(cover_img);
+    word_sprite.SetImage(word_img);
+    word_sprite.SetPosition(cx - word_img.GetWidth() / 2, word_y, 10);
+    place_waves();
+    field_place(0);
+}
 
-    content_w = lock_w + Math.Int(12 * scale) + entry_w;
-    dby = cy + ring_size / 2 + Math.Int(34 * scale);
-    dialog_box.SetPosition(cx - box_w / 2, dby, 10000);
-    dlx = cx - content_w / 2;
-    dialog_lock.SetPosition(dlx, dby + box_h / 2 - lock_h / 2, 10001);
-    dex = dlx + lock_w + Math.Int(12 * scale);
-    dialog_entry.SetPosition(dex, dby + box_h / 2 - entry_h / 2, 10001);
-    global.dialog_y = dby;
-
-    for (i = 0; dialog_bullets[i]; i++) {
-        bsx = dex + Math.Int(10 * scale) + i * (bullet_w + Math.Int(4 * scale));
-        bsy = dby + box_h / 2 - entry_h / 2 + entry_h / 2 - bullet_h / 2;
-        dialog_bullets[i].sprite.SetImage(bullet_img);
-        dialog_bullets[i].sprite.SetPosition(bsx, bsy, 10002);
+# ---- The disk password ---------------------------------------------------------
+field = 0;            # made the first time a password is asked
+dots = [];
+typed = 0;            # how many characters are typed: that many dots show
+fun field_setup() {
+    if (global.field == 1) return;
+    global.field_sprite = Sprite(field_img);
+    global.label_sprite = Sprite(label_img);
+    global.lock_sprite = Sprite(lock_img);
+    global.field = 1;
+    field_place(0);
+}
+fun field_place(dx) {
+    if (global.field == 0) return;
+    if (global.retry == 1) {
+        global.field_sprite.SetImage(field_wrong_img);
+        global.label_sprite.SetImage(label_wrong_img);
+        lw = label_wrong_img.GetWidth();
+        lh = label_wrong_img.GetHeight();
+    } else {
+        global.field_sprite.SetImage(field_img);
+        global.label_sprite.SetImage(label_img);
+        lw = label_img.GetWidth();
+        lh = label_img.GetHeight();
+    }
+    fx = cx - field_w / 2 + dx;
+    global.field_sprite.SetPosition(fx, field_y, 20);
+    global.label_sprite.SetPosition(cx - lw / 2 + dx, field_y - lh - Math.Int(10 * scale), 20);
+    global.lock_sprite.SetImage(lock_img);
+    global.lock_sprite.SetPosition(fx + field_w - lock_img.GetWidth() - Math.Int(28 * scale), field_y + field_h / 2 - lock_img.GetHeight() / 2, 21);
+    for (i = 0; dots[i]; i++) {
+        dots[i].SetImage(dot_img);
+        dots[i].SetPosition(fx + Math.Int(36 * scale) + i * (dot_w + Math.Int(10 * scale)), field_y + field_h / 2 - dot_w / 2, 21);
     }
 }
-
-fun dialog_opacity(op) {
-    if (dialog == 0) return;
-    dialog_box.SetOpacity(op);
-    dialog_lock.SetOpacity(op);
-    dialog_entry.SetOpacity(op);
-    for (i = 0; dialog_bullets[i]; i++) {
-        dialog_bullets[i].sprite.SetOpacity(op);
+fun field_opacity(op) {
+    if (global.field == 0) return;
+    global.field_sprite.SetOpacity(op);
+    global.label_sprite.SetOpacity(op);
+    global.lock_sprite.SetOpacity(op);
+    for (i = 0; dots[i]; i++) {
+        if (i < global.typed) dots[i].SetOpacity(op);
+        else dots[i].SetOpacity(0);
     }
 }
+field_fade = 0;       # frames left of the field fading out after an answer
 
 fun display_normal_callback() {
-    # Plymouth returns to the normal animation whenever a password is answered;
-    # if it then asks again, the answer was rejected.
+    # Plymouth returns to normal whenever a password is answered; if it then asks
+    # again, the answer was rejected.
     if (global.status == "password") {
         global.submit_seen = 1;
         # the measured boot window starts when the password is submitted
         global.post_submit = 1;
         global.post_submit_frames = 0;
-        global.progress_px = 0;
+        global.progress = 0;
+        global.field_fade = 20;
     }
     global.status = "normal";
-    global.retry = 0;
-    if (dialog == 1) {
-        dialog_entry.SetImage(entry_img);
-        dialog_opacity(0);
-    }
-    global.dialog_visible = 0;
 }
-
 fun display_password_callback(prompt, bullets) {
     global.status = "password";
-    global.dialog_visible = 1;
-    if (dialog == 0) dialog_setup();
-    else dialog_opacity(1);
-
+    global.field_fade = 0;
+    if (global.field == 0) field_setup();
     # a fresh prompt right after an answered one means the last password failed
     if (global.submit_seen == 1) {
         global.submit_seen = 0;
         global.retry = 1;
-        global.fail_active = 1;
-        global.fail_timer = 26;
-        # start the boot bar over on the next (hopefully correct) attempt
+        global.shake_frames = 26;
+        # the progress starts over on the next (hopefully right) attempt
         global.post_submit = 0;
         global.post_submit_frames = 0;
-        global.progress_px = 0;
+        global.progress = 0;
     }
-
-    # keep the field red for the whole retry prompt, not just a flash
-    if (global.retry == 1) dialog_entry.SetImage(entry_error_img);
-    else dialog_entry.SetImage(entry_img);
-
-    # update bullets
-    for (index = 0; dialog_bullets[index] || index < bullets; index++) {
-        if (!dialog_bullets[index]) {
-            bs = Sprite(bullet_img);
-            bsx = dialog_entry.GetX() + Math.Int(10 * scale) + index * (bullet_w + Math.Int(4 * scale));
-            bsy = dialog_entry.GetY() + entry_h / 2 - bullet_h / 2;
-            bs.SetPosition(bsx, bsy, 10002);
-            dialog_bullets[index].sprite = bs;
-            dialog_bullets[index].x = bsx;
-            dialog_bullets[index].y = bsy;
-        }
-        if (index < bullets) dialog_bullets[index].sprite.SetOpacity(1);
-        else dialog_bullets[index].sprite.SetOpacity(0);
+    if (bullets > 0 && global.shake_frames == 0) global.retry = 0;   # typing again: the red goes
+    global.typed = bullets;
+    for (i = 0; dots[i] || i < bullets; i++) {
+        if (!dots[i]) dots[i] = Sprite(dot_img);
     }
-    global.prev_bullets = bullets;
+    field_place(0);
+    field_opacity(1);
 }
-
 fun display_message_callback(text) {
-    # show messages between the mark and the password field
-    msg_img = Image.Text(text, 1, 1, 1, 1, "Sans 12");
+    # messages from the boot (rare): small, over the field's place
+    msg_img = Image.Text(text, 0.866, 0.898, 0.890, 1, "Sans 12");
     msg_sprite = Sprite(msg_img);
-    msgy = cy + ring_size / 2 + Math.Int(8 * scale);
-    if (dialog == 1) msgy = dialog_y - msg_img.GetHeight() - Math.Int(6 * scale);
-    msg_sprite.SetPosition(cx - msg_img.GetWidth()/2, msgy, 10003);
+    msg_sprite.SetPosition(cx - msg_img.GetWidth() / 2, field_y + field_h + Math.Int(24 * scale), 30);
     global.message_sprite = msg_sprite;
 }
-
 fun hide_message_callback(text) {
     if (global.message_sprite) global.message_sprite.SetOpacity(0);
 }
-
 Plymouth.SetDisplayNormalFunction(display_normal_callback);
 Plymouth.SetDisplayPasswordFunction(display_password_callback);
 Plymouth.SetDisplayMessageFunction(display_message_callback);
 Plymouth.SetHideMessageFunction(hide_message_callback);
 
-# ---- Progress bar (updates) --------------------------------------------------
-pbox_sprite = Sprite(pbox_img);
-pbar_sprite = Sprite();
-pbox_sprite.SetOpacity(0);
-pbar_sprite.SetOpacity(0);
-
-# Every sprite where the current layout puts it, at its current size.
-fun place() {
-    logo_sprite.SetImage(logo_img);
-    ring_track_sprite.SetImage(ring_track_img);
-    logo_sprite.SetPosition(cx - logo_size / 2, cy - logo_size / 2, 5);
-    ring_track_sprite.SetPosition(cx - ring_size / 2, cy - ring_size / 2, 4);
-    ring_spinner_sprite.SetPosition(cx - ring_size / 2, cy - ring_size / 2, 6);
-
-    pbox_sprite.SetImage(pbox_img);
-    pbox_y = cy + Math.Int(120 * scale);
-    pbox_sprite.SetPosition(cx - pbox_w / 2, pbox_y, 10);
-    pbar_sprite.SetPosition(cx - pbar_base_scaled.GetWidth() / 2, pbox_y + (pbox_h - pbar_h) / 2, 11);
-    # the bar's image is redrawn at the new width on the next frame
-    global.progress_px = 0;
-
-    dialog_place();
-}
 place();
 
-# The bar is driven by BOOT_SECONDS from the password answer in
-# refresh_callback(); Plymouth's own boot-progress updates are not usable here
-# (nothing drives SetBootProgressFunction during this initramfs/systemd boot).
-
-# ---- Quit --------------------------------------------------------------------
+# ---- Quit: never hand over with the waves half lit ---------------------------------
 fun quit_callback() {
-    logo_sprite.SetOpacity(0);
-    ring_track_sprite.SetOpacity(0);
-    ring_spinner_sprite.SetOpacity(0);
-    # never hand over to SDDM with a bar that is not full
     if (global.post_submit == 1) {
-        pbar_sprite.SetImage(pbar_base_scaled);
-        pbar_sprite.SetOpacity(1);
-        pbox_sprite.SetOpacity(1);
+        global.progress = 1;
+        place_waves();
     }
-    if (dialog == 1) dialog_opacity(0);
+    field_opacity(0);
 }
 Plymouth.SetQuitFunction(quit_callback);
 
-# ---- Refresh -----------------------------------------------------------------
+# ---- Every frame -----------------------------------------------------------------
 fun refresh_callback() {
     if (Window.GetWidth() != screen_w || Window.GetHeight() != screen_h) {
         relayout();
         place();
     }
-
-    # the loader only turns once a password has been submitted
-    if (global.status != "password") {
-        global.spinner_angle += SPINNER_STEP;
-        if (global.spinner_angle >= 360) global.spinner_angle = 0;
+    # the name fades in over the first half second
+    if (global.word_alpha < 1) {
+        global.word_alpha += 1 / (0.5 * REFRESH_HZ);
+        if (global.word_alpha > 1) global.word_alpha = 1;
+        word_sprite.SetOpacity(global.word_alpha);
     }
-
-    # rotate spinner
-    rotated = ring_spinner_img.Rotate(global.spinner_angle);
-    ring_spinner_sprite.SetImage(rotated);
-
-    # logo pulse in normal mode
-    if (status == "normal") {
-        logo_opacity_angle += (2 * Math.Pi / 50) * 0.4;
-        op = (Math.Cos(logo_opacity_angle) + 1) / 2;
-        op = op * 0.4 + 0.6;
-        logo_sprite.SetOpacity(op);
-        # center
-        logo_sprite.SetPosition(cx - logo_size / 2, cy - logo_size / 2, 5);
-        ring_track_sprite.SetPosition(cx - ring_size / 2, cy - ring_size / 2, 4);
-        ring_spinner_sprite.SetPosition(cx - ring_size / 2, cy - ring_size / 2, 6);
-        ring_track_sprite.SetOpacity(0.5);
-        ring_spinner_sprite.SetOpacity(0.9);
-    } else {
-        logo_sprite.SetOpacity(1);
-        logo_sprite.SetPosition(cx - logo_size / 2, cy - logo_size / 2, 5);
-        ring_track_sprite.SetOpacity(0.2);
-        ring_spinner_sprite.SetOpacity(0.6);
+    # the waves drift (still at shutdown and restart)
+    if (logo_only == 0) {
+        for (i = 0; i < 3; i++) {
+            offset[i] += speed[i];
+            if (offset[i] >= PERIOD) offset[i] -= PERIOD;
+            if (offset[i] < 0) offset[i] += PERIOD;
+        }
     }
-
-    # boot bar: starts on the password answer and fills over BOOT_SECONDS.
-    # Up to the estimate it is linear; past it the slope decays so a slower
-    # machine still sees movement instead of a bar stuck at 100%. The quit
-    # callback snaps it full, so it never reaches the end on its own.
-    if (global.status == "password") {
-        pbar_sprite.SetOpacity(0);
-        pbox_sprite.SetOpacity(0);
-    } else if (global.post_submit == 1) {
+    # the progress: from the password's answer (or the splash, on the ISO), over BOOT_SECONDS.
+    # Up to the estimate it is linear; past it the slope decays so a slower machine still sees
+    # movement instead of waves stuck fully lit. Quit lights them fully.
+    if (global.status != "password" && global.post_submit == 1) {
         global.post_submit_frames += 1;
         u = global.post_submit_frames / (BOOT_SECONDS * REFRESH_HZ);
-        if (u <= 1) {
-            p = 0.85 * u;
-        } else {
-            p = 0.85 + 0.15 * (1 - 1 / (1 + 5.6667 * (u - 1)));
-        }
-        pw = Math.Int(pbar_base_scaled.GetWidth() * p);
-        if (pw < 1) pw = 1;
-        if (pw != global.progress_px) {
-            global.progress_px = pw;
-            pbar_sprite.SetImage(pbar_base_scaled.Scale(pw, pbar_h));
-        }
-        pbar_sprite.SetOpacity(1);
-        pbox_sprite.SetOpacity(1);
-    } else {
-        pbar_sprite.SetOpacity(0);
-        pbox_sprite.SetOpacity(0);
+        if (u <= 1) p = 0.85 * u;
+        else p = 0.85 + 0.15 * (1 - 1 / (1 + 5.6667 * (u - 1)));
+        global.progress = p;
     }
-
-    # dialog shake on failure
-    if (fail_active == 1 && dialog == 1 && dialog_visible == 1) {
-        if (fail_timer > 0) {
-            shake = Math.Sin(fail_timer * 1.2) * 8 * scale;
-            dialog_box.SetPosition(cx - box_w / 2 + shake, dialog_y, 10000);
-            # lock/entry follow
-            content_w = lock_w + Math.Int(12 * scale) + entry_w;
-            dialog_lock.SetPosition(cx - content_w / 2 + shake, dialog_y + box_h / 2 - lock_h / 2, 10001);
-            dialog_entry.SetPosition(cx - content_w / 2 + lock_w + Math.Int(12 * scale) + shake, dialog_y + box_h / 2 - entry_h / 2, 10001);
-            fail_timer -= 1;
-        } else {
-            fail_active = 0;
-            # reset positions
-            dialog_box.SetPosition(cx - box_w / 2, dialog_y, 10000);
-            content_w = lock_w + Math.Int(12 * scale) + entry_w;
-            dialog_lock.SetPosition(cx - content_w / 2, dialog_y + box_h / 2 - lock_h / 2, 10001);
-            dialog_entry.SetPosition(cx - content_w / 2 + lock_w + Math.Int(12 * scale), dialog_y + box_h / 2 - entry_h / 2, 10001);
-        }
+    place_waves();
+    # after an answer, the field fades out
+    if (global.field_fade > 0) {
+        global.field_fade -= 1;
+        field_opacity(global.field_fade / 20);
     }
-
-    # shutdown/reboot: only the mark (it keeps its slow pulse)
-    if (logo_only == 1) {
-        ring_track_sprite.SetOpacity(0);
-        ring_spinner_sprite.SetOpacity(0);
-        pbar_sprite.SetOpacity(0);
-        pbox_sprite.SetOpacity(0);
+    # a wrong password: the field shakes
+    if (global.shake_frames > 0 && global.field == 1) {
+        global.shake_frames -= 1;
+        field_place(Math.Sin(global.shake_frames * 1.2) * 10 * scale * (global.shake_frames / 26));
     }
 }
-
 Plymouth.SetRefreshFunction(refresh_callback);
-
-# initial opacity for track/spinner (none when shutting down or restarting)
-if (logo_only == 1) {
-    ring_track_sprite.SetOpacity(0);
-    ring_spinner_sprite.SetOpacity(0);
-} else {
-    ring_track_sprite.SetOpacity(0.5);
-    ring_spinner_sprite.SetOpacity(0.9);
-}
