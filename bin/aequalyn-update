@@ -269,6 +269,25 @@ main() {
         fi
     fi
 
+    # The login screens that come with Aequalyn (assets/sddm: Aequalyn Main and the other
+    # Aequalyn ones), refreshed on every update. After the optional pack above, so a stale copy
+    # there never takes the place of the built-in one.
+    if [[ -d "$AQ_ROOT/assets/sddm" ]]; then
+        step="applying the login screens"
+        $SUDO mkdir -p /usr/share/sddm/themes /usr/share/fonts/aequalyn
+        for t in "$AQ_ROOT/assets/sddm"/*/; do
+            [[ -f "$t/Main.qml" ]] || continue
+            name=$(basename "$t")
+            $SUDO rm -rf "/usr/share/sddm/themes/$name.new"
+            $SUDO cp -r "$t" "/usr/share/sddm/themes/$name.new"
+            $SUDO rm -rf "/usr/share/sddm/themes/$name"
+            $SUDO mv "/usr/share/sddm/themes/$name.new" "/usr/share/sddm/themes/$name"
+            $SUDO chmod -R a+rX "/usr/share/sddm/themes/$name"
+        done
+        [[ -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" ]] \
+            && $SUDO cp -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" /usr/share/fonts/aequalyn/
+    fi
+
     echo "==> re-applying Aequalyn to $HOME (your settings stay as they are)"
     step="re-applying Aequalyn to your home"
     AEQUALYN_SHELL_DIR="$SHELL_DIR" bash "$AQ_ROOT/install.sh" --target "$HOME" --skip-hypr

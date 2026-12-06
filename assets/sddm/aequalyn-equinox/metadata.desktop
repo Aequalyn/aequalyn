@@ -1,0 +1,15 @@
+[SddmGreeterTheme]
+Name=Aequalyn Equinox
+Description=Night and day side by side: the time on one, the ae mark drawing itself in on the other.
+Author=Aequalyn
+Copyright=(c) 2026 Aequalyn
+License=MIT
+Type=sddm-theme
+Version=2.0
+MainScript=Main.qml
+Screenshot=screenshot.png
+ConfigFile=theme.conf
+Theme-Id=aequalyn-equinox
+Theme-API=2.0
+QtVersion=6
+X-SDDM-Theme-InterfaceVersion=2

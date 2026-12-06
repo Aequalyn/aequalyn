@@ -1,0 +1,15 @@
+[SddmGreeterTheme]
+Name=Aequalyn Orbit
+Description=Dots circling the ae mark on tilted paths while it draws itself in.
+Author=Aequalyn
+Copyright=(c) 2026 Aequalyn
+License=MIT
+Type=sddm-theme
+Version=2.0
+MainScript=Main.qml
+Screenshot=screenshot.png
+ConfigFile=theme.conf
+Theme-Id=aequalyn-orbit
+Theme-API=2.0
+QtVersion=6
+X-SDDM-Theme-InterfaceVersion=2

@@ -1,0 +1,15 @@
+[SddmGreeterTheme]
+Name=Aequalyn Basalt
+Description=Quiet and flat: a large clock, the name in a corner, nothing moving.
+Author=Aequalyn
+Copyright=(c) 2026 Aequalyn
+License=MIT
+Type=sddm-theme
+Version=2.0
+MainScript=Main.qml
+Screenshot=screenshot.png
+ConfigFile=theme.conf
+Theme-Id=aequalyn-basalt
+Theme-API=2.0
+QtVersion=6
+X-SDDM-Theme-InterfaceVersion=2

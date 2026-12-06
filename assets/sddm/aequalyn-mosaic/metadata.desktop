@@ -1,0 +1,15 @@
+[SddmGreeterTheme]
+Name=Aequalyn Mosaic
+Description=A field of tiles with a wave of light running through it; the name rises in.
+Author=Aequalyn
+Copyright=(c) 2026 Aequalyn
+License=MIT
+Type=sddm-theme
+Version=2.0
+MainScript=Main.qml
+Screenshot=screenshot.png
+ConfigFile=theme.conf
+Theme-Id=aequalyn-mosaic
+Theme-API=2.0
+QtVersion=6
+X-SDDM-Theme-InterfaceVersion=2

@@ -1,0 +1,15 @@
+[SddmGreeterTheme]
+Name=Aequalyn Tide
+Description=Deep teal: the ae mark draws itself in over rings, the horizon's waves drift.
+Author=Aequalyn
+Copyright=(c) 2026 Aequalyn
+License=MIT
+Type=sddm-theme
+Version=2.0
+MainScript=Main.qml
+Screenshot=screenshot.png
+ConfigFile=theme.conf
+Theme-Id=aequalyn-tide
+Theme-API=2.0
+QtVersion=6
+X-SDDM-Theme-InterfaceVersion=2
