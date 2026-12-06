@@ -280,6 +280,9 @@ main() {
             name=$(basename "$t")
             $SUDO rm -rf "/usr/share/sddm/themes/$name.new"
             $SUDO cp -r "$t" "/usr/share/sddm/themes/$name.new"
+            # the desktop theme's colours (aequalyn-sddm palette) stay with it
+            [[ -f "/usr/share/sddm/themes/$name/theme.conf.user" ]] \
+                && $SUDO cp -p "/usr/share/sddm/themes/$name/theme.conf.user" "/usr/share/sddm/themes/$name.new/"
             $SUDO rm -rf "/usr/share/sddm/themes/$name"
             $SUDO mv "/usr/share/sddm/themes/$name.new" "/usr/share/sddm/themes/$name"
             $SUDO chmod -R a+rX "/usr/share/sddm/themes/$name"

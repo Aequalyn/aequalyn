@@ -8,6 +8,9 @@
 #   aequalyn-sddm autologin status           "on" or "off"
 #   aequalyn-sddm preview <name> [seconds]   run the greeter in a window (no root)
 #   aequalyn-sddm install                    install the theme pack (through the gate)
+#   aequalyn-sddm palette on|off|status|sync the Aequalyn login screens in the theme's colours
+#                                            (on by default; sync is what a theme change runs:
+#                                            it asks the gate only when the colours changed)
 #
 # AUTHORISATION: the privileged commands go through the desktop's one gate
 # (aequalyn-watchdog exec-root --as settings sddm-...): an approval window
@@ -101,6 +104,33 @@ do_autologin_off() {
     echo "autologin off"
 }
 
+# The Aequalyn login screens in the desktop theme's colours: a theme.conf.user beside each one's
+# theme.conf (SDDM reads it over theme.conf). Dawn, made light, takes a light theme only; with a
+# dark one it keeps its own. "off" takes them all away, back to each screen's own colours.
+PALETTE_KEYS="background background2 surface text muted accent warm"
+palette_body() { # <light: 1|0> <colours, in PALETTE_KEYS order>
+    local light=$1; shift
+    printf '# Written by aequalyn-sddm palette: the desktop theme'"'"'s colours.\n[General]\n'
+    local k
+    for k in $PALETTE_KEYS; do printf '%s=%s\n' "$k" "$1"; shift; done
+    printf 'palette=%s\n' "$([[ $light == 1 ]] && echo light || echo dark)"
+}
+do_palette() { # on <light> <7 colours> | off
+    local d id
+    for d in "$THEMES_DIR"/aequalyn*/; do
+        [[ -f "$d/Main.qml" && -f "$d/metadata.desktop" ]] || continue
+        id=$(basename "$d")
+        if [[ $1 == on && ( $id != aequalyn-dawn || $2 == 1 ) ]]; then
+            palette_body "${@:2}" > "$d/theme.conf.user.new"
+            chmod 644 "$d/theme.conf.user.new"
+            mv -f "$d/theme.conf.user.new" "$d/theme.conf.user"
+        else
+            rm -f "$d/theme.conf.user"
+        fi
+    done
+    echo "palette $1"
+}
+
 # ---- the gate halves, run as root by the watchdog's exec-root ----------------
 # Nothing here is trusted from the user side beyond strict validation: the
 # theme must be an installed one, the user must exist, the directories are
@@ -126,6 +156,27 @@ case "${1:-}" in
         name=$(jq -r '.theme // empty' "$stage" 2>/dev/null || true)
         [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "staged theme is missing or invalid" >&2; exit 1; }
         do_apply "$name"
+        exit 0
+        ;;
+    gate-palette)
+        export PATH=/usr/bin:/usr/local/bin
+        [[ ${EUID} -eq 0 ]] || { echo "needs root" >&2; exit 1; }
+        stage="$(gate_root_home)/.local/state/aequalyn/gate/sddm.json"
+        action=$(jq -r '.action // empty' "$stage" 2>/dev/null || true)
+        case "$action" in
+            palette-off) do_palette off ;;
+            palette-on)
+                light=$(jq -r '.light // empty' "$stage" 2>/dev/null || true)
+                [[ $light == 0 || $light == 1 ]] || { echo "staged palette is invalid" >&2; exit 1; }
+                cols=()
+                for k in $PALETTE_KEYS; do
+                    v=$(jq -r --arg k "$k" '.colors[$k] // empty' "$stage" 2>/dev/null || true)
+                    [[ $v =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "staged colour $k is missing or invalid" >&2; exit 1; }
+                    cols+=("$v")
+                done
+                do_palette on "$light" "${cols[@]}" ;;
+            *) echo "staged palette action is invalid" >&2; exit 1 ;;
+        esac
         exit 0
         ;;
     gate-autologin)
@@ -214,6 +265,41 @@ case "$cmd" in
             *) echo "usage: aequalyn-sddm autologin {on|off|status} [user]" >&2; exit 2 ;;
         esac
         ;;
+    palette)
+        # the setting is the user's (on unless turned off); the colours are the theme's, as the
+        # shell writes them for the lock screen (theme-switcher: lock-palette.json)
+        setting="${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/login-colors"
+        pal="${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/lock-palette.json"
+        sub=${2:-status}
+        case "$sub" in
+            status) [[ "$(cat "$setting" 2>/dev/null)" == off ]] && echo off || echo on; exit 0 ;;
+            on|off) mkdir -p "$(dirname "$setting")"; printf '%s\n' "$sub" > "$setting" ;;
+            sync) ;;
+            *) echo "usage: aequalyn-sddm palette {on|off|status|sync}" >&2; exit 2 ;;
+        esac
+        want=on; [[ "$(cat "$setting" 2>/dev/null)" == off ]] && want=off
+        if [[ $want == on ]]; then
+            [[ -f $pal ]] || { echo "no theme colours yet ($pal)"; exit 0; }
+            c() { jq -r --arg k "$1" '.[$k] // empty' "$pal" 2>/dev/null | cut -c1-7; }
+            bg=$(c bgBase); sf=$(c bgSurface); tx=$(c textPrimary); mu=$(c textMuted); ac=$(c accentPrimary); wa=$(c accentCyan)
+            for v in "$bg" "$sf" "$tx" "$mu" "$ac" "$wa"; do
+                [[ $v =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "aequalyn-sddm: the theme's colours are incomplete" >&2; exit 1; }
+            done
+            # light: the background's luminance past the middle
+            light=$(python3 -c "import sys; h=sys.argv[1][1:]; r,g,b=(int(h[i:i+2],16)/255 for i in (0,2,4)); print(1 if 0.2126*r+0.7152*g+0.0722*b > 0.5 else 0)" "$bg")
+            body=$(palette_body "$light" "$bg" "$sf" "$sf" "$tx" "$mu" "$ac" "$wa")
+            # already so: nothing to ask
+            [[ -f "$THEMES_DIR/aequalyn/theme.conf.user" && "$(cat "$THEMES_DIR/aequalyn/theme.conf.user")" == "$body" ]] && { echo "palette on (as it is)"; exit 0; }
+            if [[ ${EUID} -eq 0 ]]; then do_palette on "$light" "$bg" "$sf" "$sf" "$tx" "$mu" "$ac" "$wa"; exit 0; fi
+            stage_gate "$(jq -n --argjson light "$light" --arg bg "$bg" --arg sf "$sf" --arg tx "$tx" --arg mu "$mu" --arg ac "$ac" --arg wa "$wa" \
+                '{action: "palette-on", light: $light, colors: {background: $bg, background2: $sf, surface: $sf, text: $tx, muted: $mu, accent: $ac, warm: $wa}}')"
+        else
+            compgen -G "$THEMES_DIR/aequalyn*/theme.conf.user" >/dev/null || { echo "palette off (as it is)"; exit 0; }
+            if [[ ${EUID} -eq 0 ]]; then do_palette off; exit 0; fi
+            stage_gate '{"action": "palette-off"}'
+        fi
+        gate_run sddm-palette
+        ;;
     preview)
         name=${2:?theme name required}
         secs=${3:-10}
@@ -223,7 +309,7 @@ case "$cmd" in
         fi
         # hide the Settings panel so the preview is visible (greeter is fullscreen
         # on both outputs in test mode, but sits below layer-shell surfaces)
-        aequalyn-qs-ipc call aequalyn closeSettings >/dev/null 2>        qs ipc call aequalyn closeSettings >/dev/null 2>&1 || true1 || true
+        aequalyn-qs-ipc call aequalyn closeSettings >/dev/null 2>&1 || true
         sleep 0.3
         sddm-greeter-qt6 --test-mode --theme "$THEMES_DIR/$name" &
         greeter_pid=$!
@@ -232,12 +318,12 @@ case "$cmd" in
         kill -9 "$greeter_pid" 2>/dev/null || true
         wait "$greeter_pid" 2>/dev/null || true
         # bring Settings back
-        aequalyn-qs-ipc call aequalyn openSettings >/dev/null 2>        qs ipc call aequalyn openSettings >/dev/null 2>&1 || true1 || true
+        aequalyn-qs-ipc call aequalyn openSettings >/dev/null 2>&1 || true
         wait "$greeter_pid" 2>/dev/null || true
         echo "preview done"
         ;;
     *)
-        echo "usage: aequalyn-sddm {list|current|apply <name>|autologin on|off|status|preview <name> [secs]|install}" >&2
+        echo "usage: aequalyn-sddm {list|current|apply <name>|autologin on|off|status|palette on|off|status|sync|preview <name> [secs]|install}" >&2
         exit 2
         ;;
 esac

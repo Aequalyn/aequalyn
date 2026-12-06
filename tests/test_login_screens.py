@@ -64,5 +64,29 @@ for new in ("aurora", "orbit", "lumen", "mosaic", "nocturne"):
 upd = (ROOT / "bin/aequalyn-update").read_text()
 ok('for t in "$AQ_ROOT/assets/sddm"/*/' in upd and upd.index("applying the login screens") > upd.index("applying lock screens"),
    "every update refreshes them, after the optional pack")
+# the update that brings them still runs the update it started with: a migration puts them in place at once
+import os, subprocess, tempfile
+mig = ROOT / "migrations/20261206-1.sh"
+def migrate(tmp):
+    return subprocess.run(["bash", str(mig)], capture_output=True, text=True,
+                          env=dict(os.environ, AEQUALYN_SDDM_THEMES=tmp + "/themes", AEQUALYN_FONTS_DIR=tmp + "/fonts"))
+with tempfile.TemporaryDirectory() as tmp:
+    t = pathlib.Path(tmp) / "themes"
+    (t / "aequalyn").mkdir(parents=True); (t / "aequalyn/Main.qml").write_text("old"); (t / "other").mkdir()
+    r = migrate(tmp)
+    got = sorted(p.name for p in t.iterdir())
+    ok(r.returncode == 0 and got == sorted([d.name for d in themes] + ["other"]), f"the migration installs all ten, the rest stays: {got}")
+    ok((t / "aequalyn/Main.qml").read_text() == main, "and the old Aequalyn screen is replaced")
+    # the desktop theme's colours, beside a screen, survive the next refresh
+    (t / "aequalyn-tide/theme.conf.user").write_text("[General]\naccent=#ff0000\n")
+    migrate(tmp)
+    ok((t / "aequalyn-tide/theme.conf.user").read_text() == "[General]\naccent=#ff0000\n", "a refresh keeps the theme's colours beside each screen")
+ok('cp -p "/usr/share/sddm/themes/$name/theme.conf.user"' in upd, "so does every update")
+# the theme's colours: a gated root half that trusts nothing it is handed
+sd = (ROOT / "bin/aequalyn-sddm").read_text()
+ok("gate-palette)" in sd and "^#[0-9a-fA-F]{6}$" in sd, "the root half takes only #rrggbb colours")
+ok('$id != aequalyn-dawn || $2 == 1' in sd, "Dawn takes a light theme only")
+ok('"palette on (as it is)"' in sd and '"palette off (as it is)"' in sd, "a sync with nothing to change asks nothing")
+ok("true1" not in sd and "2>        qs" not in sd, "the preview's lines are whole again")
 print("login screens:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

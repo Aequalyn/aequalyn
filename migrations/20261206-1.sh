@@ -22,6 +22,8 @@ for t in "$root/assets/sddm"/*/; do
     name=$(basename "$t")
     rm -rf "$themes/$name.new"
     cp -r "$t" "$themes/$name.new"
+    # the desktop theme's colours (aequalyn-sddm palette) stay with it
+    [[ -f "$themes/$name/theme.conf.user" ]] && cp -p "$themes/$name/theme.conf.user" "$themes/$name.new/"
     rm -rf "${themes:?}/$name"
     mv "$themes/$name.new" "$themes/$name"
     chmod -R a+rX "$themes/$name"
