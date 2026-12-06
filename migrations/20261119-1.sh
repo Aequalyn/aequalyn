@@ -36,6 +36,11 @@ if [[ ! -f $dst ]]; then
     ok "this system does not use the Aequalyn boot splash; nothing to do"
     exit 0
 fi
+# the Horizon splash brings its own pictures with it: 20261206-2.sh installs the whole theme
+if [[ -f $src ]] && grep -q 'Horizon' "$src"; then
+    ok "the boot splash is installed whole by 20261206-2.sh; nothing to do here"
+    exit 0
+fi
 if [[ ! -f $src ]] || ! grep -q 'logo_only' "$src"; then
     info "the new splash script is not in the tree yet; trying again on the next update"
     exit 3
