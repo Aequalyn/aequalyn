@@ -159,7 +159,7 @@ aequalyn-install (QML wizard)
        └─ first-boot service (optional AUR set + palette regeneration)
 ```
 
-Btrfs subvolume names match `System_Repair/system_repair.sh`:
+Btrfs subvolumes, as `aequalyn-installer/lib/apply.sh` creates them and `aequalyn-repair` finds them:
 `@ @home @log @pkg @.snapshots @var @root`.
 
 ## ISO

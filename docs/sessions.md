@@ -49,8 +49,8 @@ The default, and the session everything is made on first. Hyprland's Lua config 
 `~/.config/hypr/hyprland.lua`; Aequalyn's parts of it sit in `~/.config/hypr/aequalyn/` and
 are replaced by updates, while your own lines go in `~/.config/hypr/aequalyn/user.lua`.
 
-- **38 window layouts**, one per workspace and kept across reboots: 33 of Aequalyn's own plus
-  Hyprland's Dwindle, Master, Scrolling and Monocle. `Super + L` steps through the ones you
+- **38 window layouts**, one per workspace and kept across reboots: 33 of Aequalyn's own,
+  Hyprland's Dwindle, Master, Scrolling and Monocle, and Floating. `Super + L` steps through the ones you
   keep, `Super + Alt + L` shows them all.
 - **Floating workspaces**: windows float freely with title bars (minimise, maximise, close),
   open at half the screen, and snap to zones with `Super + G`.

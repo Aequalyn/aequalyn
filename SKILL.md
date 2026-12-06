@@ -24,7 +24,7 @@ The project is split across github.com/Aequalyn:
 
 ## Repository layout (core repo)
 
-- `bin/` — 43 installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-clipboard-*`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
+- `bin/` — 62 installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import-settings`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
 - `config/` — templates copied to `~/.config`: Hyprland Lua (`hyprland.lua` + modules), matugen, kitty, foot, fuzzel, qt6ct, btop, fastfetch, gtk-3/4, hyprlock, nautilus-python, quickshell seeds, `aequalyn/settings.json`, `aequalyn/layouts.json`.
 - `docs/` — `architecture.md`, `quickshell-base.md` (stale upstream doc; replace/remove), `floating.md`, layout screenshots.
 - `migrations/` — 16 dated shell migrations (`20261116-2.sh` … `20261122-6.sh`), run as root by `aequalyn-update` in sorted order, recorded in `/var/lib/aequalyn/migrations.done`. Exit `0` done, `3` retry later, other stops update.
@@ -51,7 +51,7 @@ The project is split across github.com/Aequalyn:
 
 Recommended on a minimal Arch Linux (base system, no other desktop). Other Arch-based distributions (CachyOS, EndeavourOS, Manjaro, ...) are not guaranteed to work as intended for now.
 
-1. Install runtime/build dependencies (QuickShell, Hyprland 0.57+, matugen, awww, jq, brightnessctl, playerctl, PipeWire stack, Nerd font, Qt6/GTK deps, etc.). See `aequalyn-pkgs/lists/desktop.packages` (assembled ISO: `packages/desktop.packages`).
+1. Install runtime/build dependencies (QuickShell, Hyprland 0.57+, matugen, awww, jq, brightnessctl, playerctl, PipeWire stack, Nerd font, Qt6/GTK deps, etc.). See `aequalyn-pkgs/lists/desktop-common.packages` and `lists/compositor-*.packages` (assembled ISO: under `packages/`).
 2. From repo root:
    ```sh
    ./install.sh                 # installs shell/config/bin/assets into $HOME
@@ -78,22 +78,24 @@ Installer modes: `fullwipe | dualboot | manual` on Btrfs (subvols `@ @home @log 
 
 ## Create and extend plugins / modules
 
+Shell paths below sit in each session's own tree, `aequalyn-shell/variants/<session>/` (`hyprland`, `niri`, `labwc`): a change lands in every one of them (see `aequalyn-shell/PORTING.md`).
+
 Aequalyn has two main extension points: **top bar plugins** (reorderable/toggleable slots in `Bar.qml`) and **shell modules** (independent QML components/services/overlays).
 
 ### Add a bar plugin
 
 Bar layout is split into **left / center / right** regions. Placement/order is persisted as `appearance.barLeft`, `appearance.barCenter`, `appearance.barRight` (with `pluginOrder` kept as a derived/compat view) and migrated from older flat configs.
 
-1. **State/config (`aequalyn-shell/settings/AequalynSettings.qml`)**
+1. **State/config (`aequalyn-shell/variants/<session>/settings/AequalynSettings.qml`)**
    - Add a visibility flag (e.g. `property bool showMyPlugin: true`) under Appearance if toggleable.
    - Add the plugin id to the appropriate default region array(s) and/or defaults, and update migration logic so existing configs gain the new plugin/flags.
    - Add a label in `pluginLabels` and map id → toggle key in `pluginToggleKey` (empty string if no toggle).
    - Include the flag in `_data().appearance`, load it in settings parsing, and persist via existing save/apply flow.
-2. **UI component (`aequalyn-shell/plugins/bar/Bar.qml`)**
+2. **UI component (`aequalyn-shell/variants/<session>/plugins/bar/Bar.qml`)**
    - Implement a `Component { id: cMyPlugin ... }` using `root.theme`/`root.font` and services/helpers as needed.
    - Map the id in `componentFor(id)` → `cMyPlugin`.
    - Add backing state, `Process`/`Timer`/service tracking, and IPC helper functions required by the plugin.
-3. **Settings UI (`aequalyn-shell/settings/center/pages/`)** — if it has a `show*` toggle mapped in `pluginToggleKey`, it appears in Top bar "Show plugins". Arrange plugins supports reorder within and drag between regions.
+3. **Settings UI (`aequalyn-shell/variants/<session>/settings/center/pages/`)** — if it has a `show*` toggle mapped in `pluginToggleKey`, it appears in Top bar "Show plugins". Arrange plugins supports reorder within and drag between regions.
 4. **Shipped defaults:** update `config/aequalyn/settings.json` (and keep live-config migrations in `AequalynSettings`).
 
 Notes: apps-menu and settings buttons are draggable bar items (`appsmenu`, `settingsbutton`) with visibility toggles. Examples of built-in plugins include `title`, `caffeine`, `screenrecorder`, `power`, `bluetooth`, etc. Keep plugins self-contained, bind to `theme`, respect region placement/visibility, and avoid blocking the UI (async `Process`, timers, services).
@@ -102,9 +104,9 @@ Notes: apps-menu and settings buttons are draggable bar items (`appsmenu`, `sett
 
 1. Create `aequalyn-shell/<module>/Name.qml` (and optional helpers/JS/service singletons). Add a `DefaultTheme.qml` if the module should be themeable standalone.
 2. Add a clear header comment explaining purpose, inputs (`theme`), IPC targets, and lifecycle.
-3. Register it in `aequalyn-shell/shell.qml`: `import "<module>"` and instantiate `<Name> { theme: ts.theme }` inside the root `Scope` (order matters only if dependencies exist).
+3. Register it in `aequalyn-shell/variants/<session>/shell.qml`: `import "<module>"` and instantiate `<Name> { theme: ts.theme }` inside the root `Scope` (order matters only if dependencies exist).
 4. If it needs IPC, add an `IpcHandler { target: "<name>" ... }` and call via `qs ipc call <name> <fn>`.
-5. If configurable, extend `AequalynSettings.qml` (properties, defaults, load/save, migrations) and `config/aequalyn/settings.json`, and add controls in `aequalyn-shell/settings/center/pages/`.
+5. If configurable, extend `AequalynSettings.qml` (properties, defaults, load/save, migrations) and `config/aequalyn/settings.json`, and add controls in `aequalyn-shell/variants/<session>/settings/center/pages/`.
 6. For Wayland surfaces, use `PanelWindow`/layer shell properties appropriately; set `mask`/regions when using large transparent windows so input doesn't block other apps.
 
 ### Helpers and integration
@@ -134,14 +136,14 @@ Notes: apps-menu and settings buttons are draggable bar items (`appsmenu`, `sett
 
 - **Audio/brightness/OSD:** PipeWire/WP state, `brightnessctl`, and OSD reactions.
 - **Bluetooth:** `Quickshell.Bluetooth` (BlueZ D-Bus) + `bin/aequalyn-bluetooth-audio` (`pactl`) for profiles.
-- **Wallpaper/theme:** `aequalyn-theme` (matugen), `aequalyn-wallpaper` (modes, transitions, live, generated), `aequalyn-themes` (folder themes), `aequalyn-settings` (jq on settings.json). State: `~/.config/quickshell/wallpaper.conf`, `~/.config/quickshell/theme.conf` (`wallpaper` | palette index | `theme:<id>`), `~/.config/aequalyn/current/theme` symlink, `~/.local/state/aequalyn/wallpaper.json`. UI: `aequalyn-shell/plugins/atelier/` (themes and wallpapers picker, `AtelierService`, eight layouts, most in `layouts/`). Settings keys: `.wallpaper.*`, `.palette.*`, `.atelier.*` (internal id for the themes-and-wallpapers picker).
-- **Window layouts:** `config/hypr/aequalyn/geometry.lua` (pure geometry, 33 Aequalyn layouts + 4 Hyprland built-ins + Floating = 38 total), `layouts.lua` (registers `lua:aq-<id>`, slots, `promote|swapnext|swapprev|grow|shrink|reset` layout messages), `workspace-layouts.lua` (generated by `aequalyn-layout`). After editing geometry run `python3 scripts/layouts-json.py` and `python3 tests/test_layouts.py tests/test_hypr.py` (need `lupa`). Shell side: `aequalyn-shell/plugins/atelier/LayoutsPane.qml`, `LayoutService.qml`, `LayoutArt.qml`.
+- **Wallpaper/theme:** `aequalyn-theme` (matugen), `aequalyn-wallpaper` (modes, transitions, live, generated), `aequalyn-themes` (folder themes), `aequalyn-settings` (jq on settings.json). State: `~/.config/quickshell/wallpaper.conf`, `~/.config/quickshell/theme.conf` (`wallpaper` | palette index | `theme:<id>`), `~/.config/aequalyn/current/theme` symlink, `~/.local/state/aequalyn/wallpaper.json`. UI: `aequalyn-shell/variants/<session>/plugins/atelier/` (themes and wallpapers picker, `AtelierService`, eight layouts, most in `layouts/`). Settings keys: `.wallpaper.*`, `.palette.*`, `.atelier.*` (internal id for the themes-and-wallpapers picker).
+- **Window layouts:** `config/hypr/aequalyn/geometry.lua` (pure geometry, 33 Aequalyn layouts + 4 Hyprland built-ins + Floating = 38 total), `layouts.lua` (registers `lua:aq-<id>`, slots, `promote|swapnext|swapprev|grow|shrink|reset` layout messages), `workspace-layouts.lua` (generated by `aequalyn-layout`). After editing geometry run `python3 scripts/layouts-json.py` and `python3 tests/test_layouts.py tests/test_hypr.py` (need `lupa`). Shell side: `aequalyn-shell/variants/<session>/plugins/atelier/LayoutsPane.qml`, `LayoutService.qml`, `LayoutArt.qml`.
 - **Clipboard:** Clipscape (`plugins/clipscape/` in the shell repo): `wl-paste --watch` helper in `plugins/clipscape/bin/clipscape`; state in `~/.local/state/aequalyn-clipscape/`.
 - **Screen recording:** `bin/aequalyn-record` (`gpu-screen-recorder`), outputs to `~/Videos/Aequalyn-*.mp4`, optional `intel-media-driver`/VAAPI or NVENC. Toggled by bar plugin `screenrecorder` and keybind (e.g. `Super+Shift+R`).
-- **Docks:** `aequalyn-shell/plugins/docks/` (up to 16, 4 per edge; apps, edge, size, auto-hide effects, the bar's look or their own), saved in `~/.config/aequalyn/docks.json` (migrated once from the `settings.json` `dock` block), set in the themes-and-wallpapers picker → Docks. **Bar look:** `settings.json` `barStyle`, painted by `aequalyn-shell/plugins/bar/BarDecor.qml`, set in the themes-and-wallpapers picker → Bar; looks and ensembles in `aequalyn-shell/style/AequalynLooks.js`.
-- **Power menu:** `aequalyn-shell/plugins/powerMenu/` (IPC `power`), bar plugin `power`.
+- **Docks:** `aequalyn-shell/variants/<session>/plugins/docks/` (up to 16, 4 per edge; apps, edge, size, auto-hide effects, the bar's look or their own), saved in `~/.config/aequalyn/docks.json` (migrated once from the `settings.json` `dock` block), set in the themes-and-wallpapers picker → Docks. **Bar look:** `settings.json` `barStyle`, painted by `aequalyn-shell/variants/<session>/plugins/bar/BarDecor.qml`, set in the themes-and-wallpapers picker → Bar; looks and ensembles in `aequalyn-shell/variants/<session>/style/AequalynLooks.js`.
+- **Power menu:** `aequalyn-shell/variants/<session>/plugins/powerMenu/` (IPC `power`), bar plugin `power`.
 - **Monitor manager:** Hyprland monitor state and Aequalyn Lua monitor persistence (`monitors.lua`).
-- **Store:** `aequalyn-shell/plugins/store/` (Store.qml own window, IPC target `store`); opened via control center card, `Super + Alt + S`, or deep link `aequalyn://store/<kind>/<id>`. Installs pinned to one commit; see `aequalyn-market`.
+- **Store:** `aequalyn-shell/variants/<session>/plugins/store/` (Store.qml own window, IPC target `store`); opened via control center card, `Super + Alt + S`, or deep link `aequalyn://store/<kind>/<id>`. Installs pinned to one commit; see `aequalyn-market`.
 - **Lock screens:** SDDM themes from `aequalyn-lockscreens`; installed to `/usr/share/sddm/themes/`; set via Control center → Login screen or `/etc/sddm.conf`.
 
 ### Testing installs/ISO

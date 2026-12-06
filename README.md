@@ -144,8 +144,8 @@ Dependencies: `quickshell`, `matugen`, `awww`, `hyprland`, `jq`, `brightnessctl`
 `playerctl`, `ttf-jetbrains-mono-nerd`, plus the Qt6/GTK runtime; for the other sessions
 `niri`, `xwayland-satellite`, `labwc`, `wlr-randr`, `swaylock` and `swayidle`, and for Aequalyn
 Gaming `gamescope` (and Steam for its games). `install.sh` installs the shell for all three compositors. See
-`aequalyn-pkgs` (`lists/desktop.packages`); in the assembled ISO tree this is
-`packages/desktop.packages`.
+`aequalyn-pkgs` (`lists/desktop-common.packages` and the three `lists/compositor-*.packages`);
+in the assembled ISO tree they are under `packages/`.
 
 ## Updating and migrations
 
@@ -270,9 +270,13 @@ closes a game, Super + , settings, Super + Shift + E logs out.
 | `Super + I` / `Super + R` | Install / remove chooser (the installer on the live ISO) |
 | `Super + E` / `Super + Alt + F` | File manager / Aequalyn FM |
 | `Super + B` | Browser |
-| `Super + Ctrl + B` / `D` / `K` / `G` | Quick looks: bar / docks / lock screen / login screen |
+| `Super + Ctrl + B` / `D` / `K` / `G` / `C` / `W` | Quick looks: bar / docks / lock screen / login screen / cursor / Showcase |
+| `Super + Ctrl + M` | Quick looks: one look everywhere |
 | `Super + Ctrl + .` | Fonts |
 | `Super + /` | Key hints |
+| `Super + Alt + K` | Keyboard shortcuts page |
+| `Super + F1` / `Super + Alt + H` | Manual / Welcome |
+| `Super + Alt + A` | Default apps |
 | `Super + Shift + Space` | Command palette |
 | `Super + G` | Snap layouts |
 | `Super + Ctrl + Shift + L` | Lock |
@@ -291,18 +295,19 @@ closes a game, Super + , settings, Super + Shift + E logs out.
 | `Alt + Tab` / `Alt + Shift + Tab` | Step through the windows; let go of Alt to make that one the main window |
 | `Super + Ctrl + ←/→` | Swap the focused window with the previous / next in the layout |
 | `Super + -` / `=` | Main pane larger / smaller, held to keep going (`Alt`: finer, `Ctrl`: coarser) |
-| `Super + O` | Display manager |
+| `Super + O` / `Super + Shift + O` | Display manager / read the screens again |
 | `Super + C` / `V` / `X` / `A` | Universal copy / paste / cut / select-all |
 | `Super + Ctrl + V` | Clipscape clipboard history (search, pins, previews) |
 | `Super + Shift + C` | Caffeine (idle inhibit) |
 | `Super + Shift + V` | Toggle floating |
 | `Super + Ctrl + R` / `Super + Shift + R` | Start or stop recording |
-| `Print` / `Super + Ctrl + S`, `Super + Ctrl + Shift + S` | Screenshot: a part, the whole screen |
+| `Print` / `Super + Ctrl + S`, `Shift + Print` / `Super + Ctrl + Shift + S` | Screenshot: a part, the whole screen |
 | `Super + Alt + X` | Copy text off the screen |
 | `Super + Shift + P` | Pick a colour on the screen |
 | `Super + Alt + C` / `Super + .` / `Super + Alt + N` / `Super + Alt + T` | Calculator / emoji / notes / timer |
 | `Super + Shift + Escape` | System monitor |
 | `Super + N` / `Super + Shift + N` | Dismiss notifications / do not disturb |
+| `Super + Ctrl + N` | Notification history |
 | `Super + M` | Minimize the window, or bring the minimized ones back |
 | `Super + Shift + M` | Power menu |
 | `Super + Q` | Close window |
