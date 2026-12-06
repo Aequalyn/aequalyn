@@ -41,9 +41,13 @@ style() {
     [[ -n "$s" ]] || s=$(jq -r '.power.lockStyle // empty' "${XDG_CONFIG_HOME:-$HOME/.config}/aequalyn/settings.json" 2>/dev/null || true)
     [[ "$s" =~ ^[a-z0-9-]+$ ]] || s=classic
     # a name no design answers to (an "undefined" saved by an older shell) is Classic,
-    # as the lock view shows it, rather than a design hyprlock is asked for every time
-    if [[ "$s" != custom && "$s" != classic ]] && ! aequalyn-lockscreen list 2>/dev/null | grep -qxF -- "$s"; then
-        s=classic
+    # as the lock view shows it, rather than a design hyprlock is asked for every time.
+    # The list is read whole first: piped into grep -q, grep's early exit cut the list
+    # off (SIGPIPE), pipefail failed the test, and every design but the last was Classic.
+    if [[ "$s" != custom && "$s" != classic ]]; then
+        local designs
+        designs=$(aequalyn-lockscreen list 2>/dev/null || true)
+        grep -qxF -- "$s" <<<"$designs" || s=classic
     fi
     echo "$s"
 }

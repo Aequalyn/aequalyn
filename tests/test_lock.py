@@ -22,7 +22,8 @@ def run(style, reply="ok", hyprlock=False, plugin=False, held=False, works=True,
     stub("pgrep", f'[[ -e {d}/hl ]]')
     stub("pkill", f'rm -f {d}/hl')
     stub("hyprlock", f'echo hyprlock >> {log}; sleep {slow}; ' + (f'touch {d}/hl {d}/held; sleep 2; rm -f {d}/hl {d}/held' if works else 'exit 1'))
-    stub("aequalyn-lockscreen", f'if [[ $1 == list ]]; then printf "%s\\n" classic pill zen; exit; fi; echo "design $2" >> {log}')
+    # one name at a time, as the real one lists them: a reader that stops early cuts it off
+    stub("aequalyn-lockscreen", f'if [[ $1 == list ]]; then set -e; for n in classic pill words zen; do /usr/bin/echo $n; sleep 0.05; done; exit; fi; echo "design $2" >> {log}')
     stub("aequalyn-lock-wake", "true"); stub("aequalyn-lock-face", "true")
     stub("aequalyn-lock-stranded", f'[[ -e {d}/held ]]')
     env = {"HOME": str(d / "home"), "PATH": "/usr/bin", "XDG_RUNTIME_DIR": str(d)}
@@ -36,6 +37,8 @@ def run(style, reply="ok", hyprlock=False, plugin=False, held=False, works=True,
 assert run("custom") == (["ok"], 0, 1, [])
 assert run("pill") == (["ok"], 1, 0, ["design pill"])
 assert run("zen") == (["ok"], 1, 0, ["design zen"])
+# a design listed before the last one is that design, not Classic (grep -q once cut the list off)
+assert run("words") == (["ok"], 1, 0, ["design words"])
 # a name no design answers to (an "undefined" an older shell saved): Classic, as the lock view shows it
 assert run("undefined") == (["ok"], 1, 0, ["design classic"])
 # slow to start (a hard disk): still hyprlock alone
