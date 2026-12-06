@@ -44,6 +44,9 @@ ok(cmd == ["chromium", "--app=https://www.reddit.com/"],
    "which the browser's own windows would wear: %s" % cmd)
 ok(wa.chromium_app_class({"url": "https://github.com/settings/profile"}, "chromium")
    == "chrome-github.com__settings_profile-Default", "Chromium's Wayland app id carries the URL's path")
+fx = wa.launch_command(app, "firefox")
+ok(fx == ["firefox", "--new-window", "https://www.reddit.com/"],
+   "a Firefox web app opens in the browser's own profile too, for its sessions and cookies: %s" % fx)
 # a web app's own browser wins while it is installed, the default otherwise
 wa.browser_installed = lambda b: b in ("chromium", "brave", "firefox")
 cfg = {"browser": "chromium"}
