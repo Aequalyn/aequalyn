@@ -8,7 +8,8 @@ hides the browser chrome, which is the closest equivalent.
 
 Usage:
   aequalyn-webapp list [--json]
-  aequalyn-webapp add --name NAME --url URL [--icon REF] [--key KEY] [--category CAT]
+  aequalyn-webapp add --name NAME --url URL [--icon REF] [--key KEY] [--category CAT] [--browser BROWSER]
+  aequalyn-webapp set-app-browser SLUG|NAME BROWSER  (BROWSER "default": the one for all web apps)
   aequalyn-webapp set-category SLUG|NAME CAT     (CAT "" or "none": no category)
   aequalyn-webapp categories [--json]
   aequalyn-webapp category-add LABEL
@@ -28,9 +29,13 @@ State lives in ~/.config/aequalyn/webapps.json:
     "browser": "auto",            # auto | chromium | google-chrome | firefox | ...
     "apps": [
       {"name": "Reddit", "slug": "reddit", "url": "https://www.reddit.com/",
-       "key": "D", "icon": "aequalyn-webapp-reddit", "category": "social"}
+       "key": "D", "icon": "aequalyn-webapp-reddit", "category": "social",
+       "browser": "brave"}         # optional: this app's own browser, else "browser" above
     ]
   }
+
+A Chromium-based browser opens a web app in the browser's own profile, so it
+shares the browser's sign-ins; it is still its own window, with its own dock icon.
 
 "categories" is the user's own list, [{"id": "chat", "label": "Chat"}, ...]; while it
 is not in the file, it is BUILTIN_CATEGORIES. An app's "category" is an id from it, or
@@ -73,6 +78,7 @@ DESKTOP_DIR = HOME / ".local" / "share" / "applications"
 ICON_DIR = HOME / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps"
 SCALABLE_ICON_DIR = HOME / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
 PROFILE_BASE = HOME / ".local" / "share" / "aequalyn" / "webapps" / "profiles"
+# where an earlier Aequalyn kept a profile per Chromium web app (cleaned up on remove)
 CHROMIUM_PROFILE_BASE = HOME / ".local" / "share" / "aequalyn" / "webapps" / "chromium"
 HYPR_FILE = HOME / ".config" / "hypr" / "webapps.lua"
 
@@ -228,18 +234,6 @@ CHROMIUM_PREFIXES = {
     "microsoft-edge": "msedge",
     "vivaldi": "vivaldi",
     "opera": "opera",
-}
-
-
-# Each Chromium variant's own user data dir, where a web app's first launch
-# takes the sign-ins from.
-CHROMIUM_USER_DATA = {
-    "chromium": HOME / ".config" / "chromium",
-    "google-chrome": HOME / ".config" / "google-chrome",
-    "brave": HOME / ".config" / "BraveSoftware" / "Brave-Browser",
-    "microsoft-edge": HOME / ".config" / "microsoft-edge",
-    "vivaldi": HOME / ".config" / "vivaldi",
-    "opera": HOME / ".config" / "opera",
 }
 
 
@@ -486,6 +480,26 @@ def resolve_browser(cfg: dict) -> str:
     return "chromium"
 
 
+def app_browser(app: dict, cfg: dict) -> str:
+    """The browser a web app opens in: its own choice while that is installed,
+    otherwise the one chosen for all web apps."""
+    own = str(app.get("browser") or "").lower()
+    if own in BROWSERS and browser_installed(own):
+        return own
+    return resolve_browser(cfg)
+
+
+def clean_app_browser(value: str) -> str:
+    bid = str(value or "").strip().lower()
+    if bid in ("", "default", "auto"):
+        return ""
+    if bid not in BROWSERS:
+        die(f"unknown browser: {bid} (try: default, {', '.join(BROWSERS)})")
+    if not browser_installed(bid):
+        die(f"{browser_label(bid)} is not installed")
+    return bid
+
+
 def browser_options(cfg: dict) -> list:
     options = [{"id": "auto", "label": "Auto (default browser)", "kind": "auto",
                 "available": True}]
@@ -536,7 +550,7 @@ def niri_windows() -> list:
 def matching_windows(app: dict, browser: str) -> list:
     wanted = {window_class(app, browser)}
     # A Chromium --app window's app id is derived from the URL on Wayland;
-    # under X11 and for Firefox it is the --class we pass.
+    # for Firefox (and Chromium started under X11 by hand) it is the class.
     niri_ids = wanted | {chromium_app_class(app, browser)}
     hits = [{"address": str(w.get("id")), "app_id": w.get("app_id")}
             for w in niri_windows() if str(w.get("app_id") or "") in niri_ids]
@@ -591,58 +605,22 @@ def ensure_firefox_profile(app: dict, flavor: str) -> Path:
     return profile
 
 
-def chromium_profile(app: dict, browser: str) -> Path:
-    return CHROMIUM_PROFILE_BASE / browser / app["slug"]
-
-
-def seed_chromium_profile(app: dict, browser: str) -> None:
-    """Give a new web app profile the browser's sign-ins: its cookies, local
-    storage and the site's IndexedDB. Only once, when the profile is made."""
-    data = chromium_profile(app, browser)
-    if data.exists():
-        return
-    dst = data / "Default"
-    dst.mkdir(parents=True, exist_ok=True)
-    src = CHROMIUM_USER_DATA.get(browser, Path("/nonexistent")) / "Default"
-    if not src.is_dir():
-        return
-    import sqlite3
-    for rel in ("Cookies", "Network/Cookies"):
-        if (src / rel).is_file():
-            try:
-                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-                with sqlite3.connect(f"file:{src / rel}?mode=ro", uri=True) as a, \
-                        sqlite3.connect(str(dst / rel)) as b:
-                    a.backup(b)
-            except sqlite3.Error:
-                (dst / rel).unlink(missing_ok=True)
-    skip = shutil.ignore_patterns("LOCK")
-    if (src / "Local Storage").is_dir():
-        shutil.copytree(src / "Local Storage", dst / "Local Storage", ignore=skip,
-                        dirs_exist_ok=True)
-    host = host_of(app["url"])
-    if host and (src / "IndexedDB").is_dir():
-        for d in (src / "IndexedDB").glob(f"https_{glob_escape(host)}_0.indexeddb.*"):
-            shutil.copytree(d, dst / "IndexedDB" / d.name, ignore=skip, dirs_exist_ok=True)
-
-
-def glob_escape(text: str) -> str:
-    return re.sub(r"([*?\[])", r"[\1]", text)
+def legacy_chromium_profiles(app: dict) -> list:
+    """The per-web-app Chromium profiles an earlier Aequalyn made (removed with the app)."""
+    return [CHROMIUM_PROFILE_BASE / b / app["slug"] for b in CHROMIUM_ORDER]
 
 
 def launch_command(app: dict, browser: str) -> list:
     _, kind, binary, _ = BROWSERS[browser]
     url = app["url"]
     if kind == "chromium":
-        # Its own profile, so its own process: one Chromium process gives all
-        # its windows one class under X11 (a screen scaled below 1), and a
-        # --class it starts with is worn by every browser window it opens
-        # later, so sharing the browser's process put the web app and the
-        # browser under one dock icon.
-        cls = window_class(app, browser)
-        return [binary, f"--user-data-dir={chromium_profile(app, browser)}",
-                "--no-first-run", "--no-default-browser-check",
-                f"--class={cls}", f"--name={cls}", f"--app={url}"]
+        # The browser's own profile, so the web app shares its sign-ins. No
+        # --class: Chromium on Wayland names an --app window after its URL
+        # and the browser's windows after the browser, while a --class given
+        # to the process would be worn by every browser window it opens later.
+        # (Under X11 one process gives all its windows one class, so
+        # aequalyn-launch keeps the browsers on Wayland.)
+        return [binary, f"--app={url}"]
     profile = ensure_firefox_profile(app, browser)
     cls = window_class(app, browser)
     return [binary, f"--class={cls}", f"--name={cls}", f"--profile={profile}",
@@ -650,7 +628,7 @@ def launch_command(app: dict, browser: str) -> list:
 
 
 def launch(app: dict, cfg: dict) -> int:
-    browser = resolve_browser(cfg)
+    browser = app_browser(app, cfg)
     hits = matching_windows(app, browser)
     if hits:
         focus_window(str(hits[0].get("address") or ""))
@@ -666,11 +644,6 @@ def launch(app: dict, cfg: dict) -> int:
         return 0
     if not have(cmd[0]) and not Path(cmd[0]).is_file():
         die(f"{cmd[0]} is not installed (chosen browser: {browser})")
-    if BROWSERS[browser][1] == "chromium":
-        try:
-            seed_chromium_profile(app, browser)
-        except OSError:
-            pass
 
     env = os.environ.copy()
     if browser in FIREFOX_ORDER and env.get("WAYLAND_DISPLAY"):
@@ -963,7 +936,6 @@ def refresh_caches():
 
 def sync(cfg: dict):
     DESKTOP_DIR.mkdir(parents=True, exist_ok=True)
-    browser = resolve_browser(cfg)
     wanted = set()
     changed = free_reserved_keys(cfg)
     for app in cfg.get("apps", []):
@@ -973,7 +945,7 @@ def sync(cfg: dict):
             if new_icon and new_icon != app.get("icon"):
                 app["icon"] = new_icon
                 changed = True
-        write_desktop(app, browser, cfg)
+        write_desktop(app, app_browser(app, cfg), cfg)
         wanted.add(desktop_path(app).name)
     save_config(cfg)
     # Drop launchers for apps that are no longer in the config.
@@ -1015,6 +987,9 @@ def cmd_list(args) -> int:
             "iconFile": icon_file(app.get("icon") or ""),
             "category": category_of(app, cfg),
             "categoryLabel": category_label(cfg, category_of(app, cfg)),
+            "browser": str(app.get("browser") or ""),
+            "resolvedBrowser": app_browser(app, cfg),
+            "resolvedBrowserLabel": browser_label(app_browser(app, cfg)),
         })
     if "--json" in args or not sys.stdout.isatty():
         print(json.dumps(out, ensure_ascii=False))
@@ -1029,7 +1004,7 @@ def cmd_list(args) -> int:
 
 
 def cmd_add(args) -> int:
-    name = url = icon = key = category = ""
+    name = url = icon = key = category = browser = ""
     i = 0
     while i < len(args):
         a = args[i]
@@ -1043,10 +1018,13 @@ def cmd_add(args) -> int:
             key, i = args[i + 1], i + 2
         elif a in ("--category", "-c") and i + 1 < len(args):
             category, i = args[i + 1], i + 2
+        elif a in ("--browser", "-b") and i + 1 < len(args):
+            browser, i = args[i + 1], i + 2
         else:
             die(f"unknown option: {a}")
     name = validate_name(name)
     url = normalize_url(url)
+    browser = clean_app_browser(browser)
 
     cfg = load_config(create=True)
     category = clean_category(cfg, category)
@@ -1061,6 +1039,8 @@ def cmd_add(args) -> int:
     app = {"name": name, "slug": slug, "url": url, "key": key, "icon": ""}
     if category:
         app["category"] = category
+    if browser:
+        app["browser"] = browser
     app["icon"] = install_icon(app, icon)
     cfg["apps"].append(app)
     save_config(cfg)
@@ -1102,7 +1082,7 @@ def cmd_remove(args) -> int:
         except OSError:
             pass
     profiles = [PROFILE_BASE / app["slug"]]
-    profiles += [chromium_profile(app, b) for b in CHROMIUM_ORDER]
+    profiles += legacy_chromium_profiles(app)
     for profile in profiles:
         if HOME / ".local" / "share" / "aequalyn" / "webapps" in profile.parents and profile.is_dir():
             shutil.rmtree(profile, ignore_errors=True)
@@ -1146,6 +1126,22 @@ def cmd_set_browser(args) -> int:
     save_config(cfg)
     sync(cfg)
     print(bid)
+    return 0
+
+
+def cmd_set_app_browser(args) -> int:
+    if len(args) < 2:
+        die("set-app-browser needs a web app and a browser id (or default)")
+    cfg = load_config()
+    app = find_app(cfg, args[0])
+    bid = clean_app_browser(args[1])
+    if bid:
+        app["browser"] = bid
+    else:
+        app.pop("browser", None)
+    save_config(cfg)
+    sync(cfg)
+    print(bid or "default")
     return 0
 
 
@@ -1288,6 +1284,7 @@ def main(argv) -> int:
         "open": cmd_launch,
         "browsers": cmd_browsers,
         "set-browser": cmd_set_browser,
+        "set-app-browser": cmd_set_app_browser,
         "seed": cmd_seed,
         "sync": cmd_sync,
         "set-category": cmd_set_category,

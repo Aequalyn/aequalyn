@@ -39,35 +39,21 @@ wa = importlib.util.module_from_spec(spec)
 loader.exec_module(wa)
 app = {"name": "Reddit", "slug": "reddit", "url": "https://www.reddit.com/"}
 cmd = wa.launch_command(app, "chromium")
-ok(f"--user-data-dir={wa.chromium_profile(app, 'chromium')}" in cmd,
-   "a Chromium web app runs in its own profile, so the browser's windows never share its process or class")
-ok("--class=aequalyn-webapp-reddit" in cmd, "and wears its own class under X11")
+ok(cmd == ["chromium", "--app=https://www.reddit.com/"],
+   "a Chromium web app opens in the browser's own profile (its sign-ins) and passes no --class, "
+   "which the browser's own windows would wear: %s" % cmd)
 ok(wa.chromium_app_class({"url": "https://github.com/settings/profile"}, "chromium")
    == "chrome-github.com__settings_profile-Default", "Chromium's Wayland app id carries the URL's path")
-import tempfile
-with tempfile.TemporaryDirectory() as tmp:
-    tmp = pathlib.Path(tmp)
-    src = tmp / "main/Default"
-    (src / "IndexedDB/https_www.reddit.com_0.indexeddb.leveldb").mkdir(parents=True)
-    (src / "IndexedDB/https_other.com_0.indexeddb.leveldb").mkdir(parents=True)
-    (src / "Local Storage/leveldb").mkdir(parents=True)
-    (src / "Local Storage/leveldb/LOCK").write_text("")
-    import sqlite3
-    with sqlite3.connect(str(src / "Cookies")) as c:
-        c.execute("create table cookies (host_key text)"); c.execute("insert into cookies values ('.reddit.com')")
-    wa.CHROMIUM_PROFILE_BASE = tmp / "apps"
-    wa.CHROMIUM_USER_DATA["chromium"] = tmp / "main"
-    wa.seed_chromium_profile(app, "chromium")
-    dst = wa.chromium_profile(app, "chromium") / "Default"
-    with sqlite3.connect(str(dst / "Cookies")) as c:
-        ok(c.execute("select host_key from cookies").fetchall() == [(".reddit.com",)], "its first launch takes the browser's cookies")
-    ok((dst / "IndexedDB/https_www.reddit.com_0.indexeddb.leveldb").is_dir()
-       and not (dst / "IndexedDB/https_other.com_0.indexeddb.leveldb").exists(), "and only its own site's IndexedDB")
-    ok((dst / "Local Storage/leveldb").is_dir() and not (dst / "Local Storage/leveldb/LOCK").exists(),
-       "and the local storage, without the browser's lock")
-    (dst / "Cookies").unlink()
-    wa.seed_chromium_profile(app, "chromium")
-    ok(not (dst / "Cookies").exists(), "but only once: a profile it already has is left alone")
-
+# a web app's own browser wins while it is installed, the default otherwise
+wa.browser_installed = lambda b: b in ("chromium", "brave", "firefox")
+cfg = {"browser": "chromium"}
+ok(wa.app_browser(dict(app, browser="brave"), cfg) == "brave", "a web app opens in its own browser")
+ok(wa.app_browser(dict(app, browser="vivaldi"), cfg) == "chromium", "or the default one when its own is gone")
+ok(wa.app_browser(app, cfg) == "chromium", "and the default one when it has none")
+# the browsers stay on Wayland below scale 1 (one X11 process gives all its windows one class)
+os = __import__("os")
+for c in ("chromium", "brave", "google-chrome-stable", "vivaldi-stable"):
+    ok(launch.is_browser(c), f"{c} is a browser")
+ok(not launch.is_browser("discord"), "an Electron app is not")
 print("launch:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)
