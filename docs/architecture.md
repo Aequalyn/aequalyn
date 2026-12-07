@@ -55,7 +55,8 @@ ever run as root, and "always allow" remembers consent (settings.json
 `rootAllowed`) while still asking for the password. The first-party flows
 ride the same gate — the browser colour policy (Theme's sync and the
 Settings toggle), the SDDM lock screen (theme, autologin, the pack's
-install) are declared on the `settings` built-in's line, and the Store's
+install), and the system snapshots (list, take, delete, restore, from
+Backup) are declared on the `settings` built-in's line, and the Store's
 Arch packages (install, remove) on the `store` built-in's, so the
 approval window is the only password prompt the desktop ever shows.
 Flows that need a person at a keyboard (yay's build, snap's confinement

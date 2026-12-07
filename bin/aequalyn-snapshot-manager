@@ -1,0 +1,352 @@
+#!/usr/bin/env bash
+# aequalyn-snapshot-manager -- the snapshot half of Backup.
+#
+#   aequalyn-snapshot-manager status                 which snapshot we booted, if any (no root)
+#   aequalyn-snapshot-manager list                   the system snapshots, as JSON (through the gate)
+#   aequalyn-snapshot-manager create [-d TEXT]       take a snapshot (through the gate)
+#   aequalyn-snapshot-manager delete ID [ID...]      delete snapshots (through the gate)
+#   aequalyn-snapshot-manager restore                restore the snapshot we booted (through the gate)
+#
+# AUTHORISATION: the privileged commands go through the desktop's one gate
+# (aequalyn-watchdog exec-root --as settings snapshot-...): an approval
+# window names the command, the password goes to sudo on a pipe, and the
+# root halves below are only ever started by the watchdog (sudo resets HOME
+# but always keeps SUDO_USER, so the staged file is re-found through it, and
+# nothing in it is trusted beyond strict validation). From a terminal, run
+# the same thing yourself with sudo.
+set -euo pipefail
+
+STAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn/gate"
+STAGE_FILE="$STAGE_DIR/snapshots.json"
+SNAPPER_CONFIG=root
+SNAPPER_CONFIG_FILE="/etc/snapper/configs/$SNAPPER_CONFIG"
+
+json_error() { jq -cn --arg e "$1" '{ok: false, error: $e}'; }
+usage() {
+    cat >&2 <<'EOF'
+usage: aequalyn-snapshot-manager <command>
+
+  status                which snapshot this session booted from, if any
+  list                  the system snapshots, as JSON
+  create [-d TEXT]      take a snapshot
+  delete ID [ID...]     delete snapshots
+  restore               restore the snapshot this session booted from
+EOF
+    exit 2
+}
+
+# The snapshot this session was booted from, from the kernel command line
+# (rootflags=subvol=/@.snapshots/<ID>/snapshot), or nothing.
+booted_snapshot() {
+    local cmdline
+    cmdline=$(</proc/cmdline)
+    if [[ $cmdline =~ rootflags.*subvol=.*/([0-9]+)/snapshot ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    fi
+}
+
+stage_json() { # <json>
+    mkdir -p "$STAGE_DIR"
+    (umask 077 && printf '%s\n' "$1" >"$STAGE_FILE")
+}
+
+# Ask the watchdog's root gate. Its stdout is the root half's answer; a
+# refusal (no window, denied, timeout) becomes a JSON error of our own.
+gate_call() { # <action id>
+    local action=$1 raw inner why rc=0
+    raw=$(aequalyn-watchdog exec-root --as settings "$action" 2>&1) || rc=$?
+    # The watchdog answers {"ok":..., "code":..., "out":"...", "err":"..."}:
+    # hand back what the root half printed, not the envelope.
+    inner=$(jq -r '.out // empty' <<<"$raw" 2>/dev/null) || inner=""
+    if [[ -n $inner ]]; then
+        printf '%s\n' "$inner"
+        return "$rc"
+    fi
+    if ((rc != 0)); then
+        why=$(jq -r '.error // .err // empty' <<<"$raw" 2>/dev/null) || why=""
+        [[ -n $why ]] || why=$(printf '%s' "$raw" | tr '\n' ' ' | cut -c1-400)
+        json_error "$why"
+        return "$rc"
+    fi
+    printf '%s\n' "$raw"
+}
+
+# ---------------------------------------------------------------- user side --
+
+cmd_status() {
+    local id
+    id=$(booted_snapshot)
+    if [[ -n $id ]]; then
+        jq -cn --argjson id "$id" '{ok: true, inSnapshot: true, snapshotID: $id}'
+    else
+        jq -cn '{ok: true, inSnapshot: false, snapshotID: null}'
+    fi
+}
+
+cmd_list() {
+    gate_call snapshot-list
+}
+
+cmd_create() {
+    local description=""
+    while (($# > 0)); do
+        case "$1" in
+        -d | --description)
+            description=${2:-}
+            shift 2
+            ;;
+        *) usage ;;
+        esac
+    done
+    if ((${#description} > 200)); then
+        json_error "the description is too long (200 characters at most)"
+        return 2
+    fi
+    stage_json "$(jq -cn --arg d "$description" '{action: "create", description: $d}')"
+    local rc=0
+    gate_call snapshot-create || rc=$?
+    rm -f "$STAGE_FILE"
+    return "$rc"
+}
+
+cmd_delete() {
+    (($# > 0)) || usage
+    local id ids=()
+    for id in "$@"; do
+        if [[ ! $id =~ ^[0-9]{1,9}$ ]] || ((id == 0)); then
+            json_error "'$id' is not a snapshot number"
+            return 2
+        fi
+        ids+=("$id")
+    done
+    stage_json "$(printf '%s\n' "${ids[@]}" | jq -R 'tonumber' | jq -s '{action: "delete", ids: .}')"
+    local rc=0
+    gate_call snapshot-delete || rc=$?
+    rm -f "$STAGE_FILE"
+    return "$rc"
+}
+
+cmd_restore() {
+    local id
+    id=$(booted_snapshot)
+    if [[ -z $id ]]; then
+        json_error "This system is not running from a snapshot. Reboot into one from Limine first."
+        return 1
+    fi
+    stage_json "$(jq -cn --argjson id "$id" '{action: "restore", id: $id}')"
+    local rc=0
+    gate_call snapshot-restore || rc=$?
+    rm -f "$STAGE_FILE"
+    return "$rc"
+}
+
+# ---------------------------------------------------------------- root side --
+
+require_root() {
+    if ((EUID != 0)); then
+        json_error "This part runs as root, through the approval window."
+        exit 1
+    fi
+}
+
+invoking_home() {
+    local home
+    home=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+    printf '%s' "${home:-/root}"
+}
+
+staged_file() {
+    printf '%s' "${AEQUALYN_SNAPSHOT_STAGE:-$(invoking_home)/.local/state/aequalyn/gate/snapshots.json}"
+}
+
+read_staged() {
+    local file
+    file=$(staged_file)
+    if [[ ! -r $file ]]; then
+        json_error "no snapshot request was staged"
+        return 1
+    fi
+    if (($(stat -c %s "$file" 2>/dev/null || echo 0) > 65536)); then
+        json_error "the staged request is too large"
+        return 1
+    fi
+    cat "$file"
+}
+
+# Refresh Limine's snapshot entries after a change; the watcher would do it
+# too, but this makes the answer immediate. Best effort: the snapshot itself
+# is already made or gone.
+sync_limine() {
+    command -v limine-snapper-sync >/dev/null 2>&1 || return 0
+    limine-snapper-sync >/dev/null 2>&1 || true
+}
+
+# The list the Backup page shows: Snapper's snapshots, which of them have a
+# Limine boot entry, the boot partition usage and the running snapshot.
+snapshot_list_json() {
+    local raw boot_ids boot_json usage limit booted
+    raw=$(snapper --jsonout -c "$SNAPPER_CONFIG" list) || {
+        json_error "snapper could not list the snapshots"
+        return 1
+    }
+    boot_ids=""
+    if command -v limine-snapper-list >/dev/null 2>&1; then
+        boot_ids=$(limine-snapper-list 2>/dev/null |
+            awk -F'│' 'NR > 2 { gsub(/[^0-9]/, "", $1); if ($1 != "") print $1 }' |
+            sort -n -u) || boot_ids=""
+    fi
+    boot_json=$(printf '%s\n' "$boot_ids" | sed '/^$/d' | jq -R 'tonumber' | jq -s '.') || boot_json="[]"
+    usage=$(df -P -B1 /boot 2>/dev/null |
+        awk 'NR == 2 { printf "{\"size\": %s, \"used\": %s, \"available\": %s, \"usedPercent\": %.1f}", $2, $3, $4, ($3 * 100 / $2) }')
+    limit=$(grep -E '^NUMBER_LIMIT=' "$SNAPPER_CONFIG_FILE" 2>/dev/null | head -n1 | cut -d= -f2 | tr -d '"')
+    booted=$(booted_snapshot)
+    jq -c --argjson boot "${boot_json:-[]}" --argjson usage "${usage:-null}" \
+        --argjson booted "${booted:-null}" --arg limit "${limit:-}" '
+        { ok: true,
+          snapshots: [ .root[] | select(.number > 0)
+            | { id: .number, date: .date, type: .type, pre: (.["pre-number"] // null),
+                description: ((.description // "")[:60]) } ],
+          bootEntries: $boot,
+          bootUsage: $usage,
+          bootedSnapshot: $booted,
+          numberLimit: ($limit | tonumber? // null) }
+        | .snapshots |= map(. as $s | $s + { bootEntry: ($boot | index($s.id)) != null })' <<<"$raw"
+}
+
+cmd_gate_list() {
+    require_root
+    snapshot_list_json
+}
+
+cmd_gate_create() {
+    require_root
+    local req desc out id list
+    req=$(read_staged) || return 1
+    if [[ $(jq -r '.action // empty' <<<"$req" 2>/dev/null) != create ]]; then
+        json_error "the staged request is not a snapshot creation"
+        return 1
+    fi
+    desc=$(jq -r '.description // ""' <<<"$req" 2>/dev/null) || desc=""
+    if ((${#desc} > 200)) || [[ $desc == *$'\n'* || $desc == *$'\r'* ]] ||
+        LC_ALL=C grep -q '[[:cntrl:]]' <<<"$desc"; then
+        json_error "the staged description is not valid"
+        return 1
+    fi
+    [[ -n $desc ]] || desc="Manual snapshot from the Control Center"
+    out=$(snapper --quiet -c "$SNAPPER_CONFIG" create --description "$desc" --print-number 2>&1) || {
+        json_error "snapper could not create it: $out"
+        return 1
+    }
+    id=$(printf '%s\n' "$out" | tr -dc '0-9\n' | tail -n1)
+    if [[ ! $id =~ ^[0-9]+$ ]]; then
+        json_error "snapper made no snapshot number: $out"
+        return 1
+    fi
+    sync_limine
+    # the same answer carries the fresh list, so the page does not ask again to refresh
+    if list=$(snapshot_list_json); then
+        jq -cn --argjson id "$id" --argjson list "$list" '{ok: true, id: $id} + $list'
+    else
+        jq -cn --argjson id "$id" '{ok: true, id: $id}'
+    fi
+}
+
+cmd_gate_delete() {
+    require_root
+    local req id existing booted ids=() deleted=() msg done_json list
+    req=$(read_staged) || return 1
+    if [[ $(jq -r '.action // empty' <<<"$req" 2>/dev/null) != delete ]]; then
+        json_error "the staged request is not a snapshot deletion"
+        return 1
+    fi
+    existing=$(snapper --jsonout -c "$SNAPPER_CONFIG" list | jq -r '.root[].number') || {
+        json_error "snapper could not list the snapshots"
+        return 1
+    }
+    booted=$(booted_snapshot)
+    while IFS= read -r id; do
+        ids+=("$id")
+    done < <(jq -r '.ids[]?' <<<"$req" 2>/dev/null | sort -rnu)
+    if ((${#ids[@]} == 0)); then
+        json_error "no snapshot numbers were staged"
+        return 1
+    fi
+    # check every one before deleting any
+    for id in "${ids[@]}"; do
+        if [[ ! $id =~ ^[0-9]{1,9}$ ]] || ((id == 0)); then
+            json_error "'$id' is not a snapshot number"
+            return 1
+        fi
+        if ! grep -qx -- "$id" <<<"$existing"; then
+            json_error "snapshot $id does not exist"
+            return 1
+        fi
+        if [[ $id == "${booted:-}" ]]; then
+            json_error "snapshot $id is the one running now; restore it or reboot before deleting it"
+            return 1
+        fi
+    done
+    for id in "${ids[@]}"; do
+        if ! msg=$(snapper -c "$SNAPPER_CONFIG" delete "$id" 2>&1); then
+            jq -cn --argjson done "$(printf '%s\n' "${deleted[@]:-}" | sed '/^$/d' | jq -R 'tonumber' | jq -s '.')" \
+                --argjson id "$id" --arg m "$msg" \
+                '{ok: false, deleted: $done, error: ("could not delete snapshot " + ($id | tostring) + ": " + $m)}'
+            return 1
+        fi
+        deleted+=("$id")
+    done
+    sync_limine
+    done_json=$(printf '%s\n' "${deleted[@]}" | jq -R 'tonumber' | jq -s '.')
+    if list=$(snapshot_list_json); then
+        jq -cn --argjson done "$done_json" --argjson list "$list" '{ok: true, deleted: $done} + $list'
+    else
+        jq -cn --argjson done "$done_json" '{ok: true, deleted: $done}'
+    fi
+}
+
+cmd_gate_restore() {
+    require_root
+    local id out rc=0 driver
+    id=$(booted_snapshot)
+    if [[ -z $id ]]; then
+        json_error "this system is not running from a snapshot"
+        return 1
+    fi
+    if ! command -v limine-snapper-restore >/dev/null 2>&1; then
+        json_error "limine-snapper-restore is not installed"
+        return 1
+    fi
+    # The tool asks its questions on a terminal; this drives its pty (see the
+    # driver) and prints the whole session back.
+    driver="$(dirname "$(readlink -f "$0")")/aequalyn-snapshot-restore-run"
+    if [[ ! -x $driver ]]; then
+        driver=$(command -v aequalyn-snapshot-restore-run || true)
+    fi
+    if [[ -z $driver || ! -x $driver ]]; then
+        json_error "aequalyn-snapshot-restore-run is not installed"
+        return 1
+    fi
+    out=$("$driver" 2>&1) || rc=$?
+    out=${out: -6000}
+    local ok=true
+    if ((rc == 0)) && grep -qiE 'the restore failed|failed to restore|restore is invalid|stopping restore' <<<"$out"; then
+        ok=false
+    fi
+    jq -cn --argjson rc "$rc" --argjson id "$id" --arg out "$out" --argjson ok "$ok" \
+        '{ok: ($ok and $rc == 0), restored: $id, reboot: ($ok and $rc == 0), output: $out}
+         + (if $ok and $rc == 0 then {} else {error: ("the restore did not finish" + (if $rc != 0 then " (exit " + ($rc | tostring) + ")" else "" end))} end)'
+}
+
+case "${1:-}" in
+status) shift && cmd_status "$@" ;;
+list) shift && cmd_list "$@" ;;
+create) shift && cmd_create "$@" ;;
+delete | remove | rm) shift && cmd_delete "$@" ;;
+restore) shift && cmd_restore "$@" ;;
+gate-list) shift && cmd_gate_list "$@" ;;
+gate-create) shift && cmd_gate_create "$@" ;;
+gate-delete) shift && cmd_gate_delete "$@" ;;
+gate-restore) shift && cmd_gate_restore "$@" ;;
+-h | --help | help | "") usage ;;
+*) usage ;;
+esac

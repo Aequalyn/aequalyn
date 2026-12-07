@@ -27,6 +27,7 @@ ALLOWABLE=(
     "/usr/local/bin/aequalyn-browser-theme gate-publish"
     "/usr/local/bin/aequalyn-browser-theme gate-clear"
     "/usr/local/bin/aequalyn-wifi-secrets"
+    "/usr/local/bin/aequalyn-snapshot-manager gate-list"
     "/usr/bin/id -u"
 )
 

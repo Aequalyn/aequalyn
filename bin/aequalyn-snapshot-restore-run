@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""aequalyn-snapshot-restore-run -- drive limine-snapper-restore's console UI.
+
+Internal helper of aequalyn-snapshot-manager: the restore tool asks questions
+on a terminal, and the Control Center reaches it through the root gate, which
+has no terminal. This runs it on a pty and answers only the questions whose
+text it knows (restore, backup description, cleanup, closing, no reboot);
+anything else gets its default, so an unrecognised question can never leave
+the tool waiting forever. The whole console output is printed at the end.
+
+Run as root, by aequalyn-snapshot-manager gate-restore.
+"""
+import fcntl
+import os
+import pty
+import re
+import select
+import subprocess
+import sys
+import termios
+import time
+
+TIMEOUT = 280       # the gate's own limit is 300 s
+SETTLE = 0.6        # an unknown prompt gets its default after this long
+
+# The tool speaks English here (LC_ALL=C), so these are its own strings.
+ANSWERS = [
+    (re.compile(r"\[r\] restore \| \[l\] list \| \[c\] cancel", re.I), b"r\n", "restore this snapshot"),
+    (re.compile(r"Select snapshot action", re.I), b"r\n", "restore anyway"),
+    (re.compile(r"Description for backup subvolume[^:]*:", re.I),
+     b"backup before restore from the Control Center\n", "name the backup"),
+    (re.compile(r"Cleanup \d+ unused files\? \[y/N\]:", re.I), b"n\n", "keep unused files"),
+    (re.compile(r"Close the terminal when ready\? \[y/N\]:", re.I), b"y\n", "close"),
+    (re.compile(r"Reboot now\? \[Y/n\]:", re.I), b"n\n", "no reboot (the person reboots)"),
+]
+
+
+def child_setup():
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
+def main() -> int:
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(["limine-snapper-restore"], stdin=slave, stdout=slave,
+                            stderr=slave, env=env, close_fds=True, preexec_fn=child_setup)
+    os.close(slave)
+    out = b""
+    answered = set()
+    pending_since = None
+    deadline = time.time() + TIMEOUT
+    while time.time() < deadline:
+        ready, _, _ = select.select([master], [], [], 0.3)
+        if ready:
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                data = b""
+            if not data:
+                break
+            out += data
+            pending_since = None
+        text = out.decode("utf-8", "replace")
+        for i, (pattern, answer, what) in enumerate(ANSWERS):
+            if i in answered or not pattern.search(text):
+                continue
+            os.write(master, answer)
+            answered.add(i)
+            out += ("\n[aequalyn] " + what + "\n").encode()
+            pending_since = None
+            break
+        else:
+            # a question nobody knows: answer it with the default after it settles
+            tail = text[-400:]
+            if proc.poll() is None and re.search(r"(:\s*|\[[^\]]*\]\s*|\?\s*)$", tail):
+                if pending_since is None:
+                    pending_since = time.time()
+                elif time.time() - pending_since > SETTLE:
+                    os.write(master, b"\n")
+                    out += b"\n[aequalyn] unknown question: answered with its default\n"
+                    pending_since = None
+            else:
+                pending_since = None
+        if proc.poll() is not None and not ready:
+            break
+    rc = proc.poll()
+    if rc is None:
+        proc.terminate()
+        try:
+            rc = proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = proc.wait()
+        out += b"\n[aequalyn] stopped after the time limit\n"
+    try:
+        os.close(master)
+    except OSError:
+        pass
+    sys.stdout.buffer.write(out[-8000:])
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

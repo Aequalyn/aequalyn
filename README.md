@@ -61,7 +61,9 @@ the same machine into a console for the controller.
   [`limine-mkinitcpio-hook`](https://aur.archlinux.org/packages/limine-mkinitcpio-hook) and
   [`limine-snapper-sync`](https://aur.archlinux.org/packages/limine-snapper-sync), so
   snapshots appear in the Limine boot menu. Both are pre-built into the ISO's offline
-  repository.
+  repository. Control Center → Backup lists them, takes one, deletes several at once,
+  and restores the one the session booted from (`aequalyn-snapshot-manager`, through the
+  watchdog's approval window).
 - **Colours** — one wallpaper change repaints the shell, Hyprland borders, kitty, foot,
   fuzzel, GTK 3/4, qt6ct, btop and the lock screen.
 - **Sessions** — four at the login screen: Aequalyn on Hyprland, on niri (scrollable
