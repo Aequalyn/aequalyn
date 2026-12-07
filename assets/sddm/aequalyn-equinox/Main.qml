@@ -579,6 +579,7 @@ Rectangle {
                 model: (typeof sessionModel !== "undefined") ? sessionModel : null
                 delegate: Rectangle {
                     required property int index
+                    required property string name
                     width: sessionChoices.width
                     height: 36 * root.s
                     radius: 10 * root.s
@@ -588,7 +589,7 @@ Rectangle {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left; anchors.leftMargin: 14 * root.s
-                        text: model.name || ""
+                        text: name || ""
                         color: index === root.sessionIndex ? root.accent : root.ink
                         font.family: root.font; font.pixelSize: 14 * root.s
                     }
