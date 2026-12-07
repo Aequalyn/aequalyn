@@ -306,13 +306,41 @@ def do_gate_pkg(expect: str):
     argv = (["pacman", "-S", "--needed", "--noconfirm"] if op == "install"
             else ["pacman", "-Rns", "--noconfirm"]) + ["--"] + [str(n) for n in names]
     step(("Installing " if op == "install" else "Removing ") + ", ".join(names))
-    r = subprocess.run(argv, capture_output=True, text=True, cwd="/")
-    if r.stdout.strip():
-        say(r.stdout.rstrip())
-    if r.stderr.strip():
-        say(r.stderr.rstrip())
-    if r.returncode != 0:
-        raise Fail(f"pacman exited {r.returncode}")
+    rc = run_in_pty(argv)
+    if rc != 0:
+        raise Fail(f"pacman exited {rc}")
+
+
+def run_in_pty(argv, cols=110, rows=40):
+    """argv in a pseudo-terminal, what it prints passed on as it prints it: pacman then
+    shows what it shows in a terminal (its colours, its progress bars), not a pipe's summary.
+    Its exit code."""
+    import fcntl, pty, struct, termios
+    sys.stdout.flush()
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            os.chdir("/")
+            os.execvp(argv[0], argv)
+        finally:
+            os._exit(127)
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+    except OSError:
+        pass
+    out = sys.stdout.buffer
+    while True:
+        try:
+            chunk = os.read(fd, 8192)
+        except OSError:              # EIO: the program closed the terminal
+            break
+        if not chunk:
+            break
+        out.write(chunk)
+        out.flush()
+    os.close(fd)
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status)
 
 
 ROOT_ACTION_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
