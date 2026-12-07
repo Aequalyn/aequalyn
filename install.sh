@@ -672,4 +672,15 @@ if [[ $EUID -eq 0 ]]; then
         && install -Dm644 "$ROOT/assets/udev/71-aequalyn-pad.rules" /etc/udev/rules.d/71-aequalyn-pad.rules
 fi
 
+# The greeter lists Aequalyn's sessions only: SDDM reads /usr/local/share before
+# /usr/share, so Hidden=true copies shadow the bare compositor entries (which stay
+# usable from a TTY). Existing installs get this through migrations/20261207-2.sh.
+if [[ $EUID -eq 0 ]]; then
+    for _hidden in "$ROOT"/assets/wayland-sessions/hidden/*.desktop; do
+        [[ -f "$_hidden" ]] || continue
+        install -Dm644 "$_hidden" "/usr/local/share/wayland-sessions/$(basename "$_hidden")"
+    done
+    info "the greeter lists Aequalyn's sessions only"
+fi
+
 info "done. Start with: qs -n -d   (or log into the Aequalyn Hyprland session)"
