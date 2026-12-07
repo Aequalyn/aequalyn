@@ -3,6 +3,95 @@
 Aequalyn is numbered by its days until 0.1.0, its first release: each day something was
 committed to one of its repositories is the next 0.0.x. Written by `scripts/changelog.py --write`.
 
+## 0.0.26 - 2026-12-07
+
+### Added
+
+- **store** (core): run the gate's pacman in a pseudo-terminal so its full terminal output reaches the Store
+- **store** (core): add an outdated command and make update-all update only what has a newer commit
+- **store** (shell): run several installs at once in tabs of a live panel that can be made small or large again
+- **notifications** (shell): show notification history as a central panel over the blurred desktop with its views as tabs
+- **kit** (shell): draw the central panels' chips and the Applications menu's categories as one shared tab row
+- **watchdog** (shell): stream a Store package run's output as it prints with exec-root --stream
+
+### Fixed
+
+- **store** (shell): center the text and placeholder of the Store's text fields and give them a focused look
+- **store** (shell): offer Update all on the Updates page only for what has a newer commit, with a check again button
+
+## 0.0.25 - 2026-12-06
+
+### Added
+
+- **migrations** (core): bring the Horizon boot splash to existing installs, keeping each machine's boot timing
+- **plymouth** (core): make the boot splash Horizon, the aequalyn name over waves the boot lights up, with the disk password in the login screens' field
+- **webapp** (core): open Firefox-based web apps in the browser's own profile so every browser shares its sessions and cookies with its web apps
+- **webapp** (core): open Chromium web apps in the browser's own profile so they share its sign-ins, and let each web app pick its own browser
+- **sddm** (core): give Aequalyn Dawn a night palette like the other login screens and let it follow every theme
+- **sddm** (core): give the Aequalyn login screens the desktop theme's colours, kept across updates, and mend the preview's broken lines
+- **sddm** (core): rebuild the login screen as Aequalyn Main and add nine animated Aequalyn login screens, each with its own layout
+- **brand** (core): add the ae, ae horizon and aequalyn logos in white on transparent, with square versions for avatars
+- **store** (shell): pick the browser each web app opens in from Store web apps, beside the default browser
+- **look** (shell): follow the theme's colours on the Aequalyn login screens, with a switch on the Login screen page
+- **team** (site): list testing among Trefty's areas
+- **team** (site): list the website among qempexe's areas
+- **team** (site): add Trefty as a member for virtual machines and the core desktop
+- **news** (site): tag every post and search and filter the news by word or tag, from the news page and the footer
+
+### Changed
+
+- **site** (site): take the news tags and search out of the footer
+
+### Fixed
+
+- **lock** (core): read the design list whole before checking the chosen design so every hyprlock design locks as itself instead of as Classic
+- **launch** (core): keep Chromium-based browsers on Wayland below scale 1 with WaylandUiScale so their web apps keep their own window ids
+- **webapp** (core): run each Chromium web app in its own profile seeded with the browser's sign-ins so it keeps its own dock icon under X11 too
+- **webapp** (core): stop passing --class to Chromium so the browser's own windows no longer group under the web app in the dock
+- **migrations** (core): install the new Aequalyn login screens in the same update that brings them
+- **brand** (core): keep only the ae and aequalyn logos, without the lines under the mark
+- **look** (shell): drop the note that Aequalyn Dawn follows light themes only, now that it follows every theme
+- **news** (site): open every tag as its own news/tag page and show the posts a search brings back
+- **site** (site): give the text pages the same side margins as the Market and docs on every screen
+- **site** (site): keep the footer's bottom line inside the page width like the rest of the footer
+
+### Documentation
+
+- (core): match the keybinds, package lists, shell paths and helper names to the code
+- **store** (shell): say every browser's web apps share its sessions and cookies, and that Firefox-based ones open as browser windows
+- **shell** (shell): describe the per-session variant trees in the layout and skill
+- **news** (site): write out every post in full and add nine posts on the latest releases
+- **ci** (site): say the Market's rebuild signal needs its SITE_DISPATCH_TOKEN secret
+- **site** (site): name the themes and wallpapers picker and list every repository to report problems to
+
+## 0.0.24 - 2026-12-05
+
+### Added
+
+- **session** (core): render in software inside VirtualBox and VMware
+- **migrations** (core): set up VirtualBox and VMware guests on existing installs
+- **install** (installer): give VMware guests software GL as well
+- **install** (installer): set up VM guest tools inside VirtualBox and VMware
+
+### Fixed
+
+- **update** (core): clone /usr/share/aequalyn back when it is missing and re-apply the desktop
+- **watchdog** (shell): let an in-process Store plugin's needsRoot ride the gate
+- **install** (installer): name the BIOS Boot Partition in one parted argument so its name is kept whole
+- **install** (installer): create the BIOS Boot Partition Limine needs on legacy BIOS
+- **install** (installer): draw the wizard in software inside VirtualBox and VMware
+
+### Documentation
+
+- **vm** (core): describe the guest tools on the live ISO and the BIOS boot partition
+- **vm** (core): recommend the disk install for daily use and state how well each VM runs Aequalyn
+- **install** (core): recommend a minimal Arch and note the automatic VM guest tools
+- **vm** (core): describe running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation
+- **install** (installer): note the full-disk install and BIOS boot partition on legacy BIOS
+- **site** (site): present virtual machines as a way to test and the disk install for daily use
+- **site** (site): give the ISO's size as about 8 GiB in five parts and recommend a minimal Arch
+- **site** (site): add a Virtual machines page and link it from the home page
+
 ## 0.0.23 - 2026-12-04
 
 ### Added
@@ -46,6 +135,7 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Documentation
 
+- **changelog** (core): add the faster NVIDIA, boot image and snapshot-free install to 0.0.23
 - **changelog** (core): add the website's phone fixes to 0.0.23
 - **changelog** (core): add the faster install to 0.0.23
 - **changelog** (core): add web apps opening from the dock again to 0.0.23
