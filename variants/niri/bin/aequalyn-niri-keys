@@ -66,6 +66,7 @@ mkdir -p "$(dirname "$OUT")"
     echo '    Mod+Shift+R { spawn-sh "aequalyn-record toggle"; }'
     echo '    Mod+Slash { spawn "aequalyn-qs-ipc" "call" "keyHints" "toggle"; }'
     echo '    Mod+F1 { spawn "aequalyn-qs-ipc" "call" "manual" "toggle"; }'
+    echo '    Mod+Alt+H { spawn "aequalyn-qs-ipc" "call" "welcome" "toggle"; }'
     echo '    Mod+Shift+Space { spawn "aequalyn-qs-ipc" "call" "palette" "toggle"; }'
     echo '    Mod+Alt+C { spawn "aequalyn-qs-ipc" "call" "calculator" "toggle"; }'
     echo '    Mod+Period { spawn "aequalyn-qs-ipc" "call" "emoji" "toggle"; }'
