@@ -55,6 +55,7 @@ Rectangle {
     // ---- users and sessions ------------------------------------------------------------
     property int userIndex: 0
     property int sessionIndex: (typeof sessionModel !== "undefined" && sessionModel && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0
+    property bool sessionMenuOpen: false
     readonly property int userCount: users.count
     readonly property int sessionCount: sessions.count
     readonly property string userName: users.count ? users.itemAt(Math.min(userIndex, users.count - 1)).uname : ""
@@ -84,7 +85,9 @@ Rectangle {
             if (users.itemAt(i) && users.itemAt(i).uname === userModel.lastUser) { userIndex = i; return }
     }
     function nextUser() { if (userCount > 1) { userIndex = (userIndex + 1) % userCount; password.text = ""; failed = false } }
+    // the arrows step through them; the name opens the whole list (the menu above it)
     function nextSession() { if (sessionCount > 1) sessionIndex = (sessionIndex + 1) % sessionCount }
+    function prevSession() { if (sessionCount > 1) sessionIndex = (sessionIndex - 1 + sessionCount) % sessionCount }
 
     // ---- signing in ----------------------------------------------------------------------
     property bool busy: false
@@ -541,11 +544,62 @@ Rectangle {
         text: "Caps Lock is on"; color: root.warm; font.family: root.font; font.pixelSize: 14 * root.s
     }
 
-    // the foot: the session (a click changes it), and suspend, restart, shut down
+    // the foot: the session (arrows step it, the name lists them), and suspend, restart, shut down
     Row {
+        id: sessionRow
         anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 32 * root.s
-        spacing: 10 * root.s
-        Pill { label: "Session: " + root.sessionName + (root.sessionCount > 1 ? "  ⇄" : ""); onClicked: root.nextSession() }
+        spacing: 8 * root.s
+        Pill { visible: root.sessionCount > 1; label: "\u2039"; onClicked: root.prevSession() }
+        Pill {
+            label: "Session: " + root.sessionName + (root.sessionCount > 1 ? "  \u25be" : "")
+            onClicked: root.sessionMenuOpen = !root.sessionMenuOpen
+        }
+        Pill { visible: root.sessionCount > 1; label: "\u203a"; onClicked: root.nextSession() }
+    }
+    // every session, listed above the pill (it never covers the password)
+    Rectangle {
+        id: sessionMenu
+        visible: root.sessionMenuOpen && root.sessionCount > 0
+        anchors.left: sessionRow.left
+        anchors.bottom: sessionRow.top
+        anchors.bottomMargin: 8 * root.s
+        width: Math.max(sessionRow.width, 240 * root.s)
+        height: Math.min(280 * root.s, sessionChoices.implicitHeight + 16 * root.s)
+        radius: 18 * root.s
+        color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 0.97)
+        border.width: 1
+        border.color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.18)
+        Column {
+            id: sessionChoices
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 8 * root.s
+            spacing: 2 * root.s
+            Repeater {
+                model: (typeof sessionModel !== "undefined") ? sessionModel : null
+                delegate: Rectangle {
+                    required property int index
+                    width: sessionChoices.width
+                    height: 36 * root.s
+                    radius: 10 * root.s
+                    color: index === root.sessionIndex
+                        ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.22)
+                        : choiceMouse.containsMouse ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10) : "transparent"
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 14 * root.s
+                        text: model.name || ""
+                        color: index === root.sessionIndex ? root.accent : root.ink
+                        font.family: root.font; font.pixelSize: 14 * root.s
+                    }
+                    MouseArea {
+                        id: choiceMouse
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: { root.sessionIndex = index; root.sessionMenuOpen = false }
+                    }
+                }
+            }
+        }
     }
     Row {
         anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 32 * root.s
