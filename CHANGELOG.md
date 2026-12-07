@@ -7,8 +7,10 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Added
 
+- **keys** (core): bind Super + Alt + H to the welcome guide on niri and labwc
 - **store** (core): run the gate's pacman in a pseudo-terminal so its full terminal output reaches the Store
 - **store** (core): add an outdated command and make update-all update only what has a newer commit
+- **welcome** (shell): port the welcome guide to niri and labwc, with each compositor's own keys
 - **store** (shell): run several installs at once in tabs of a live panel that can be made small or large again
 - **notifications** (shell): show notification history as a central panel over the blurred desktop with its views as tabs
 - **kit** (shell): draw the central panels' chips and the Applications menu's categories as one shared tab row
@@ -16,8 +18,13 @@ committed to one of its repositories is the next 0.0.x. Written by `scripts/chan
 
 ### Fixed
 
+- **migrations** (core): add Super + Alt + H for the welcome guide to existing installs' keybinds.lua
 - **store** (shell): center the text and placeholder of the Store's text fields and give them a focused look
 - **store** (shell): offer Update all on the Updates page only for what has a newer commit, with a check again button
+
+### Documentation
+
+- **changelog** (core): add 0.0.24, 0.0.25 and 0.0.26 and set the version to 0.0.26
 
 ## 0.0.25 - 2026-12-06
 
