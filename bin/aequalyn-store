@@ -7,7 +7,8 @@
   aequalyn-store update  <kind> <id>
   aequalyn-store remove  <kind> <id>
   aequalyn-store list    [<kind>] [--json]
-  aequalyn-store update-all
+  aequalyn-store update-all              update what outdated finds newer, keep the rest
+  aequalyn-store outdated [--json]        what has a newer commit than the one installed
   aequalyn-store refresh                  fetch the Market's catalog (checked against its sha256)
   aequalyn-store market [--json]          the catalog, each item with its state here
   aequalyn-store install-market <id>      install a catalog item at the commit (an AppImage:
@@ -750,6 +751,52 @@ def do_list(kind, as_json):
     else:
         for it in items:
             print(f"{it['kind']:<10} {it['id']:<24} {it.get('version', ''):<10} {it.get('commit', '')[:12]}")
+
+
+def outdated_of(rec):
+    """whether a newer commit than the installed one is there: (state, newest), state being
+    "update available", "up to date", "local" (a folder: it follows that folder) or
+    "unknown" (the source could not be reached)"""
+    kind, src, have = rec.get("kind"), str(rec.get("source", "")), str(rec.get("commit", ""))
+    if rec.get("market"):
+        try:
+            it = next((i for i in market_items() if i.get("kind") == kind and i.get("id") == rec.get("id")
+                       and i.get("repo") == src), None)
+        except Fail:
+            it = None
+        if not it:
+            return "unknown", ""
+        newest = str(it.get("commit", ""))
+        return ("up to date" if newest == have else "update available"), newest
+    if os.path.isdir(src) or not re.match(r"^https://[\w.-]+/[\w./-]+$", src):
+        return "local", ""
+    try:
+        r = subprocess.run(["git", "ls-remote", src, "HEAD"], capture_output=True, text=True, timeout=15,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown", ""
+    newest = r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
+    if not re.fullmatch(r"[0-9a-f]{40}", newest):
+        return "unknown", ""
+    return ("up to date" if have and newest.startswith(have) else "update available"), newest
+
+
+def outdated_all():
+    """every git-kind item with its update state, the sources asked side by side"""
+    from concurrent.futures import ThreadPoolExecutor
+    recs = [r for r in db_load().values() if r.get("kind") not in ("app", "appimage")]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        states = list(pool.map(outdated_of, recs))
+    return [dict(r, update=st, newest=new) for r, (st, new) in zip(recs, states)]
+
+
+def do_outdated(as_json):
+    items = outdated_all()
+    if as_json:
+        print(json.dumps(items, indent=2))
+        return
+    for it in items:
+        print(f"{it['kind']:<10} {it['id']:<24} {it['update']:<17} {str(it.get('commit', ''))[:12]} -> {it['newest'][:12]}")
 
 
 def do_apply_look(ident, piece):
@@ -2038,14 +2085,16 @@ def main(argv):
             raise Fail("usage: install-market <id>")
         do_install_market(args[1])
         return 0
+    if cmd == "outdated":
+        do_outdated("--json" in switches)
+        return 0
     if cmd == "update-all":
         failed = []
-        for rec in list(db_load().values()):
-            if rec.get("kind") == "app":
-                say(f"   {rec['id']}: an app is built again from its own page")
-                continue
-            if rec.get("kind") == "appimage":
-                say(f"   {rec['id']}: an AppImage is kept as it is (import it again to replace it)")
+        for rec in outdated_all():
+            if rec["update"] != "update available":
+                say(f"   {rec['kind']} '{rec['id']}': " + {"up to date": "already the newest",
+                    "local": "follows its folder, kept as it is",
+                    "unknown": "its source could not be reached, kept as it is"}[rec["update"]])
                 continue
             try:
                 step(f"Updating {rec['kind']} '{rec['id']}'")
