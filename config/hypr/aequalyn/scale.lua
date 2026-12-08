@@ -4,7 +4,9 @@
 -- its own pixels. Wayland apps started from the desktop are scaled back up by aequalyn-launch;
 -- X11 apps (through XWayland) would be drawn at scale 1 and shrunk, which blurs their text.
 -- With a screen below 1, XWayland draws at the screen's own pixels instead: sharp, and the
--- size the app was made for. At 1 and above nothing changes here.
+-- size the app was made for. At 1 and above nothing changes here (aequalyn-launch starts
+-- Chromium and Electron apps on Wayland there, which keeps them sharp). This runs when the
+-- config loads; Monitor Manager does the same when it changes a scale live.
 --
 -- Updates replace this file; your own settings go in user.lua.
 
