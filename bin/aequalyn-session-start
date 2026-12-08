@@ -265,6 +265,15 @@ if [[ $RUNNER == niri ]]; then
     if command -v aequalyn-niri-keys >/dev/null 2>&1; then
         aequalyn-niri-keys >/dev/null 2>&1 || log "aequalyn-niri-keys failed"
     fi
+    # niri warns about every optional include that is missing, each time it loads
+    # its config. These two are written only once there is something to write, so
+    # they exist from the start: empty, until there are binds or cursor settings.
+    NIRI_GEN="$XDG_CONFIG_HOME/niri/aequalyn"
+    mkdir -p "$NIRI_GEN"
+    [[ -f $NIRI_GEN/user-keys.kdl ]] \
+        || printf '// Aequalyn user binds (aequalyn-niri-binds)\n' > "$NIRI_GEN/user-keys.kdl"
+    [[ -f $NIRI_GEN/cursor.kdl ]] \
+        || printf '// Written by aequalyn-niri-cursor from the Cursor settings.\ncursor {\n}\n' > "$NIRI_GEN/cursor.kdl"
     # niri integrates X11 apps through xwayland-satellite; start it before the
     # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then

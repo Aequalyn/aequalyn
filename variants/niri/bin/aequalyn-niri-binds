@@ -9,6 +9,18 @@ USER_FILE=$DIR/user-keys.kdl
 mkdir -p "$DIR"
 [[ -f $USER_FILE ]] || printf '// Aequalyn user binds (aequalyn-niri-binds)\n' > "$USER_FILE"
 
+# A bind is written as in keys.kdl: on its own line in a binds block. niri 26.04
+# rejects `binds { Mod+T spawn-sh "kitty"; }` on one line (the whole config then
+# fails to load), and the keybinds page reads a bind from a line of its own. A
+# line an earlier version wrote that way is put right; the rest is left alone.
+repair() {
+    local fixed
+    # a sed that failed has nothing to say: the file stays as it is
+    fixed=$(sed -E 's/^binds[[:space:]]*\{[[:space:]]*([^{}" ]+)[[:space:]]+spawn-sh[[:space:]]+("([^"\\]|\\.)*")[[:space:]]*;?[[:space:]]*\}[[:space:]]*$/binds {\n    \1 { spawn-sh \2; }\n}/' "$USER_FILE") || return 0
+    [[ $fixed == "$(cat "$USER_FILE")" ]] || printf '%s\n' "$fixed" > "$USER_FILE"
+}
+repair
+
 count_binds() { grep -c 'spawn-sh\|spawn "\|focus-workspace\|close-window' "$KEYS" "$USER_FILE" 2>/dev/null | awk -F: '{s+=$2} END {print s+0}'; }
 
 case "${1:-list}" in
@@ -37,7 +49,7 @@ PY
         [[ $# -ge 3 ]] || { echo "usage: aequalyn-niri-binds add <keys> <command...>" >&2; exit 2; }
         keys=$2; shift 2; cmd=$*
         esc=${cmd//\\/\\\\}; esc=${esc//\"/\\\"}
-        printf 'binds { %s spawn-sh "%s"; }\n' "$keys" "$esc" >> "$USER_FILE"
+        printf 'binds {\n    %s { spawn-sh "%s"; }\n}\n' "$keys" "$esc" >> "$USER_FILE"
         echo ok
         ;;
     remove)
