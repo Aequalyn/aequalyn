@@ -58,5 +58,21 @@ os = __import__("os")
 for c in ("chromium", "brave", "google-chrome-stable", "vivaldi-stable"):
     ok(launch.is_browser(c), f"{c} is a browser")
 ok(not launch.is_browser("discord"), "an Electron app is not")
+# above scale 1 Chromium and Electron start on Wayland (sharp there), unless told otherwise
+import io, contextlib, json
+def dry(scale, cmd):
+    launch.screen_scale = lambda: scale
+    os.environ["AEQUALYN_LAUNCH_DRY_RUN"] = "1"
+    os.environ["WAYLAND_DISPLAY"] = "wayland-1"
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        launch.main(["--", *cmd])
+    return json.loads(out.getvalue())["cmd"]
+ok(dry(1.5, ["discord"]) == ["discord", "--ozone-platform=wayland"], "an Electron app above 1 starts on Wayland")
+ok(dry(2, ["chromium"]) == ["chromium", "--ozone-platform=wayland"], "a browser above 1 starts on Wayland")
+ok(dry(1.5, ["discord", "--ozone-platform=x11"]) == ["discord", "--ozone-platform=x11"], "a platform it was given stays")
+ok(dry(1.5, ["kitty"]) == ["kitty"], "other apps above 1 run as they are")
+ok(dry(1, ["discord"]) == ["discord"], "at 1 nothing changes")
+ok(dry(0.75, ["discord"])[:2] == ["discord", "--ozone-platform=x11"], "below 1 an Electron app still goes through XWayland")
 print("launch:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

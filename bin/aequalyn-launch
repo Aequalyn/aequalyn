@@ -17,8 +17,10 @@ programs menu) starts apps through this, and on such a screen it scales the app 
   - Qt apps: QT_SCALE_FACTOR
   - GTK apps: GDK_DPI_SCALE (their text, which their layout follows)
 
-At a scale of 1 or more the command runs as it is. X11 apps are made sharp by Hyprland
-itself (aequalyn/scale.lua). The scale is the focused screen's, asked of Hyprland, niri or
+Above 1 (1.25, 1.5, 2), Chromium and Electron apps start on Wayland, which draws them sharp at
+any scale: through XWayland, Hyprland and labwc would stretch them, which blurs them. At exactly
+1 the command runs as it is. X11 apps below 1 are made sharp by Hyprland itself
+(aequalyn/scale.lua, and Monitor Manager when it changes a scale). The scale is the focused screen's, asked of Hyprland, niri or
 labwc (wlr-randr). AEQUALYN_LAUNCH_DRY_RUN=1 prints what would run instead of running it.
 """
 import json, os, re, shutil, subprocess, sys
@@ -136,7 +138,11 @@ def main(argv):
         return 2
     env = dict(os.environ)
     scale = screen_scale()
-    if 0 < scale < 0.995:
+    has_ozone = any(a.startswith("--ozone-platform") for a in cmd[1:])
+    if scale > 1.005 and env.get("WAYLAND_DISPLAY") and not has_ozone and (is_browser(cmd[0]) or is_chromium(cmd[0])):
+        # Above 1 on Wayland Chromium follows the screen's scale itself and stays sharp
+        cmd = [cmd[0], "--ozone-platform=wayland", *cmd[1:]]
+    elif 0 < scale < 0.995:
         f = round(1.0 / scale, 4)
         if env.get("WAYLAND_DISPLAY") and is_browser(cmd[0]):
             # Wayland with its UI scale: --force-device-scale-factor alone draws into part
