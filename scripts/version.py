@@ -10,8 +10,8 @@ repository, made since the publish before it. What it holds sets the next versio
     else any fix or perf                          D + 1   (N back to 0)
     else only style, docs, build, chore, ...      N + 1   (shown as -N)
 
-Before versions were published there were no tags: the history, up to HISTORY_UNTIL, is
-read as the versions it would have shipped as. A run of commits of one kind is one 0.0.x
+Until the first publish there are no tags: the history, every commit before the first
+published version's commit, is read as the versions it would have shipped as. A run of commits of one kind is one 0.0.x
 version (features, then their bug fixes, then small changes), one or two fixes or small
 changes inside feature work ship with it, and no version spans a pause of more than three
 hours. These are reconstructed, not releases people received.
@@ -58,10 +58,9 @@ GROUPS = [("C", "Features"), ("D", "Bug fixes"), ("N", "Small changes")]
 # fewer than SPRINKLE fixes or small changes ships with the work around it
 PAUSE = 3 * 3600
 SPRINKLE = 3
-# where the reconstructed history ends (the last commit before versions were published,
-# 2026-12-09 01:15:25 UTC): it is never read again differently, and every commit after it
-# waits for a publish
-HISTORY_UNTIL = 1796778925
+# the reconstructed history runs until the first publish: every commit made before the
+# first published version's commit is a 0.0.x version, so it keeps going on its own until
+# then, and is never read differently afterwards (later commits wait for a publish)
 
 
 def fmt(v):
@@ -175,9 +174,10 @@ def batches(rows):
 
 def split(rows, pubs):
     """[(version, time, commits)] for each version so far, and the commits not yet in one.
-    Up to HISTORY_UNTIL, each batch of the history is a 0.0.x version; after it, a version is a
-    publish (a tag) and holds the commits since the version before it."""
-    early = [r for r in rows if r["at"] <= HISTORY_UNTIL]
+    Before the first publish, each batch of the history is a 0.0.x version; from it on, a
+    version is a publish (a tag) and holds the commits since the version before it."""
+    until = pubs[0][1] - 1 if pubs else float("inf")
+    early = [r for r in rows if r["at"] <= until]
     out, v = [], (0, 0, 0, 0, 0)
     for g in batches(early):
         v = step(v, {r["part"] for r in g})
@@ -191,7 +191,7 @@ def split(rows, pubs):
     return out, rows[i:]
 
 
-def section(v, at, held):
+def section(v, at, held, prev=None):
     day = datetime.date.fromtimestamp(at).isoformat()
     lines = [f"## {fmt(v)}  ·  {day}" if v else "## Unreleased", ""]
     if held:
@@ -199,6 +199,8 @@ def section(v, at, held):
         last = datetime.date.fromtimestamp(held[-1]["at"]).isoformat()
         span = first if first == last else f"{first} to {last}"
         lines += [f"{len(held)} commit{'' if len(held) == 1 else 's'}, {span}.", ""]
+    elif v and prev:
+        lines += [f"Nothing new since {fmt(prev)}: the code as it was then, released as {fmt(v)}.", ""]
     for part, title in GROUPS:
         items = [r for r in reversed(held) if r["part"] == part]
         if not items:
@@ -220,8 +222,10 @@ def changelog(done, pending=None, unreleased=None):
              "releases people received. Written by `scripts/version.py`.", ""]
     if unreleased:
         lines += section(None, unreleased[-1]["at"], unreleased)
-    for v, at, held in reversed(done + ([pending] if pending else [])):
-        lines += section(v, at, held)
+    every = done + ([pending] if pending else [])
+    for i in range(len(every) - 1, -1, -1):
+        v, at, held = every[i]
+        lines += section(v, at, held, every[i - 1][0] if i > 0 else None)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -308,14 +312,23 @@ def main(argv):
     if args.command == "current":
         print(fmt(last) + (f"+{len(since)}" if since else ""))
     elif args.command == "next":
-        print(fmt(nxt) if since else "nothing to publish: no commits since " + fmt(last))
+        if since:
+            print(fmt(nxt))
+        elif not pubs:
+            print(f"every commit is a 0.0.x version until the first publish, now {fmt(last)}; "
+                  "the first release starts a release line: publish 0.1.0.0")
+        else:
+            print("nothing to publish: no commits since " + fmt(last))
     elif args.command == "write":
         (ROOT / "CHANGELOG.md").write_text(changelog(done, unreleased=since))
         (ROOT / "VERSION").write_text(fmt(last) + "\n")
         print(fmt(last) + (f"+{len(since)}" if since else ""))
     else:
-        if not since:
-            sys.exit("nothing to publish: no commits since " + fmt(last))
+        # a new release line can mark the code as it is, with nothing new since the last
+        # version (the first one: everything until then is 0.0.x already)
+        if not since and not args.version:
+            sys.exit("nothing to publish: no commits since " + fmt(last)
+                     + ("" if pubs else "; the first release starts a release line: publish 0.1.0.0"))
         pending = (nxt, int(datetime.datetime.now().timestamp()), since)
         text = changelog(done, pending)
         if args.command == "changelog":
