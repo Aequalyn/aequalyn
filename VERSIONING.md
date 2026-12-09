@@ -54,9 +54,11 @@ The commit's type alone decides; nothing is judged afterwards. Commits stay one 
     scripts/version.py publish         write CHANGELOG.md and VERSION
     scripts/version.py publish 0.2.0.0 the same, starting a new release line
 
-After `publish`, commit the two files (`docs(release): publish Aequalyn A.B.C.D`), tag that
-commit `vA.B.C.D` in this repository and the same name on each repository's head, and push
-the tags. The tag in this repository is what the script reads back.
+After `publish`, commit the two files (`docs(release): publish Aequalyn A.B.C.D`) and push
+every repository, then run `scripts/version.py tag --push`: it puts `vA.B.C.D` on the head
+of every repository at once, and refuses (tagging nothing) while one has uncommitted
+changes, is not what origin has, or already has that tag. The tag in this repository is
+what the script reads back; stable needs it on every repository.
 
 ## Channels
 
@@ -64,9 +66,15 @@ the tags. The tag in this repository is what the script reads back.
 Updates in the Control Center, or `aequalyn-update --channel stable|edge`):
 
 - **stable** (the default): the newest published version, the tag `vA.B.C.D[-N]` on every
-  repository. Until the first version is published it is `main`, like edge.
+  repository. It never mixes in `main`: if a repository it updates lacks the tag, it stops
+  before changing anything. Until the first version is published it is `main`, like edge.
 - **edge**: `main` of every repository, every change as soon as it is pushed: a build
   between two versions, `0.1.2.1+4`.
+
+You can switch either way at any time. Stable to edge moves every repository to `main`;
+edge back to stable returns them to the published version, older than what edge had, and
+says so. Your settings stay as they are. Migrations that already ran on edge are not undone, and
+do not run again when the published version reaches them.
 
 The Control Center's About page shows the version installed and the channel.
 
