@@ -2,6 +2,30 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.137.1  ·  2026-12-09
+
+6 commits, 2026-12-09.
+
+### Bug fixes (2)
+
+- 2026-12-09  shell: fix(i18n): show community items' names and descriptions as their creators wrote them instead of translating them
+- 2026-12-09  shell: fix(console): show key and controller button names as printed instead of translating them
+
+### Small changes (4)
+
+- 2026-12-09  market: docs(plugin): say that a plugin's languages are its creator's and how to show its own texts per language
+- 2026-12-09  shell: docs(i18n): say that community items keep their creators' texts and how a plugin can add its own languages
+- 2026-12-09  core: style(game): send the did-not-start message so the console shows it in its own language
+- 2026-12-09  shell: style(i18n): translate the gaming console's remaining hints, confirmations and messages
+
+## 0.0.137.0-1  ·  2026-12-09
+
+1 commit, 2026-12-09.
+
+### Small changes (1)
+
+- 2026-12-09  core: docs(version): give today's commits their 0.0.x versions and describe the history running until 0.1.0.0
+
 ## 0.0.137.0  ·  2026-12-09
 
 1 commit, 2026-12-09.
