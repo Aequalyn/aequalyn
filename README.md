@@ -159,9 +159,13 @@ aequalyn-update --channel edge  # switch channel (kept in your settings), then u
 There are two channels, `updateChannel` in `~/.config/aequalyn/settings.json` (also on the
 Control Center's Updates page):
 
-- **stable** (the default): the newest published version, the tag `vA.B.C.D[-N]` on every
-  repository (see Versions below). Until the first version is published, stable is `main`.
-- **edge**: `main` of every repository, as soon as it is pushed.
+- **stable** (the default), for everyone: the newest release (every `A.B.0.0`, and any
+  version marked released, as for an ISO), its tag on every repository (see Versions
+  below). Until the first release, stable is `main`.
+- **edge**, for development: `main` of every repository, as soon as it is pushed.
+
+Switching to edge saves your settings first; switching back to stable returns to the
+newest release and puts those settings back, so nothing from edge stays (VERSIONING.md).
 
 Changes that have to touch an existing system (removing old files, stopping a
 service, fixing config) live in `migrations/`, named by date and number, for
