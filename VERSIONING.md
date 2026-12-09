@@ -58,25 +58,44 @@ After `publish`, commit the two files (`docs(release): publish Aequalyn A.B.C.D`
 every repository, then run `scripts/version.py tag --push`: it puts `vA.B.C.D` on the head
 of every repository at once, and refuses (tagging nothing) while one has uncommitted
 changes, is not what origin has, or already has that tag. The tag in this repository is
-what the script reads back; stable needs it on every repository.
+what the script reads back.
+
+## Releases
+
+A release is a version people on stable get, with an ISO. Every `A.B.0.0` is one, always.
+Any other version (`A.B.C.0`, `A.B.C.D`, `A.B.0.0-N`, `A.B.C.0-N`) is one only when you make
+it one, when stable needs it (a fix that cannot wait for the next release line, an ISO):
+
+    scripts/version.py release 0.1.2.0 --push
+
+That marks the published version `released/v0.1.2.0` beside its tag in this repository; it
+refuses a version that is not tagged yet, and has nothing to do for an `A.B.0.0`.
 
 ## Channels
 
 `aequalyn-update` gets one of two channels, `updateChannel` in your settings.json (System →
 Updates in the Control Center, or `aequalyn-update --channel stable|edge`):
 
-- **stable** (the default): the newest published version, the tag `vA.B.C.D[-N]` on every
-  repository. It never mixes in `main`: if a repository it updates lacks the tag, it stops
-  before changing anything. Until the first version is published it is `main`, like edge.
-- **edge**: `main` of every repository, every change as soon as it is pushed: a build
-  between two versions, `0.1.2.1+4`.
+- **stable** (the default), for everyone: the newest release, its tag on every repository.
+  It never mixes in `main`: if a repository it updates lacks the tag, it stops before
+  changing anything. Until the first release it is `main`, like edge.
+- **edge**, for development: `main` of every repository, every commit as soon as it is
+  pushed, released or not, bugs included: a build between two versions, `0.1.2.1+4`.
 
-You can switch either way at any time. Stable to edge moves every repository to `main`;
-edge back to stable returns them to the published version, older than what edge had, and
-says so. Your settings stay as they are. Migrations that already ran on edge are not undone, and
-do not run again when the published version reaches them.
+You can switch either way at any time:
 
-The Control Center's About page shows the version installed and the channel.
+- **stable to edge**: your settings (`~/.config/aequalyn`) and the record of the migrations
+  that ran are saved first, in `~/.local/state/aequalyn/pre-edge`, then every repository
+  moves to `main`.
+- **edge back to stable**: every repository returns to the newest release, and your settings
+  and the migration record go back to how they were when you left stable, so nothing from
+  your time on edge stays; the settings you had on edge are kept in
+  `~/.local/state/aequalyn/backups/edge-settings-*`, just in case. What an edge migration
+  changed outside your settings is not undone.
+
+The switch is seen on the next update (the channel last applied is in
+`~/.local/state/aequalyn/channel`). The Control Center's About page shows the version
+installed and the channel.
 
 ## History
 
