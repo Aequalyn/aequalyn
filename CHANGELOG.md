@@ -4,12 +4,19 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.137.3  ·  2026-12-09
 
-2 commits, 2026-12-09.
+6 commits, 2026-12-09.
 
-### Bug fixes (2)
+### Bug fixes (3)
 
+- 2026-12-09  shell: fix(watchdog): let the approval window's password field take the keyboard even with the Control Center or another panel open
 - 2026-12-09  core: fix(session): export the shell's config path so bar buttons open their panels on labwc
 - 2026-12-09  shell: fix(watchdog): give the shell its config path so its qs ipc calls reach it on labwc
+
+### Small changes (3)
+
+- 2026-12-09  shell: docs(watchdog): note that the approval window takes the keyboard from open panels
+- 2026-12-09  shell: style(i18n): translate the approval window's title and its countdown
+- 2026-12-09  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.137.3
 
 ## 0.0.137.2-1  ·  2026-12-09
 
