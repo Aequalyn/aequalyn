@@ -94,12 +94,16 @@ main() {
         CHANNEL=$(jq -r '.updateChannel // "stable"' "$SETTINGS" 2>/dev/null || echo stable)
         [[ "$CHANNEL" == edge ]] || CHANNEL=stable
     fi
-    # what to get from each repository: main, or the newest published version's tag (the
-    # same tag is on every repository). Before any version is published, stable is main.
+    # what to get from each repository: main on edge, or on stable the newest released
+    # version's tag (the same tag is on every repository). Released: every A.B.0.0, and any
+    # other version marked released/vA.B.C.D[-N] (scripts/version.py release, as for an ISO).
+    # Before any version is released, stable is main.
     REF=main
     if [[ $DO_PULL -eq 1 && "$CHANNEL" == stable ]]; then
-        TAG=$(git ls-remote --tags --refs "$AEQUALYN_GIT/aequalyn.git" 'v*' 2>/dev/null \
-            | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$' | sort -V | tail -n1 || true)
+        _tags=$(git ls-remote --tags --refs "$AEQUALYN_GIT/aequalyn.git" 2>/dev/null | sed 's|.*refs/tags/||' || true)
+        TAG=$( { printf '%s\n' "$_tags" | grep -E '^v[0-9]+\.[0-9]+\.0\.0$'
+                 printf '%s\n' "$_tags" | sed -n 's|^released/||p'; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$' | sort -uV | tail -n1 || true)
         if [[ -n "$TAG" ]]; then
             REF=$TAG
             echo "==> channel stable: Aequalyn ${TAG#v}"
@@ -118,10 +122,33 @@ main() {
                 exit 1
             fi
         else
-            echo "==> channel stable: no version is published yet, so this is main (as edge)"
+            echo "==> channel stable: no version is released yet, so this is main (as edge)"
         fi
     elif [[ $DO_PULL -eq 1 ]]; then
         echo "==> channel edge: main, as it is pushed"
+    fi
+
+    # Edge and back. Moving from stable to edge saves your settings (~/.config/aequalyn) and
+    # the record of the migrations that ran; coming back to stable puts both back, so nothing
+    # from the time on edge stays (your edge settings are kept in backups/, just in case).
+    # The channel last applied is in ~/.local/state/aequalyn/channel: the Control Center
+    # changes updateChannel itself, so a switch is seen here, on the next update.
+    CHANNEL_STATE="$RUN_HOME/.local/state/aequalyn/channel"
+    PRE_EDGE="$RUN_HOME/.local/state/aequalyn/pre-edge"
+    LAST_CHANNEL=$(cat "$CHANNEL_STATE" 2>/dev/null || echo stable)
+    BACK_FROM_EDGE=0
+    if [[ $DO_PULL -eq 1 && "$CHANNEL" == edge && "$LAST_CHANNEL" != edge && ! -d "$PRE_EDGE" ]]; then
+        echo "==> moving to edge: your settings are saved as they are, for when you come back to stable"
+        run_as_user mkdir -p "$PRE_EDGE.new"
+        if [[ -d "$RUN_HOME/.config/aequalyn" ]]; then
+            run_as_user cp -a "$RUN_HOME/.config/aequalyn" "$PRE_EDGE.new/config-aequalyn"
+        fi
+        if [[ -f /var/lib/aequalyn/migrations.done ]]; then
+            run_as_user tee "$PRE_EDGE.new/migrations.done" < /var/lib/aequalyn/migrations.done >/dev/null
+        fi
+        run_as_user mv "$PRE_EDGE.new" "$PRE_EDGE"
+    elif [[ $DO_PULL -eq 1 && "$CHANNEL" == stable && "$LAST_CHANNEL" == edge && -d "$PRE_EDGE" ]]; then
+        BACK_FROM_EDGE=1
     fi
 
     # Say where it stopped: a failed step leaves everything after it as it was.
@@ -355,6 +382,27 @@ main() {
             && $SUDO cp -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" /usr/share/fonts/aequalyn/
     fi
 
+    if [[ $BACK_FROM_EDGE -eq 1 ]]; then
+        echo "==> back on stable: your settings and migrations go back to how they were before edge"
+        step="putting back your settings from before edge"
+        if [[ -d "$PRE_EDGE/config-aequalyn" ]]; then
+            run_as_user mkdir -p "$RUN_HOME/.local/state/aequalyn/backups"
+            if [[ -d "$RUN_HOME/.config/aequalyn" ]]; then
+                run_as_user cp -a "$RUN_HOME/.config/aequalyn" \
+                    "$RUN_HOME/.local/state/aequalyn/backups/edge-settings-$(date +%Y%m%d-%H%M%S)"
+            fi
+            run_as_user sh -c 'rm -rf -- "$1" && cp -a "$2" "$1"' sh "$RUN_HOME/.config/aequalyn" "$PRE_EDGE/config-aequalyn"
+            # it was saved on stable; say so anyway, so this update's channel holds
+            if [[ -f "$SETTINGS" ]] && command -v jq >/dev/null; then
+                run_as_user sh -c 'tmp=$(mktemp "$1.XXXXXX") && jq ".updateChannel = \"stable\"" "$1" > "$tmp" && cat "$tmp" > "$1"; rm -f "$tmp"' sh "$SETTINGS"
+            fi
+        fi
+        if [[ -f "$PRE_EDGE/migrations.done" ]]; then
+            $SUDO mkdir -p /var/lib/aequalyn
+            $SUDO cp "$PRE_EDGE/migrations.done" /var/lib/aequalyn/migrations.done
+        fi
+    fi
+
     echo "==> re-applying Aequalyn to $HOME (your settings stay as they are)"
     step="re-applying Aequalyn to your home"
     AEQUALYN_SHELL_DIR="$SHELL_DIR" bash "$AQ_ROOT/install.sh" --target "$HOME" --skip-hypr
@@ -482,6 +530,14 @@ main() {
             done
             kill -KILL "$_pad" 2>/dev/null || true
             run_as_user env -i "${_padenv[@]}" setsid -f "${_padcmd[@]}" </dev/null >/dev/null 2>&1 || true
+        fi
+    fi
+
+    if [[ $DO_PULL -eq 1 ]]; then
+        run_as_user mkdir -p "$(dirname "$CHANNEL_STATE")"
+        printf '%s\n' "$CHANNEL" | run_as_user tee "$CHANNEL_STATE" >/dev/null
+        if [[ $BACK_FROM_EDGE -eq 1 ]]; then
+            run_as_user rm -rf -- "$PRE_EDGE"
         fi
     fi
 
