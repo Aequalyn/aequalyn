@@ -8,7 +8,8 @@
 #   aequalyn-update --channel stable|edge
 #                              switch channel (kept in your settings), then update:
 #                              stable gets the newest published version (vA.B.C.D-N),
-#                              edge follows main, everything as soon as it is pushed
+#                              edge follows main, everything as soon as it is pushed;
+#                              either way, so edge back to stable returns to the release
 #
 # Run it as yourself, not as root: it asks for your password for the two system copies
 # (/usr/share/aequalyn and the shell inside it, shell/), which belong to root.
@@ -102,6 +103,20 @@ main() {
         if [[ -n "$TAG" ]]; then
             REF=$TAG
             echo "==> channel stable: Aequalyn ${TAG#v}"
+            # Stable never mixes in main: every repository it updates must have this version,
+            # checked before anything is changed. Coming from edge, it goes back to it.
+            _missing=""
+            _repos="aequalyn aequalyn-shell aequalyn-themes aequalyn-pkgs aequalyn-installer"
+            [[ -f /usr/share/aequalyn/lockscreens.enabled ]] && _repos+=" aequalyn-lockscreens"
+            for _r in $_repos; do
+                git ls-remote --exit-code --tags --refs "$AEQUALYN_GIT/$_r.git" "refs/tags/$TAG" >/dev/null 2>&1 \
+                    || _missing+=" $_r"
+            done
+            if [[ -n "$_missing" ]]; then
+                echo "aequalyn-update: Aequalyn ${TAG#v} could not be found on:$_missing." >&2
+                echo "Nothing was changed. Try again later, or switch to edge (--channel edge)." >&2
+                exit 1
+            fi
         else
             echo "==> channel stable: no version is published yet, so this is main (as edge)"
         fi
@@ -154,10 +169,19 @@ main() {
     sync_clone() { # <dir> <url> <what>
         local dir=$1 url=$2 what=$3
         step="downloading the newest $what"
-        # the channel's version, or main for a repository that does not have its tag
-        if [[ "$REF" == main ]] || ! g "$dir" fetch -q --depth 1 "$url" "refs/tags/$REF" 2>/dev/null; then
-            [[ "$REF" == main ]] || echo "    $what has no $REF: taking its main"
+        # the channel's version: main on edge, the published tag on stable (checked above
+        # to be on every repository, so stable never falls back to main)
+        if [[ "$REF" == main ]]; then
             g "$dir" fetch -q --depth 1 "$url" main
+        else
+            g "$dir" fetch -q --depth 1 "$url" "refs/tags/$REF"
+            # from edge to stable: the published version is older than what is here
+            local _now _new
+            _now=$(g "$dir" log -1 --format=%ct HEAD 2>/dev/null || echo 0)
+            _new=$(g "$dir" log -1 --format=%ct FETCH_HEAD 2>/dev/null || echo 0)
+            if (( _new < _now )); then
+                echo "    $what goes back to ${REF#v}, the published version (it had a newer build from edge)"
+            fi
         fi
         step="checking the newest $what is complete"
         check_tree "$dir" FETCH_HEAD "$what"
@@ -177,8 +201,7 @@ main() {
             step="downloading $name"
             $SUDO mkdir -p "$SRC_DIR"
             $SUDO rm -rf "$dir" "$dir.new"
-            $SUDO git clone -q --depth 1 --branch "$REF" "$AEQUALYN_GIT/$name.git" "$dir.new" 2>/dev/null \
-                || $SUDO git clone -q --depth 1 --branch main "$AEQUALYN_GIT/$name.git" "$dir.new"
+            $SUDO git clone -q --depth 1 --branch "$REF" "$AEQUALYN_GIT/$name.git" "$dir.new"
             $SUDO mv "$dir.new" "$dir"
             $SUDO chmod -R a+rX "$SRC_DIR"
         fi
@@ -267,8 +290,7 @@ main() {
             # an old bundled copy: replaced by a clone, swapped in only once it is complete
             step="downloading the shell"
             $SUDO rm -rf "$SHELL_DIR.new"
-            $SUDO git clone -q --depth 1 --branch "$REF" "$SHELL_URL" "$SHELL_DIR.new" 2>/dev/null \
-                || $SUDO git clone -q --depth 1 "$SHELL_URL" "$SHELL_DIR.new"
+            $SUDO git clone -q --depth 1 --branch "$REF" "$SHELL_URL" "$SHELL_DIR.new"
             step="putting the shell in place"
             $SUDO rm -rf "$SHELL_DIR"
             $SUDO mv "$SHELL_DIR.new" "$SHELL_DIR"
@@ -291,8 +313,7 @@ main() {
                 sync_clone "$LOCKSCREENS_DIR" "$LOCKSCREENS_URL" "lock screens"
             else
                 $SUDO rm -rf "$LOCKSCREENS_DIR.new"
-                $SUDO git clone -q --depth 1 --branch "$REF" "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new" 2>/dev/null \
-                    || $SUDO git clone -q --depth 1 "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new"
+                $SUDO git clone -q --depth 1 --branch "$REF" "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new"
                 $SUDO rm -rf "$LOCKSCREENS_DIR"
                 $SUDO mv "$LOCKSCREENS_DIR.new" "$LOCKSCREENS_DIR"
             fi
