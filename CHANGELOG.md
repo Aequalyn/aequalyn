@@ -2,19 +2,55 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.137.3  ·  2026-12-09
+
+2 commits, 2026-12-09.
+
+### Bug fixes (2)
+
+- 2026-12-09  core: fix(session): export the shell's config path so bar buttons open their panels on labwc
+- 2026-12-09  shell: fix(watchdog): give the shell its config path so its qs ipc calls reach it on labwc
+
+## 0.0.137.2-1  ·  2026-12-09
+
+4 commits, 2026-12-09.
+
+### Small changes (4)
+
+- 2026-12-09  shell: docs(watchdog): note that the shell and its hosts know their config path
+- 2026-12-09  market: docs(plugin): say that the shell's parts in a plugin keep its words as written
+- 2026-12-09  shell: docs(i18n): describe how the shared parts tell a community plugin's texts from the shell's
+- 2026-12-09  shell: docs(i18n): say that the shared parts leave a community plugin's words as its creator wrote them
+
+## 0.0.137.2  ·  2026-12-09
+
+1 commit, 2026-12-09.
+
+### Bug fixes (1)
+
+- 2026-12-09  shell: fix(i18n): leave community plugins' texts untranslated in the shared parts they build with
+
+## 0.0.137.1-1  ·  2026-12-09
+
+3 commits, 2026-12-09.
+
+### Small changes (3)
+
+- 2026-12-09  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.137.1
+- 2026-12-09  market: docs(plugin): say that a plugin's languages are its creator's and how to show its own texts per language
+- 2026-12-09  shell: docs(i18n): say that community items keep their creators' texts and how a plugin can add its own languages
+
 ## 0.0.137.1  ·  2026-12-09
 
-6 commits, 2026-12-09.
+4 commits, 2026-12-09.
 
 ### Bug fixes (2)
 
 - 2026-12-09  shell: fix(i18n): show community items' names and descriptions as their creators wrote them instead of translating them
 - 2026-12-09  shell: fix(console): show key and controller button names as printed instead of translating them
 
-### Small changes (4)
+### Small changes (2)
 
-- 2026-12-09  market: docs(plugin): say that a plugin's languages are its creator's and how to show its own texts per language
-- 2026-12-09  shell: docs(i18n): say that community items keep their creators' texts and how a plugin can add its own languages
 - 2026-12-09  core: style(game): send the did-not-start message so the console shows it in its own language
 - 2026-12-09  shell: style(i18n): translate the gaming console's remaining hints, confirmations and messages
 
