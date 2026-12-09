@@ -32,6 +32,9 @@ with --repo name=path. Every one must be there: a version counted without one wo
                                        write CHANGELOG.md and VERSION for that publish (A.B.0.0
                                        to start a new release line); commit them, then tag the
                                        commit vVERSION in every repository
+    scripts/version.py tag [--push]    tag the head of every repository vVERSION (VERSION as
+                                       published and committed), after checking each is clean,
+                                       pushed and without that tag; --push sends the tags
 """
 import argparse, collections, datetime, pathlib, re, subprocess, sys
 
@@ -218,11 +221,38 @@ def changelog(done, pending=None, unreleased=None):
     return "\n".join(lines).rstrip() + "\n"
 
 
+def tag_all(paths, push):
+    """vVERSION on the head of every repository, so stable finds the same version in each"""
+    version = (ROOT / "VERSION").read_text().strip()
+    parse(version)
+    tag = "v" + version
+    problems = []
+    for name, path in paths.items():
+        run = lambda *a: subprocess.run(["git", "-C", str(path), *a], capture_output=True, text=True)
+        if run("status", "--porcelain").stdout.strip():
+            problems.append(f"{name}: has uncommitted changes")
+        run("fetch", "-q", "origin")
+        head, up = run("rev-parse", "HEAD").stdout.strip(), run("rev-parse", "@{u}").stdout.strip()
+        if not up or head != up:
+            problems.append(f"{name}: its head is not what origin has (push or pull first)")
+        if run("rev-parse", "-q", "--verify", "refs/tags/" + tag).returncode == 0 \
+                or run("ls-remote", "--exit-code", "--tags", "origin", "refs/tags/" + tag).returncode == 0:
+            problems.append(f"{name}: already has {tag}")
+    if problems:
+        sys.exit(f"not tagging {tag}:\n  " + "\n  ".join(problems))
+    for name, path in paths.items():
+        subprocess.run(["git", "-C", str(path), "tag", tag], check=True)
+        if push:
+            subprocess.run(["git", "-C", str(path), "push", "-q", "origin", tag], check=True)
+    print(f"{tag} on {len(paths)} repositories" + ("" if push else "; push them with --push, or git push origin " + tag + " in each"))
+
+
 def main(argv):
     p = argparse.ArgumentParser(description="Aequalyn's version, one per published update")
-    p.add_argument("command", nargs="?", default="current", choices=["current", "next", "changelog", "write", "publish"])
+    p.add_argument("command", nargs="?", default="current", choices=["current", "next", "changelog", "write", "publish", "tag"])
     p.add_argument("version", nargs="?", help="A.B.0.0: start a new release line")
     p.add_argument("--repo", action="append", default=[], help="name=path of a repository")
+    p.add_argument("--push", action="store_true", help="tag: push the tags to origin")
     args = p.parse_args(argv)
 
     paths = {name: (ROOT if name == "core" else ROOT.parent / d) for name, d in REPOS.items()}
@@ -235,6 +265,9 @@ def main(argv):
                if subprocess.run(["git", "-C", str(path), "rev-parse"], capture_output=True).returncode]
     if missing:
         sys.exit("missing, give them with --repo name=path: " + ", ".join(f"{n} ({REPOS[n]})" for n in missing))
+
+    if args.command == "tag":
+        return tag_all(paths, args.push)
 
     rows, pubs = read_commits(paths), publishes()
     done, since = split(rows, pubs)
