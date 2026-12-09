@@ -5,6 +5,10 @@
 #                              and installer, re-apply them to your home and restart
 #                              the shell
 #   aequalyn-update --no-pull  re-apply what is already here, without GitHub
+#   aequalyn-update --channel stable|edge
+#                              switch channel (kept in your settings), then update:
+#                              stable gets the newest published version (vA.B.C.D-N),
+#                              edge follows main, everything as soon as it is pushed
 #
 # Run it as yourself, not as root: it asks for your password for the two system copies
 # (/usr/share/aequalyn and the shell inside it, shell/), which belong to root.
@@ -28,10 +32,14 @@ set -Eeuo pipefail
 # changed under it.
 main() {
     DO_PULL=1
+    CHANNEL_ARG=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --no-pull) DO_PULL=0; shift ;;
-            -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+            --channel)
+                [[ "${2:-}" == stable || "${2:-}" == edge ]] || { echo "aequalyn-update: --channel takes stable or edge" >&2; exit 2; }
+                CHANNEL_ARG=$2; shift 2 ;;
+            -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
             *) printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
         esac
     done
@@ -73,6 +81,34 @@ main() {
     # whatever mask this was started under: what it writes is for every user to read
     umask 022
 
+    # The channel (updateChannel in your settings.json): stable, the newest published
+    # version, or edge, main as it is pushed. --channel switches it and keeps it there.
+    SETTINGS="$RUN_HOME/.config/aequalyn/settings.json"
+    if [[ -n "$CHANNEL_ARG" ]]; then
+        if [[ -f "$SETTINGS" ]] && command -v jq >/dev/null; then
+            run_as_user sh -c 'tmp=$(mktemp "$1.XXXXXX") && jq --arg c "$2" ".updateChannel = \$c" "$1" > "$tmp" && cat "$tmp" > "$1"; rm -f "$tmp"' sh "$SETTINGS" "$CHANNEL_ARG"
+        fi
+        CHANNEL=$CHANNEL_ARG
+    else
+        CHANNEL=$(jq -r '.updateChannel // "stable"' "$SETTINGS" 2>/dev/null || echo stable)
+        [[ "$CHANNEL" == edge ]] || CHANNEL=stable
+    fi
+    # what to get from each repository: main, or the newest published version's tag (the
+    # same tag is on every repository). Before any version is published, stable is main.
+    REF=main
+    if [[ $DO_PULL -eq 1 && "$CHANNEL" == stable ]]; then
+        TAG=$(git ls-remote --tags --refs "$AEQUALYN_GIT/aequalyn.git" 'v*' 2>/dev/null \
+            | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$' | sort -V | tail -n1 || true)
+        if [[ -n "$TAG" ]]; then
+            REF=$TAG
+            echo "==> channel stable: Aequalyn ${TAG#v}"
+        else
+            echo "==> channel stable: no version is published yet, so this is main (as edge)"
+        fi
+    elif [[ $DO_PULL -eq 1 ]]; then
+        echo "==> channel edge: main, as it is pushed"
+    fi
+
     # Say where it stopped: a failed step leaves everything after it as it was.
     step="starting"
     trap 'echo; echo "aequalyn-update: stopped while $step." >&2; echo "Nothing after that step was changed; your settings are as they were." >&2' ERR
@@ -87,7 +123,7 @@ main() {
         echo "==> $AQ_ROOT is missing: getting Aequalyn from GitHub"
         $SUDO mkdir -p "$(dirname "$AQ_ROOT")"
         $SUDO rm -rf "$AQ_ROOT.new"
-        $SUDO git clone -q --depth 1 --branch main "$SYSTEM_URL" "$AQ_ROOT.new"
+        $SUDO git clone -q --depth 1 --branch "${REF:-main}" "$SYSTEM_URL" "$AQ_ROOT.new"
         $SUDO mv "$AQ_ROOT.new" "$AQ_ROOT"
         $SUDO chmod -R a+rX "$AQ_ROOT"
     fi
@@ -118,7 +154,11 @@ main() {
     sync_clone() { # <dir> <url> <what>
         local dir=$1 url=$2 what=$3
         step="downloading the newest $what"
-        g "$dir" fetch -q --depth 1 "$url" main
+        # the channel's version, or main for a repository that does not have its tag
+        if [[ "$REF" == main ]] || ! g "$dir" fetch -q --depth 1 "$url" "refs/tags/$REF" 2>/dev/null; then
+            [[ "$REF" == main ]] || echo "    $what has no $REF: taking its main"
+            g "$dir" fetch -q --depth 1 "$url" main
+        fi
         step="checking the newest $what is complete"
         check_tree "$dir" FETCH_HEAD "$what"
         step="putting the newest $what in place"
@@ -137,7 +177,8 @@ main() {
             step="downloading $name"
             $SUDO mkdir -p "$SRC_DIR"
             $SUDO rm -rf "$dir" "$dir.new"
-            $SUDO git clone -q --depth 1 --branch main "$AEQUALYN_GIT/$name.git" "$dir.new"
+            $SUDO git clone -q --depth 1 --branch "$REF" "$AEQUALYN_GIT/$name.git" "$dir.new" 2>/dev/null \
+                || $SUDO git clone -q --depth 1 --branch main "$AEQUALYN_GIT/$name.git" "$dir.new"
             $SUDO mv "$dir.new" "$dir"
             $SUDO chmod -R a+rX "$SRC_DIR"
         fi
@@ -226,7 +267,8 @@ main() {
             # an old bundled copy: replaced by a clone, swapped in only once it is complete
             step="downloading the shell"
             $SUDO rm -rf "$SHELL_DIR.new"
-            $SUDO git clone -q --depth 1 "$SHELL_URL" "$SHELL_DIR.new"
+            $SUDO git clone -q --depth 1 --branch "$REF" "$SHELL_URL" "$SHELL_DIR.new" 2>/dev/null \
+                || $SUDO git clone -q --depth 1 "$SHELL_URL" "$SHELL_DIR.new"
             step="putting the shell in place"
             $SUDO rm -rf "$SHELL_DIR"
             $SUDO mv "$SHELL_DIR.new" "$SHELL_DIR"
@@ -249,7 +291,8 @@ main() {
                 sync_clone "$LOCKSCREENS_DIR" "$LOCKSCREENS_URL" "lock screens"
             else
                 $SUDO rm -rf "$LOCKSCREENS_DIR.new"
-                $SUDO git clone -q --depth 1 "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new"
+                $SUDO git clone -q --depth 1 --branch "$REF" "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new" 2>/dev/null \
+                    || $SUDO git clone -q --depth 1 "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new"
                 $SUDO rm -rf "$LOCKSCREENS_DIR"
                 $SUDO mv "$LOCKSCREENS_DIR.new" "$LOCKSCREENS_DIR"
             fi

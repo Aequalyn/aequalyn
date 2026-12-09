@@ -153,7 +153,15 @@ in the assembled ISO tree they are under `packages/`.
 
 ```sh
 aequalyn-update                 # get the newest Aequalyn and shell, re-apply, run pending migrations
+aequalyn-update --channel edge  # switch channel (kept in your settings), then update
 ```
+
+There are two channels, `updateChannel` in `~/.config/aequalyn/settings.json` (also on the
+Control Center's Updates page):
+
+- **stable** (the default): the newest published version, the tag `vA.B.C.D[-N]` on every
+  repository (see Versions below). Until the first version is published, stable is `main`.
+- **edge**: `main` of every repository, as soon as it is pushed.
 
 Changes that have to touch an existing system (removing old files, stopping a
 service, fixing config) live in `migrations/`, named by date and number, for
