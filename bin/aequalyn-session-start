@@ -195,6 +195,9 @@ if command -v aequalyn-compositor >/dev/null 2>&1; then
     SHELL_BIN=$(aequalyn-compositor --shell-bin)
 fi
 export AEQUALYN_QS_CONFIG="$QS_CONFIG"
+# The shell's own `qs ipc call ...` (its bar buttons, its plugins) find it by this config:
+# on labwc (quickshell-labwc) nothing else says which one is running.
+export QS_CONFIG_PATH="$QS_CONFIG"
 if command -v aequalyn-watchdog >/dev/null 2>&1; then
     # On the live ISO two callers reach this at once: hyprland.lua's
     # hyprland.start hook and aequalyn-live-session's start_shell. Serialise
