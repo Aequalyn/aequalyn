@@ -1,1626 +1,4144 @@
 # Changelog
 
-Aequalyn is numbered by its days until 0.1.0, its first release: each day something was
-committed to one of its repositories is the next 0.0.x. Written by `scripts/changelog.py --write`.
-
-## 0.0.26 - 2026-12-07
+Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-### Added
-
-- **keys** (core): bind Super + Alt + H to the welcome guide on niri and labwc
-- **store** (core): run the gate's pacman in a pseudo-terminal so its full terminal output reaches the Store
-- **store** (core): add an outdated command and make update-all update only what has a newer commit
-- **welcome** (shell): port the welcome guide to niri and labwc, with each compositor's own keys
-- **store** (shell): run several installs at once in tabs of a live panel that can be made small or large again
-- **notifications** (shell): show notification history as a central panel over the blurred desktop with its views as tabs
-- **kit** (shell): draw the central panels' chips and the Applications menu's categories as one shared tab row
-- **watchdog** (shell): stream a Store package run's output as it prints with exec-root --stream
-
-### Fixed
-
-- **migrations** (core): add Super + Alt + H for the welcome guide to existing installs' keybinds.lua
-- **store** (shell): center the text and placeholder of the Store's text fields and give them a focused look
-- **store** (shell): offer Update all on the Updates page only for what has a newer commit, with a check again button
-
-### Documentation
-
-- **changelog** (core): add 0.0.24, 0.0.25 and 0.0.26 and set the version to 0.0.26
-
-## 0.0.25 - 2026-12-06
-
-### Added
-
-- **migrations** (core): bring the Horizon boot splash to existing installs, keeping each machine's boot timing
-- **plymouth** (core): make the boot splash Horizon, the aequalyn name over waves the boot lights up, with the disk password in the login screens' field
-- **webapp** (core): open Firefox-based web apps in the browser's own profile so every browser shares its sessions and cookies with its web apps
-- **webapp** (core): open Chromium web apps in the browser's own profile so they share its sign-ins, and let each web app pick its own browser
-- **sddm** (core): give Aequalyn Dawn a night palette like the other login screens and let it follow every theme
-- **sddm** (core): give the Aequalyn login screens the desktop theme's colours, kept across updates, and mend the preview's broken lines
-- **sddm** (core): rebuild the login screen as Aequalyn Main and add nine animated Aequalyn login screens, each with its own layout
-- **brand** (core): add the ae, ae horizon and aequalyn logos in white on transparent, with square versions for avatars
-- **store** (shell): pick the browser each web app opens in from Store web apps, beside the default browser
-- **look** (shell): follow the theme's colours on the Aequalyn login screens, with a switch on the Login screen page
-- **team** (site): list testing among Trefty's areas
-- **team** (site): list the website among qempexe's areas
-- **team** (site): add Trefty as a member for virtual machines and the core desktop
-- **news** (site): tag every post and search and filter the news by word or tag, from the news page and the footer
-
-### Changed
-
-- **site** (site): take the news tags and search out of the footer
-
-### Fixed
-
-- **lock** (core): read the design list whole before checking the chosen design so every hyprlock design locks as itself instead of as Classic
-- **launch** (core): keep Chromium-based browsers on Wayland below scale 1 with WaylandUiScale so their web apps keep their own window ids
-- **webapp** (core): run each Chromium web app in its own profile seeded with the browser's sign-ins so it keeps its own dock icon under X11 too
-- **webapp** (core): stop passing --class to Chromium so the browser's own windows no longer group under the web app in the dock
-- **migrations** (core): install the new Aequalyn login screens in the same update that brings them
-- **brand** (core): keep only the ae and aequalyn logos, without the lines under the mark
-- **look** (shell): drop the note that Aequalyn Dawn follows light themes only, now that it follows every theme
-- **news** (site): open every tag as its own news/tag page and show the posts a search brings back
-- **site** (site): give the text pages the same side margins as the Market and docs on every screen
-- **site** (site): keep the footer's bottom line inside the page width like the rest of the footer
-
-### Documentation
-
-- (core): match the keybinds, package lists, shell paths and helper names to the code
-- **store** (shell): say every browser's web apps share its sessions and cookies, and that Firefox-based ones open as browser windows
-- **shell** (shell): describe the per-session variant trees in the layout and skill
-- **news** (site): write out every post in full and add nine posts on the latest releases
-- **ci** (site): say the Market's rebuild signal needs its SITE_DISPATCH_TOKEN secret
-- **site** (site): name the themes and wallpapers picker and list every repository to report problems to
-
-## 0.0.24 - 2026-12-05
-
-### Added
-
-- **session** (core): render in software inside VirtualBox and VMware
-- **migrations** (core): set up VirtualBox and VMware guests on existing installs
-- **install** (installer): give VMware guests software GL as well
-- **install** (installer): set up VM guest tools inside VirtualBox and VMware
-
-### Fixed
-
-- **update** (core): clone /usr/share/aequalyn back when it is missing and re-apply the desktop
-- **watchdog** (shell): let an in-process Store plugin's needsRoot ride the gate
-- **install** (installer): name the BIOS Boot Partition in one parted argument so its name is kept whole
-- **install** (installer): create the BIOS Boot Partition Limine needs on legacy BIOS
-- **install** (installer): draw the wizard in software inside VirtualBox and VMware
-
-### Documentation
-
-- **vm** (core): describe the guest tools on the live ISO and the BIOS boot partition
-- **vm** (core): recommend the disk install for daily use and state how well each VM runs Aequalyn
-- **install** (core): recommend a minimal Arch and note the automatic VM guest tools
-- **vm** (core): describe running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation
-- **install** (installer): note the full-disk install and BIOS boot partition on legacy BIOS
-- **site** (site): present virtual machines as a way to test and the disk install for daily use
-- **site** (site): give the ISO's size as about 8 GiB in five parts and recommend a minimal Arch
-- **site** (site): add a Virtual machines page and link it from the home page
-
-## 0.0.23 - 2026-12-04
-
-### Added
-
-- **themes** (core): accept a theme's borderColors beside its palette as well as inside it, the palette's winning
-- **aequalynfm** (shell): mirror whole app on Move sidebar to left
-- **notifications** (shell): add a bar bell that counts new notifications and opens its own quick panel in every session
-- **site** (site): add a Sessions section to the home page, fade its hero's compositor through niri, labwc and Gaming every five seconds and update its numbers
-- **deploy** (site): send the site over HTTPS in signed batches to its own receiver when DEPLOY_KEY is set
-- **site** (site): serve the site at aequalyn.com
-- **site** (site): send a Content-Security-Policy, HSTS and cross-origin headers, refuse hidden and source files and redirect www to the bare domain
-
-### Changed
-
-- **install** (installer): pre-read the login screens' themes too, each part only while it fits in half the free memory
-- **install** (installer): install NVIDIA's prebuilt open driver, build the initramfs once through Limine and take no snapshots while installing
-- **install** (installer): read the bundled packages into memory at idle priority while the wizard is filled in
-- **install** (installer): build the initramfs once, check package names in one listing, cache fonts in the new system and log each step's elapsed time
-- **site** (site): move the inline scripts into files so every page runs under a script policy without inline code
-
-### Fixed
-
-- **webapp** (core): open web apps from the dock again by keeping Chromium's options off aequalyn-webapp and giving them to its browser
-- **update** (core): keep going when no gaming controller reader is running instead of stopping at the shell restart
-- **floating** (core): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
-- **media** (shell): skip the bar's tooltip calls in the media controls when the bar has none
-- **site** (site): give small links a finger-sized tap area on touch screens
-- **site** (site): hide the closed theme picker from taps, the keyboard and screen readers
-- **site** (site): close the phone menu on a tap outside it or on one of its links
-- **market** (site): turn the carousel with a finger swipe without taking the tap that ends it
-- **site** (site): open the link or button a picture belongs to instead of enlarging the picture
-- **site** (site): stop the closed phone menu's invisible Market links from catching taps meant for the page
-- **build** (site): take a built-in theme's borderColors from beside its palette too
-- **deploy** (site): ignore spaces and newlines around the deploy key on both ends
-- **api** (site): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
-- **docs** (site): rebuild raw HTML in Markdown from an allow-list, keep only safe link schemes and escape quotes in alt text
-- **api** (site): count views and hearts and limit writes per address as well as per cookie, and read the counters under a lock
-- **build** (site): link community items only to https addresses and keep only hex commits and numeric issues
-- **site** (site): keep the Market's view switcher in the toolbar's last track so its last button is never clipped
-- **market** (site): apply the night and day filter only to themes, check the filters in the address and show No preview for items without one
-
-### Documentation
-
-- **changelog** (core): add the faster NVIDIA, boot image and snapshot-free install to 0.0.23
-- **changelog** (core): add the website's phone fixes to 0.0.23
-- **changelog** (core): add the faster install to 0.0.23
-- **changelog** (core): add web apps opening from the dock again to 0.0.23
-- **changelog** (core): add the border gradient beside a theme's palette to 0.0.23
-- **changelog** (core): add the update's controller check fix to 0.0.23
-- **changelog** (core): add the sessions documentation and the site's Sessions pages to 0.0.23
-- **sessions** (core): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
-- **changelog** (core): add the signed HTTPS deploy and the site going live on aequalyn.com to 0.0.23
-- **changelog** (core): add the site's security hardening and its move to aequalyn.com to 0.0.23
-- **changelog** (core): add the media tooltip fix and the Market's site fixes to 0.0.23
-- **changelog** (core): add the bar's notification bell to 0.0.23
-- **changelog** (core): start 0.0.23 with menus and popups keeping their own size on floating workspaces
-- **dev** (shell): name labwc in the build, run and check scripts' usage
-- **shell** (shell): describe the three compositor variants and labwc as it ships, and drop the duplicate labwc.md
-- **readme** (installer): say which sessions an install gets and what the compositor option chooses
-- **site** (site): add pages for the sessions, Hyprland, niri, labwc and Aequalyn Gaming and name all three compositors
-- **readme** (site): describe the EasyHost setup and the signed HTTPS deploy
-- **readme** (site): explain how to put the site on EasyHost or any cPanel host and what keeps it secure
-- **readme** (site): describe how the Market's counters count views, copies and hearts
-
-### Maintenance
-
-- **deploy** (site): upload over FTP with TLS through lftp, trying explicit then implicit TLS and refusing plain FTP unless allowed
-- **deploy** (site): pin the FTP upload action to the commit of v4.3.5
-
-## 0.0.22 - 2026-12-03
-
-### Added
-
-- **pad** (core): drive an app with the controller as a pointer so a click on a text field brings the on-screen keyboard
-- **gaming** (core): run five games or launchers and five apps at once, and open the apps on the other screen when there are two
-- **pad** (core): bring the on-screen keyboard up by itself when an app's text field takes the keyboard and let the controller type and send on it over apps
-- **pad** (core): run the terminal's command with A, name the on-screen keyboard's Enter key Send and switch apps with LB and RB
-- **gaming** (core): add aequalyn-game cycle to focus the next or previous app on the console's workspace
-- **gaming** (core): float the console's terminal so the console can put it inside its Settings tab
-- **labwc** (core): bind Alt or Super + Tab to the window switcher from its Shortcut setting, and labwc's own switcher when it is off
-- **niri** (core): leave Alt + Tab to the window switcher's own altscape.kdl, and to niri's switcher when it is off
-- **monitors** (core): list, apply live and keep the screens on niri and labwc for the full Super + O manager, restoring labwc's at login
-- **cursor** (core): write the cursor theme, size and hiding to niri's and labwc's own config and reload it live
-- **pointer** (core): add aequalyn-pointer, which reports the pointer's position on labwc through cursor capture and on niri through libinput anchored by screencopy
-- **keybinds** (core): open the welcome guide with Super + Alt + H
-- **version** (core): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
-- **gaming** (core): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
-- **pad** (core): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
-- **console** (shell): list five game slots and the apps open in the Playing tab and add a setting to put the apps on the other screen
-- **console** (shell): tell the controller when an app has the screen so LB and RB can switch between the apps
-- **altscape** (shell): give niri and labwc Hyprland's full Alt + Tab window switcher, with its twelve layouts, Shift to go back, switch on release and Window switcher page
-- **monitors** (shell): give niri and labwc the same Super + O monitor manager and Screens page as Hyprland
-- **plume** (shell): bring the full cursor, its trails, halos, shake to find and looks to niri and labwc, the same as on Hyprland
-- **welcome** (shell): add a getting-started guide laid out like the installer, shown at the first login and on Super + Alt + H
-- **about** (shell): show the version installed instead of a fixed 0.1
-- **console** (shell): add an Applications tab of up to 30 apps, the battery, the screen settings and each controller's own button hints, with every card the size of a game's
-
-### Changed
-
-- **store** (shell): keep the installed list and the catalog when an open brings the same answer, so nothing showing them is rebuilt
-- **site** (site): lead with the aequalyn word mark and the install paths, list the Market as rows and lanes, and flip themes with T and D
-
-### Fixed
-
-- **pad** (core): give the on-screen keyboard's text to an app's text field through the input method so spaces are typed
-- **update** (core): restart the gaming session's controller reader so an update made from inside the session reaches it at once
-- **pad** (core): bring the on-screen keyboard up only when A clicks an app's text field, close it with B and erase with Select
-- **gaming** (core): open a launcher as a window on its slot, end any copy of it left outside the slots, and on closing end all it started and free the slot
-- **pad** (core): switch apps with the session's own aequalyn-game rather than a system copy that can be an update behind
-- **pad** (core): type each button as a whole key so a controller dropping out mid-press can never leave Enter held
-- **gaming** (core): make Minecraft full screen whichever launcher starts it
-- **pad** (core): let go of every key it pressed, type only while the console has the keyboard and bring the on-screen keyboard over its terminal
-- **labwc** (core): keep Keyboard shortcuts edits and run the theme helper from ~/.local/bin whenever rc.xml is rewritten
-- **scale** (core): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
-- **scale** (core): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
-- **wallpaper** (core): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
-- **osk** (shell): name B Close and Select Erase in the on-screen keyboard's hints
-- **console** (shell): show the slot a game or launcher already runs in instead of starting it again
-- **osk** (shell): show the on-screen keyboard at the foot of the screen that has the keyboard, the app's
-- **console** (shell): leave the controller to Steam's Big Picture while it is open and ask again before logging out, restarting or shutting down
-- **osk** (shell): name Start's key Send in the on-screen keyboard's hints
-- **console** (shell): take the keyboard back when a window that comes up under the console takes it
-- **console** (shell): open the terminal inside the Settings tab and share the keyboard with windows on other screens
-- **console** (shell): scroll the game slots inside their page and always give Enter to the list of the tab shown
-- **labwc** (shell): run aequalyn-labwc-theme from ~/.local/bin where it is installed, so window and menu colours follow the theme
-- **labwc** (shell): give every window an id of its own that survives others closing, and list new windows at once
-- **niri** (shell): keep the window list, focus and urgency current from niri's window events instead of only the first snapshot
-- **launch** (shell): start apps from the launcher, the programs menu and the docks through aequalyn-launch, so a screen below scale 1 no longer shrinks them
-- **atelier** (shell): load only the slices in sight on niri and labwc too
-- **atelier** (shell): load only the slices in sight, so a folder of hundreds of wallpapers no longer freezes the picker
-- **packages** (installer): always install wlr-randr so labwc's Super + O can set the screens
-- **apply** (installer): write 0.0 as the release when the source has no VERSION, as 0.1.0 is not released yet
-
-### Documentation
-
-- **changelog** (core): add the on-screen keyboard's spaces in apps to 0.0.22
-- **changelog** (core): add the launchers' windows and closing, the keyboard's A, B and Select and the controller's restart to 0.0.22
-- **readme** (core): describe the launchers' windows and the on-screen keyboard's A, B and Select
-- **changelog** (core): add the pad's app switching fix to 0.0.22
-- **changelog** (core): add the five slots, the apps on the other screen and the controller's pointer over apps to 0.0.22
-- **readme** (core): describe the five slots, the apps on the other screen and the controller's pointer over apps
-- **changelog** (core): add the pad's on-screen keyboard for apps' text fields to 0.0.22
-- **changelog** (core): add the Big Picture and shut down safety fix to 0.0.22
-- **changelog** (core): add the terminal's Enter and app switching to 0.0.22
-- **changelog** (core): add the pad's whole-key typing to 0.0.22
-- **changelog** (core): add the gaming console fixes to 0.0.22
-- **changelog** (core): add the niri and labwc window switcher work to 0.0.22
-- **changelog** (core): add the niri and labwc cursor and Super + O work to 0.0.22
-- **changelog** (core): add the Chromium and title bar fixes to 0.0.22
-- **changelog** (core): add the scale fixes to 0.0.22
-- **changelog** (core): bring 0.0.22 up to date with the day's work
-- **labwc** (shell): record that labwc has the full window switcher and what it cannot show there
-- **variants** (shell): record that niri and labwc now have the cursor effects and live screen changes
-
-### Maintenance
-
-- **console** (shell): check the hints by the controller's own button names, as the view now writes them
-- **variants** (shell): load the new cursor and monitor plugins on niri and labwc and index their pages
-
-## 0.0.21 - 2026-12-02
-
-### Added
-
-- **gaming** (core): keep a Minecraft launcher's slot from its loader through the game it starts, until the launcher is closed
-- **gaming** (core): list more Minecraft launchers in the console, known by their name whatever their desktop file is called, and the instances of the ones that keep them
-- **gaming** (core): free a game's slot when it is closed before it shows and end what its launcher brings up after, and list Sober, the Minecraft launchers and their instances, and the other game launchers in the console
-- **gaming** (core): list Lutris and Heroic games in the console, start them through their launchers and follow them by their directory
-- **console** (shell): list the launchers on a tab of their own, apart from the games
-- **console** (shell): open a terminal from the settings, and stay away while a launcher hands itself over to its game
-
-### Fixed
-
-- **session** (core): skip processes whose environment cannot be read without writing permission errors to the log
-- **logout** (core): stop the live wallpaper before the compositor so mpvpaper no longer crashes at logout
-- **lock** (core): lock with Classic when the saved lock style names no design, such as an undefined one
-- **idle** (core): restart swayidle on niri and labwc only when its config changes, keep disabled power toggles off and log each idle step
-- **install** (core): remove a shell's staging copy when it fails to build
-- **universal** (core): ask niri or labwc, whichever runs, for the focused app, so Super+C copies in a terminal on niri instead of interrupting it
-- **wallpaper** (core): keep live wallpapers off the NVIDIA card on hybrid graphics, so a CUDA client no longer breaks suspend
-- **gaming** (core): run games in gamescope at the screen's own pixels, whatever its scale, instead of 1280x720 stretched
-- **gaming** (core): keep hypridle off in the gaming session when the shell reloads its settings, so the console no longer suspends overnight
-- **monitors** (shell): run the labwc monitor helper from ~/.local/bin, where it is installed
-- **settings** (shell): take only a known lock design as the lock style, so an undefined one is no longer saved
-- **lock** (shell): show the still frame of a live wallpaper behind the lock screen instead of no wallpaper
-- **docks** (shell): make every dock again when the screens change, so the docks come back after a suspend
-- **watchdog** (shell): keep the shell's videos off the NVIDIA card on hybrid graphics, so the console's live wallpaper no longer breaks suspend
-- **console** (shell): name the launchers and Minecraft instances it lists and say that X gives up a game that has not shown
-
-### Maintenance
-
-- **gaming** (core): keep the run without a session off the host's display and its real gamescope
-- **lock** (core): remove the sleep lock service that was never installed, as the idle daemons already lock before suspend
-
-## 0.0.20 - 2026-12-01
-
-### Added
-
-- **gaming** (core): add a controller on-screen keyboard and tell the shell whether the controller or a keyboard and mouse is in use
-- **gaming** (core): add the Aequalyn Gaming session, a controller console where every game runs in gamescope, two at once on their own workspaces
-- **screensaver** (core): turn the screensaver on for new and existing installs
-- **fastfetch** (core): sort the logos into ae, aequalyn and Arch Linux, drop the pictures and add the logo below the details
-- **migration** (core): install yay-bin on existing installs
-- **gparted** (core): add root GUI launcher for GParted
-- **console** (shell): show an on-screen keyboard for the controller and switch the hints between controller and keyboard as either is used
-- **console** (shell): show the gaming session's games, running slots and settings in a full-screen console driven by the controller
-- **screensaver** (shell): show one of 30 looping ae and aequalyn scenes after the computer is left alone
-- **store** (shell): show every install and removal live in a panel that can answer its questions
-- **snap** (shell): free the windows from their layout with a first choice in Super + G's list
-- **look** (shell): offer the ae, aequalyn and Arch Linux logos and the logo below in the Fastfetch gallery
-- **labwc** (shell): choose monitor for screen recording
-- **installer** (installer): offer the Aequalyn Gaming session and let its controller type keys in the console
-- **install** (installer): ship and install yay-bin during setup for Store AUR route
-- **labwc** (installer): wire labwc variant into installer
-
-### Fixed
-
-- **wallpaper** (core): leave live wallpapers to the console in the gaming session
-- **migrations** (core): turn the Store and the screensaver back on where their failed loads turned them off
-- **session** (core): log how the compositor ended so a drop back to the login screen can be explained
-- **gaming** (core): follow Steam games by what Steam runs, close all their processes and keep tearing off and Steam's windows out of full screen
-- **gaming** (core): keep the gaming session from locking and suspending mid-game and its games free of titlebars
-- **gaming** (core): add the gaming session's packages through aequalyn-add-packages so every update gets them, retried at the next start when offline
-- **install** (core): don't clobber shared-state symlinks; handle dangling symlinks
-- **install** (core): make theme state shared and gparted launcher portable
-- **update** (core): only restart the invoking user session
-- **session** (core): stop the real compositor on logout
-- **install** (core): preserve user files across staged shell swap without cp same-file
-- **record** (core): capture monitors directly on labwc
-- **console** (shell): play a live wallpaper behind the console
-- **console** (shell): come back when a game's window is gone
-- **console** (shell): come back when a game started from Steam closes and open over a running game with Guide
-- **console** (shell): bring the console back when a game ends
-- **console** (shell): take the screen when a game starts while it is up
-- **console** (shell): name the buttons after the controller in use
-- **console** (shell): show the still frame of a live wallpaper
-- **console** (shell): show the current wallpaper behind the console
-- **console** (shell): keep the console under the settings it opens
-- **plugins** (shell): register the sibling types of plugins loaded by path
-- **console** (shell): say in the shell's log when the gaming session and its console come up
-- **console** (shell): show the desktop with a notice when the gaming console cannot load instead of an empty screen
-- **build** (shell): start the shared theme from the theme the user had picked instead of resetting it to basalt on the first update
-- **build** (shell): correct relative path for shared wallpaper-theme.json symlink
-- **build** (shell): recreate shared state files not owned by the user
-- **build** (shell): use relative links for shared theme/wallpaper state
-- **watchdog** (shell): keep the shell with its actual desktop session
-- **build** (shell): key shared-state links on final dest, not staging dir
-- **installer** (installer): repair shared theme links and gparted launcher
-
-### Documentation
-
-- **security** (core): note yay-bin is shipped and installed by default
-
-### Other
-
-- (core): Add migration 20261201-3: install aequalyn-restore-defaults on existing installs
-- (core): Add aequalyn-restore-defaults: restore ISO default theme/bar/fonts/style
-
-## 0.0.19 - 2026-11-30
-
-### Added
-
-- **fastfetch** (core): place the logo left, right or above and colour it in the theme's colours or a gradient
-- **fastfetch** (core): choose from 37 Aequalyn and Arch Linux logos and keep the choice through updates
-- **labwc** (shell): edit keybinds from the control center
-- **labwc** (shell): bring the Fastfetch page and the eduroam sign-in to the labwc variant
-- **look** (shell): choose Fastfetch's layout, theme colour and gradient in the control center
-- **look** (shell): choose Fastfetch's logo and its colour from a gallery in the control center
-- **gpu** (installer): generation-aware NVIDIA driver selection and nouveau blacklist
-
-### Fixed
-
-- **fastfetch** (core): draw the logos cleanly from the mark's own shape, as dots, pixels or solid blocks
-- **fastfetch** (core): keep the logo one column from the details on the left and on the right
-- **fastfetch** (core): keep the logo centred beside the details and draw pictures at their own proportions
-- (shell): keep theme and wallpaper state in sync across sessions
-- **labwc** (shell): show rc.xml keybinds in the control center
-- **labwc** (shell): read and switch workspaces through ext-workspace-v1
-- **look** (shell): show Fastfetch's logos crisper in the gallery
-- **look** (shell): open Fastfetch through its launcher so a right-hand logo stays beside the details
-- **wifi** (shell): join eduroam and other enterprise networks with TTLS, TLS, an anonymous identity and the server's domain
-- **tools** (shell): index the control center pages of every variant
-
-### Other
-
-- (core): install the gesture helper and drive workspaces through ext-workspace-v1
-- (core): wire labwc into installer and updates
-- (core): kill foreign quickshell shells so extra bars don't accumulate
-- (core): aequalyn-labwc-apply generates menu.xml from labwc.contextMenu (configurable context menu)
-- (core): delegate themerc/themerc-override to aequalyn-labwc-theme; add menu+window fonts to rc.xml
-- (core): migration 20261130-2: install labwc + libinput, add users to input group
-- (core): labwc variant helpers + compositor/session updates
-- (core): Migration: hide niri hotkey overlay on existing installs
-- (core): Hide niri hotkey overlay manual trigger
-- (shell): context menu editor inserts new items at top; reactive ctxItems
-- (shell): ContextMenu editor + labwcCfg persistence fix (setIn now persists)
-- (shell): Context menu editor page (reorder/add/remove/edit + regenerate menu.xml)
-- (shell): bar LayoutsButton shows Floating instead of Scrolling
-- (shell): labwc.md: document touchpad gesture runtime requirements
-- (shell): Port labwc variant (standalone); add runtime reqs + window-decor editor + gestures + universal clipboard
-- (shell): Hide niri hotkey overlay at startup
-
-## 0.0.18 - 2026-11-29
-
-### Added
-
-- **gate** (core): let Always allow this run a listed root command without the password
-- **niri** (core): bind the same shell and window keys as Hyprland
-- (shell): add display scaling controls to Screens page (niri and hyprland)
-- **niri** (shell): make cursor theme selector a collapsible dropdown
-- **niri** (shell): scan installed cursor themes and show a searchable selector in Cursor settings
-- **watchdog** (shell): make Always allow this skip the password for a built-in's plain command
-- **niri** (shell): label and document the Hyprland-matching niri keys
-
-### Changed
-
-- **session** (core): start the shell before theme resolution and wallpaper restore
-
-### Fixed
-
-- **session** (core): kill GUI apps left from previous compositor session
-- **awww** (core): start wallpaper daemon per compositor display
-- **compositor** (core): prefer the running compositor over an inherited NIRI_SOCKET
-- **session** (core): launch Hyprland directly instead of start-hyprland
-- **hypr** (core): revert timer deferral in config.reloaded handlers
-- **hypr** (core): avoid re-entrant deadlock in config.reloaded handlers
-- **wallpaper** (core): fall back to theme backgrounds when current/theme has none
-- **shell** (core): pin QS_CONFIG_PATH for variant shells and use a relative niri include
-- **watchdog** (shell): replace stale supervisor across compositor/session switches
-- **niri** (shell): add missing QtQuick.Layouts import in Cursor settings page
-- **watchdog** (shell): address the active shell over IPC on niri live sessions
-- **installer** (installer): run Hyprland without start-hyprland
-- **install** (installer): stage the Aequalyn tree and niri config, link all shell helpers
-- **install** (installer): stage the full Aequalyn tree and PATH tools, verify the result
-
-### Maintenance
-
-- **hypr** (core): log Hyprland startup to stdout
-- (core): follow the variant split and aequalyn-qs-ipc in the floating and lock tests
-- (shell): follow the watchdog IPC call shape and the installer helper link loop
-
-### Other
-
-- (core): enable KillUserProcesses for clean session switches
-- (installer): enable KillUserProcesses for clean session switches
-
-## 0.0.17 - 2026-11-28
-
-### Added
-
-- **migrations** (core): install swayidle and wlsunset on systems with niri
-- (core): add runner-separated variants and shared theme resolver
-- **store** (shell): show only community plugins on the live ISO
-- **wifi** (shell): add per-network settings in the style of KDE and joining hidden networks
-- **quick-panel** (shell): add night light, power mode, microphone and airplane tiles, a microphone level and quick actions
-- (installer): install both compositor sets and both session entries
-- **site** (site): give every card the Market cards' lean, pointer light and running ring
-- **site** (site): give the feature cards their own accents, icon echoes and a pointer light, and lay the home page's out unevenly
-- **community** (site): add a community page with the rules and how to publish and name a repository
-
-### Changed
-
-- (shell): split Hyprland and niri into standalone variant trees
-- **site** (site): order the nav, line up every page and the footer, and fold the themes page into the Market
-
-### Fixed
-
-- **themes** (core): read the running shell variant's theme.conf and reach that shell through aequalyn-qs-ipc
-- **qs-ipc** (core): stop passing a dash as the shell pid while the shell is down
-- **dpms** (core): power the monitors off and on through niri in a niri session
-- **idle** (core): start swayidle on niri with its real config flag and whole quoted commands
-- (core): make the SDDM niri entry actually launch niri and restore niri helpers
-- **keys** (core): bring Super + Ctrl + N to existing installs
-- **update** (core): install the Wi-Fi password reveal helper on existing installs
-- **settings** (shell): apply the niri power settings through aequalyn-idle-niri
-- **watchdog** (shell): stop Quickshell relaunching crashed shells itself and never load a patched Qt made for an older Qt
-- (shell): remove remaining compositor conditionals from the niri variant and fold in watchdog fixes
-- **watchdog** (shell): stop only the sandbox hosts under this watchdog's own hosts folder
-- **site** (site): keep every button of the Market's view switcher inside its frame
-- **site** (site): spin card rings only while pointed at and move the pointer lights without layout, so hovers keep up with the pointer
-
-### Documentation
-
-- (core): restore screenshot links after moving docs to common/
-- (shell): restore screenshot links after moving docs to common/
-- **screenshots** (shell): show the shell over the Aequalyn wallpaper and theme
-- **site** (site): remove external references
-
-### Other
-
-- (core): install niri runtime packages on existing systems
-- (core): bind Super + Ctrl + N to notification history
-- (core): link the new Wi-Fi helpers on PATH
-- (shell): silence startup icon, colour and binding warnings
-- (shell): document the suite and vendor the live-session harness with watchdog restore
-- (shell): keep a persistent, grouped history you can re-read and manage
-- (shell): reach sandboxed plugin stores over IPC (night light, battery guard, breaks, disk watch)
-- (shell): key hints: enable by default so Super + / has an IPC target
-- (shell): support captive portals, eduroam, network details and fast.com speed test
-- (installer): ship the Wi-Fi helpers and the pinned password-reveal helper
-
-## 0.0.16 - 2026-11-27
-
-### Documentation
-
-- (core): add git clone command to 'On an existing Arch system'
-- (site): add 'Download and re-assemble the ISO' page
-- (site): don't leak copy-button placeholder into meta description
-
-### Other
-
-- (site): add Discord and Reddit community cards
-- (site): add Discord icon next to GitHub, linking to discord.gg/VwfceB5JbZ
-- (site): Add click-to-enlarge lightbox for pictures; reword homepage lead
-
-## 0.0.15 - 2026-11-26
-
-### Added
-
-- **session** (core): start a fresh desktop on log out with autologin on instead of SDDM relogin
-- **manual** (shell): add a Quickshell section and the shortcuts page key
-- **api** (site): count one copy of an item a day and one rating per IP address
-- **news** (site): give every post a page of its own, with its full text from Markdown
-- **theme** (site): dress the backdrop in each theme's blurred wallpaper and its own colours
-- **docs** (site): build the documentation from the repositories' own Markdown, with search
-- **themes** (site): show each theme's preview with its colours as a small corner square
-- **coming-soon** (site): add a standalone coming soon page
-- **pages** (site): add the home, themes, news, team, contact, privacy and terms pages
-- **api** (site): count views, hearts, copies and star ratings, and send contact messages from the host
-- **market** (site): show the Market nine to a page in five views with filters, sorting and star ratings
-- **design** (site): bring the shell's Control Center look and every built-in theme to the site
-- **build** (site): render every page, one page per Market item and the data the scripts read
-
-### Changed
-
-- **nav** (site): drop the night and day filter from the theme picker
-- **build** (site): drop every GitHub API lookup, so stars come only from visitors' ratings and the team from site.json
-
-### Fixed
-
-- **session** (core): lock at once after an automatic login on a disk that is not encrypted
-- **store** (core): install only the package list that was approved, checked by its sha256
-- **store** (core): refuse package names that pacman would read as options
-- **migrations** (core): edit each home as its owner so a planted symlink cannot steer a root write
-- **kitty** (core): turn remote control off and recolour open windows by reloading their config
-- **keybinds** (core): bind Super + F1 to the manual and Super + Alt + K to the shortcuts page
-- **webapps** (core): keep web apps off Aequalyn's own Super + Shift keys and move YouTube to U
-- **migrations** (core): keep the tty1 desktop fallback from starting inside SDDM
-- **session** (core): bring the SDDM greeter back after log out instead of a black screen
-- **watchdog** (shell): show the staged packages in the root prompt and pin them by sha256
-- **batteryGuard** (shell): count a charge-limited battery as plugged in
-- **nightLight** (shell): put the warm filter back whenever Hyprland reloads its config
-- **watchdog** (shell): size the root prompt to its content and the screen so nothing overlaps
-- **theme** (shell): recolour kitty without remote control or building a command from the colours
-- **watchdog** (shell): stop with the Hyprland session that started it and replace one left from a log out
-- **power** (shell): log out through aequalyn-logout
-- **power** (shell): end the login session on log out so SDDM always shows
-- **install** (installer): start the tty1 desktop fallback only on a console login
-- **install** (installer): autologin into the Aequalyn session with SDDM relogin off
-- **install** (installer): log straight back in after log out when autologin is on
-- **install** (installer): quit when the installer window is closed from outside
-- **design** (site): size an icon inside a sentence like the text around it
-- **home** (site): send Get the ISO to the build guide while there is no release yet
-- **theme** (site): keep a theme with only one variant on instead of switching to another
-- **themes** (site): name each card on the themes page after its theme, not its collection
-
-### Documentation
-
-- **security** (installer): note that autologin locks at once without disk encryption
-- **readme** (site): describe the site and its build
-
-### Maintenance
-
-- **legacy** (core): remove the 20261509 scripts and their installed copies
-- **watchdog** (shell): expect a supervisor never to outlive its Hyprland session
-- **license** (site): license the site under GPL-3.0 like the rest of Aequalyn
-- **deploy** (site): build the site and upload it to easyhost over FTPS
-
-## 0.0.14 - 2026-11-25
-
-### Added
-
-- **hyprbars** (core): ship the titlebar plugin's source
-- **themes** (core): leave built-in themes to be installed from the Store
-- **packages** (core): add the installer's chosen apps at the first start with internet
-- **keyring** (core): open the keyring by itself on an automatic login
-- **browser-theme** (core): colour Firefox and its like from the theme
-- **gate** (core): change themes without asking for the password
-- **hypr** (core): add quick panel keys for the cursor, Showcase and one look everywhere
-- **themes** (core): link the built-in themes on installed systems
-- **fastfetch** (core): show the ae letters beside boxed system information
-- **theme** (shell): hand the browsers the whole palette
-- **watchdog** (shell): read Hyprland's workspaces again without a restart
-- **performance** (shell): add a lighter desktop that old hardware gets by itself
-- **quick-looks** (shell): add panels for the cursor, Showcase and one look everywhere
-- **match** (shell): keep one look on the bar, docks, Showcase, cursor and text or one per theme
-- **follow** (shell): let Showcase and the cursor follow the theme, the bar or a dock
-- **install** (installer): fetch the built-in themes after installation
-
-### Changed
-
-- **themes** (core): list every theme in one pass
-- **bar** (shell): read the system without starting programs and redraw shapes only on change
-- **plume** (shell): paint the pointer effects only when they change
-- **store** (shell): drop the special case for Spectral
-- **store** (shell): read the themes the system already keeps
-
-### Fixed
-
-- **hyprbars** (core): build the titlebar plugin for the Hyprland that is running
-- **bar** (core): turn the ISO's hidden widgets back on
-- **pacman** (core): keep the package database readable for every user
-- **store** (core): wear a look's bar and timings through the shell
-- **settings** (core): honour settings that are turned off and leave out effects on old hardware
-- **session** (core): load the titlebar without restarting the shell
-- **session** (core): restart the shell at login only after open approval windows are answered
-- **migrations** (core): move the calculator's key and drop the shipped screens on existing installs
-- **hypr** (core): ship no screens of another machine
-- **keybinds** (core): move the calculator off the main pane's key
-- **launchers** (shell): avoid DelegateModel crashes from search row moves
-- **bar** (shell): scroll a full region from anywhere on the bar
-- **showcase** (shell): place the default clock and date above the mark
-- **watchdog** (shell): keep the session's file mode and run checked theme changes without asking
-- **looks** (shell): wear a published look the same on any desktop
-- **store** (shell): keep installed built-in themes under Built-in
-- **snap** (shell): ask Hyprland only when needed and keep sorted windows in place over a restart
-- **control-center** (shell): let the installer's request outlive the shell and open only once
-- **watchdog** (shell): keep root requests alive through shell restarts and busy moments
-- **calculator** (shell): move its key to Super + Alt + C
-- **watchdog** (shell): never start a second supervisor beside a busy one
-- **lock** (shell): keep the name clear of the clock on the classic lock screen
-- **install** (installer): leave the titlebar plugin to be made for the installed Hyprland
-- **repair** (installer): write files every user can read
-- **install** (installer): install every chosen profile's apps and every bar widget
-- **gate** (installer): find the display without the staged socket and refuse a second installer
-
-### Documentation
-
-- **readme** (core): describe the core as it is now
-- **readme** (shell): describe the shell as it is now
-- **screenshots** (shell): show the desktop as it is now
-- **readme** (installer): describe the start page and the profiles
-- **screenshots** (installer): retake every page of the installer
-
-### Maintenance
-
-- **floating** (core): expect no polling while the snap picker is closed
-
-## 0.0.13 - 2026-11-24
-
-### Added
-
-- **store** (core): check the bar widget a plugin declares
-- **keybinds** (core): add the quick looks keys
-- **fonts** (core): ship the Aequalyn fonts and use the UI font in titlebars
-- **update** (core): keep themes, package lists and the installer current
-- **lock** (core): lock with the chosen screen only and add face unlock on space
-- **migrations** (core): bring live fonts to existing installs
-- **fonts** (core): apply any chosen font across apps and terminals
-- **bar** (shell): give Store plugins their own bar widget
-- **plume** (shell): add heart and spade cursor shapes
-- **store** (shell): show approved market items in each community list
-- **quick-looks** (shell): switch the bar, docks, lock and login screens from a key
-- **install-menu** (shell): show app icons in the install and remove choosers
-- **plugins** (shell): register showcase, manual and fonts
-- **fonts** (shell): use the chosen fonts across the shell and list every installed font
-- **install-menu** (shell): open the remove menu over ipc
-- **updates** (shell): check themes, package lists, installer and lock screens
-- **manual** (shell): add the Aequalyn manual
-- **showcase** (shell): add desktop widgets
-- **profiles** (installer): choose from eight profiles and scroll in low windows
-- **fonts** (installer): install the Aequalyn fonts system-wide
-
-### Fixed
-
-- **store** (core): read the newest catalog and list built apps
-- **store** (core): update market items only to reviewed commits
-- **store** (core): refuse plugins with broken QML and drop the lint noise
-- **store** (core): check a plugin's scripts and tell same-named items apart
-- **migrations** (core): bring the nudu icon to existing installs
-- **sync** (core): restore the core tree the local merge gutted and keep the upstream fixes
-- **store** (shell): show one card for an installed id wherever it came from
-- **store** (shell): keep tiles and the catalog current
-- **store** (shell): drop what the removed apps left behind
-- **store** (shell): fit the community buttons inside their cards
-- **plugins** (shell): turn community plugins on and off over ipc
-- **store** (shell): install catalog items by kind and name
-- **install-menu** (shell): point every choice at a package that exists
-- **keybinds** (shell): wait for the saved state before syncing binds
-- **lock** (shell): keep custom lock layouts unlockable
-- **install** (installer): never leave an install without its browser
-- **sync** (installer): restore the installer the local merge gutted and keep the upstream fixes
-
-### Documentation
-
-- **style** (shell): reword the accent comment
-
-### Maintenance
-
-- **store** (core): cover records, catalog states and apps
-- **shell** (shell): follow the new chooser, lock list and core folder
-
-## 0.0.12 - 2026-11-23
-
-### Added
-
-- **plume** (shell): add new cursor arrow shapes with poker suit icons
-- **settings** (shell): enable browser theme sync by default
-- **navigation** (shell): enhance control center and store with arrow list switching
-- **installMenu** (shell): filter chooser actions by installed state
-- **settings** (shell): redesign lock screen editor with palette and larger preview
-- **lock** (shell): add custom lock layout editor with draggable elements
-- **settings** (shell): add live lock screen editor preview with drag handles
-
-### Fixed
-
-- **install** (core): repair syntax errors in install script
-- **browser-theme** (core): publish a policy the browser can actually read
-- **hypr** (core): put ~/.local/bin on Hyprland's PATH
-- **install** (core): link the watchdog with a portable relative path
-- (core): install lock PAM stacks in migration
-- (core): repair FM launcher, dock pin and pacman permissions
-- **update** (core): mark quickshell config swaps during updates
-- **bar** (shell): show ae logo in apps menu widget
-- **install-menu** (shell): remove app icons from install and remove choosers
-- **plugins** (shell): avoid disabling plugins during config swaps
-- **settings** (shell): restore theme and wallpaper keys
-- **lock** (shell): ensure lock plugin loads and clean up debug status
-- **lock-editor** (shell): match preview resolution and element sizes to real lock
-- **lock** (shell): show custom layout elements on real lock screen
-- **settings** (shell): make lock preview follow current wallpaper
-- **settings** (shell): show wallpaper in lock screen preview
-- **installer** (installer): keep browser theme policy readable on target
-- **installer** (installer): always provision the watchdog on PATH
-- (installer): install lock PAM stacks on fresh installs
-- (installer): pin Aequalyn FM and restore pacman dir modes
-
-### Maintenance
-
-- **navigation** (shell): cover arrow switching in control center and store
-- **installMenu** (shell): cover installed-state chooser behavior
-
-## 0.0.11 - 2026-11-22
-
-### Added
-
-- **migrations** (core): add chooser key migrations
-- **keybinds** (core): open install and remove choosers
-- **store** (core): prefer checked sources in app info
-- **store** (core): resolve package ids for app pages
-- **lock** (core): wire Quickshell lock setup, PAM helpers, and idle/sleep integration
-- (core): add .desktop entries for btop and nudu (terminal via xdg-terminal-exec)
-- **migration** (core): keep LocalSend port 53317 open; document in architecture
-- (core): ship hyprbars.so and migration to install it for existing users
-- **store** (shell): show AI apps with app pages
-- **store** (shell): use generated icons and badges everywhere
-- **store** (shell): route package installs and removals through IPC
-- **store** (shell): browse apps by curated categories
-- **store** (shell): fetch app details with validated names
-- **store** (shell): add shared app browser helpers
-- **store** (shell): generate package descriptions and icons
-- **store** (shell): add checked Flatpak and Snap ids
-- **installMenu** (shell): add two-list chooser panel
-- **installOptions** (shell): add curated package choices
-- **store** (shell): add deterministic app icon set
-- **plugins** (shell): register install chooser plugin
-- **settings** (shell): redesign clipboard settings with control center rows
-- **lock** (shell): add lock screen editor settings
-- **lock** (shell): implement legacy lock style layouts in LockView
-- **lock** (shell): wire use24h and lock style settings into lock view
-- **lock** (shell): add Aequalyn session lock service with glance unlock
-- **atelier** (shell): enhance bar and dock settings with clipboard-style controls
-- **settings** (shell): enhance control center with shared segmented choices
-- **store** (shell): rebuild Get pages with stable media previews
-- **settings** (shell): carry plugin preview metadata from manifests
-- **store** (shell): add Installed filter for themes
-- **store** (shell): show theme status as labels instead of top list
-- **store** (shell): theme detail page with preview, colors, readme
-- **store** (shell): view theme README inside the Store
-- **store** (shell): wider previews and open README on click
-- **store** (shell): add video previews for wallpaper cards
-- **store** (shell): larger theme/wallpaper preview thumbnails
-- **store** (shell): compact plugin-style cards for themes/wallpapers
-- **store** (shell): paginate theme/wallpaper catalog 15 per page
-- **store** (shell): filter themes by Built-in/Community label
-- **store** (shell): label themes as Built-in or Community
-- **store** (shell): sync themes/wallpapers from aequalyn-themes as cards
-- (shell): launch console apps in terminal (add ghostty fallback)
-- **bar** (shell): add screen decor, button, and full settings controls
-- **bar** (shell): enhance plugin with imported looks and style options
-- **docks** (shell): enhance plugin with imported looks and hex colors
-- **media** (shell): enhance plugin with wheel action setting
-- **installer** (installer): offer package profiles for store categories
-- (installer): plant btop/nudu .desktop entries on install
-
-### Changed
-
-- **store** (shell): share compact control center controls
-- **store** (shell): share app card grids
-
-### Fixed
-
-- **floating** (core): enhance floating with key-only snap trigger
-- **layouts** (core): enhance layout tool with one-entry cycle support
-- **floating** (core): only emit hyprbars rules when plugin is loaded
-- **floating** (core): per-workspace hyprbar rules without catch-all
-- **floating** (core): show hyprbar only on floating workspaces
-- **floating** (core): restart shell after loading titlebar to resync workspace state
-- **store** (shell): finish side navigation wiring
-- **store** (shell): finish search result labels
-- **store** (shell): finish AI app page opener
-- **store** (shell): finish web app icon fallback
-- **store** (shell): finish category chips wiring
-- **store** (shell): use icon policy for installed rows
-- **settings** (shell): repair lock screen editor section in Sleep page
-- **lock** (shell): add breathing room to lock style layouts
-- **store** (shell): remove invalid MediaPlayer loop constant
-- **store** (shell): move readme click to preview, restore install button
-- **store** (shell): keep 3-row catalog page with ghost cards
-- **watchdog** (shell): raise shell RAM ceiling to 2048 MiB
-- **layouts** (shell): enhance cycle picker with one-entry cycle support
-- **snap** (shell): enhance snap with key-only flyout trigger
-- **bar** (shell): highlight active workspace via focusedWorkspace fallback
-- **bar** (shell): highlight active workspace by active state too
-- **installer** (installer): raise sudo wrong-password attempts to 10 for installed user
-- **installer** (installer): copy default SDDM theme and hyprbars plugin
-
-### Documentation
-
-- (core): regenerate and update documentation
-- **floating** (core): enhance docs with key-only snap trigger
-- **store** (shell): document app chooser and metadata
-- (shell): regenerate and update documentation
-- (installer): regenerate and update documentation
-
-### Maintenance
-
-- **migrations** (core): install Aequalyn lock PAM stacks
-- **store** (shell): add app page regression coverage
-- **settings** (shell): refresh indexed lock editor settings
-- **lock** (shell): add lock style and settings wiring checks
-
-### Other
-
-- (core): Use Aequalyn lock plugin when enabled
-- (core): Enable hyprlock empty input for Glance face unlock
-- (core): use custom nudu icon instead of drive-harddisk
-- (shell): Refine lock plugin; keep experimental and off by default
-- (shell): Load wallpaper from hyprlock config when settings path is empty
-- (shell): Add wallpaper blur to lock screen
-- (shell): Add minimal Aequalyn lock screen plugin (hyprlock-style)
-- (shell): Show sudo status message and hide button when wired
-- (shell): Keep sudo setup terminal open after completion
-- (shell): Add sudo face auth button to Glance panel
-- (shell): Port omarchy-glance face unlock widget to Aequalyn bar
-- (shell): don't kill sudo in detached (setsid) terminals
-- (installer): use custom nudu icon instead of drive-harddisk
-
-## 0.0.10 - 2026-11-21
-
-### Added
-
-- **migration** (core): add 20261121-2 to deploy floating titlebar keybind and deferred load
-- **floating** (core): load hyprbars titlebar 10s after session start
-- **floating** (core): add Super+Shift+T keybind to load titlebar on demand
-- **floating** (core): load hyprbars titlebar after session start to avoid startup crash
-- **store** (core): add app-info with source-specific package identifiers
-- **floating** (core): start new windows at half-screen size
-- **snap** (core): bind Super + G to the shell flyout
-- **floating** (core): add Floating to the layout picker — Super + Ctrl + L, then f
-- **floating** (core): add guarded compositor module — decorations, resize hooks, drag tracking and per-workspace state
-- **floating** (core): add Floating to the catalogue and layout CLI — 38th arrangement, guarded workspace rules
-- **store** (core): Arch package installs ride the root gate -- gate-pkg
-- **gate** (core): browser-theme and sddm ride the root gate -- one password prompt for the whole desktop
-- **store** (core): a plugin's root actions are declared up front -- needsRoot in plugin.json is validated (fixed argv, no shells, no nested sudo) and printed while the Store checks it, before anything installs; aequalyn-watchdog is an allowed program so a plugin can ask the gate
-- **watchdog** (core): start the shell under aequalyn-watchdog, restart it through the supervisor, and put the command on PATH at install
-- **store** (core): import AppImages, checked with nothing inside them run -- every packaging read (squashfs, dwarfs, erofs, type-1 ISO), an icon always in the apps menu, the Store their default opener, and the Market carrying them pinned by sha256
-- **store** (shell): show settings in search and give each app a full organized page
-- **store** (shell): show live search results in the control center style
-- **shell** (shell): retitle the control center, add a Store search and the About wordmark
-- **snap** (shell): register the flyout plugin and enable it for new and existing installs
-- **snap** (shell): add resolution-aware layout picker flyout — one-row layouts, area chooser, drag-to-top and titlebar-safe zones
-- **gate** (shell): Install Aequalyn rides the gate on the live ISO -- qs ipc call aequalyn install
-- **gate** (shell): the control center's own privileged actions ride the same gate
-- **rootTest** (shell): the root gate's own self-test, beside watchdogTest -- and the built-in root manifest that makes it possible
-- **watchdog** (shell): the root gate -- a plugin runs as root only through one declared, approved door
-- **watchdogTest** (shell): the sandbox's built-in demo, on the Plugins page -- turned on, it crashes, leaks and crashes again on purpose, each step narrated, and the watchdog turns it off while the shell stays up; turning it on again replays it
-- **watchdog** (shell): restart-all -- a planned restart of the shell and every sandboxed plugin, counted as none of their failures
-- **watchdog** (shell): supervise the shell and sandbox background plugins out of process -- a crash, hang, leak or broken plugin takes down only itself
-- **store** (shell): add two left navigation columns
-- **center** (shell): show the total on the all chip
-- **center** (shell): page layouts in a 5x3 grid
-- **store** (shell): All apps as the same card view -- five to a row, fifteen to a page, ghost slots keeping every page's shape
-- **store** (shell): web apps as cards like the AppImages (fifteen to a page, five to a row), and the popular apps grid paged the same
-- **store** (shell): bring AppImages in -- an in-window picker, cards five to a row with pages, an icon always in the menu -- and dress the Store as the control center
-- **install** (installer): --gate -- the root gate's half, for the live ISO's launcher
-
-### Changed
-
-- (core): disable automatic hyprbars loading to restore stability
-- (core): restore original floating.lua to avoid startup crashes
-- **store** (shell): web apps and AI tools live in the Store now, with the control center's Apps pages gone -- default apps' service moved to its one consumer, the picker plugin
-
-### Fixed
-
-- **floating** (core): prevent duplicate titlebar buttons on repeated load
-- **floating** (core): never auto-load hyprbars during startup; load only on demand
-- **floating** (core): delay hyprbars load to 60s
-- **floating** (core): delay hyprbars load to 15s to avoid startup crash
-- **floating** (core): load hyprbars safely via deferred IPC, avoiding startup crash
-- **floating** (core): load hyprbars plugin asynchronously without deadlocking reload
-- **floating** (core): load titlebar decorations on first config pass
-- **store** (core): make app-info resilient and accept spaced app names
-- **floating** (core): restore minimize state and align snap trigger
-- **migration** (core): repair stale Floating rules, add it to the cycle and keep Super + G on updates
-- **session-start** (core): never race the watchdog with an unsupervised shell
-- **update** (core): restart the supervisor onto its new binary -- stop (the desktop keeps running), start (the fresh one adopts the shell), then restart-all; a failed start clears the stop marker so the shell's keep-alive never respects a stale one
-- **askpass** (core): say which process is asking for the password -- the title names the caller's chain from /proc, so a plugin's helper can never look like 'the system' asking
-- **update** (core): restart through the supervisor when it runs -- a planned restart instead of pkill, so an update is never counted as crashes and sandboxed plugins come back on the new code
-- **update** (core): make the root-owned clones readable after every sync -- sudo's umask left new files 600 and the install's tar could not read them
-- **ai** (core): allow scripts and manage system tools
-- **ai** (core): remove managed tools when npm is gone
-- **snap** (shell): reduce fallback top margin to 20px
-- **snap** (shell): reserve top margin when bar is non-exclusive to avoid hiding titlebars
-- **fm** (shell): route shell startup through the watchdog instead of a bare qs -n -d
-- **snap** (shell): restore layout area clicks and keep floaters clear of moved bars and docks
-- **store** (shell): make app pages complete and show source failures in red
-- **snap** (shell): open from the top edge without a drag
-- **watchdog** (shell): sudo's first-time lecture breaks the gate's password pipe -- say it plainly
-- **settings** (shell): preserve unmanaged sections such as per-workspace layouts when saving
-- **watchdog** (shell): a boot race that left the desktop unsupervised -- socket first, longer start wait, self-healing adoption
-- **rootTest** (shell): an update's restart starts the demo quietly -- AEQUALYN_PLUGIN_PLANNED
-- **store** (shell): Arch packages through the gate, detached consoles for the rest
-- **watchdog** (shell): a plugin turned on again in Settings starts again -- the disable note and failure window clear when settings wants it back, not only through the CLI
-- **watchdog** (shell): hosts link the root JS modules too -- settings/UserPlugins.qml imports ../Plugins.js, which resolved nowhere inside a host config and made every sandboxed plugin fail to load
-- **bar** (shell): hide empty slots above the configured workspace count
-- **plugins** (shell): a load failure gets a ten-second grace before anything is turned off -- an update swaps the config tree under the running shell, its watcher reloads onto a half-copied tree, and those failures are transient; only a plugin still failing after the grace is disabled (a good load anywhere stops the clock)
-- **watchdog** (shell): run the daemon and every child from $HOME -- an update replaces the config folder, and a shell spawned with a cwd inside it is born broken in ways a heartbeat cannot see
-- **center** (shell): apply layouts directly from the cards
-- **center** (shell): open all on its first full page
-- **center** (shell): fit all three grid rows in the pane
-- **center** (shell): follow the bar and keep preview docks inside
-- **store** (shell): manage system ai tools too
-- **store** (shell): make ai tools launchable and gridded
-- **store** (shell): show icons for installed apps
-- **store** (shell): grid categories instead of web filters
-- **store** (shell): grid web app category filters
-- **store** (shell): make popular app buttons a 2x2 grid
-- **store** (shell): keep filtered web apps in grid
-- **store** (shell): filter web apps by category
-- **store** (shell): remove counts from store menu
-- **store** (shell): show backend buttons only on popular app cards
-- **store** (shell): initialize plugin tiles and picker overlay
-- **store** (shell): order plugin grids around git install form
-- **store** (shell): show plugin grids below git install form
-- **store** (shell): list built-in plugins in store
-- **store** (shell): share filter widths and restyle section rail
-- **center** (shell): share tab width equally
-- **center** (shell): normalize settings style
-- **store** (shell): fit installed card actions and add aur button to popular apps
-- **store** (shell): show installed packages under all apps instead of your apps
-- **store** (shell): add your apps, backend filters and web app categories
-- **store** (shell): the popular apps grid as rows of five (three to a page), ghost slots included -- 236px cards only packed four to a row
-- **store** (shell): the card page holds its full 5x3 stage, ghost rows included -- a short page shows its cards in place, never a shrunken view
-- **store** (shell): every card slot carries the same preferred width, so a short page sits its one card top-left -- fillWidth alone let it take the whole row
-- **store** (shell): keep every card row's five slots, so a short page sits its cards top-left instead of stretching the last one
-- **appLauncher** (shell): list apps installed while the shell ran (the startup entry model never sees them), with search and refresh over IPC
-- **installer** (installer): wire the seed_webapps flag: first boot plants the default web apps (the Store's domain), with the installer's chosen browser
-
-### Documentation
-
-- **floating** (core): document arrangements, the snap flyout and live bar-aware placement
-- **architecture** (core): the Store's Arch packages ride the gate too (missed in the store commit)
-- (core): architecture.md tells the supervisor and root-gate story (declared, pinned, approved, sudo -S -- and what happens to a plugin that tries otherwise); Security.md records the plugin-root gap the gate closes, and drops the stale maintainer-sudoless note
-- **watchdog** (shell): the gate's boundary, said plainly -- the desktop's code is supervised, the person's terminal is not
-
-### Maintenance
-
-- **snap** (core): cover preset identity and bar reflow invariants
-- **floating** (core): swap titlebar colors and simplify button glyphs
-- **floating** (core): add offline checks for rules, module safety and snap integration
-- **store** (shell): fit text in grid cards
-- **center** (shell): fit text in layout cards
-
-## 0.0.9 - 2026-11-20
-
-### Added
-
-- **migrations** (core): give existing installs the Store's key, Super + Alt + S
-- **store** (core): search apps in Arch, the AUR, Flathub and Snap at once, and browse Flathub's most installed page by page
-- **store** (core): read the Market's catalog, checked against its sha256, and install its items at the commit they were approved at
-- **store** (core): update everything the Store installed at once, and open the Store with Super + Alt + S
-- **store** (core): add aequalyn-store, which checks and installs plugins, themes, cursors, wallpaper packs and looks from git or a folder
-- **fm** (core): pin Aequalyn FM in the default dock and register its menu entry at session start, so the app menu and the dock find it on fresh installs and the live ISO
-- **store** (shell): find any app in Arch, the AUR, Flathub and Snap from the Apps page, and install it from its own backend
-- **store** (shell): show popular apps with their icons, installable from Arch, the AUR, Flathub or Snap, and install the missing backends
-- **store** (shell): list the Market's catalog in the Store, with each item's state and its Install or Update
-- **store** (shell): open the Store in its own window, with plugins, themes, cursors, wallpaper packs and looks installed from git and checked first
-- **docks** (shell): take a dock look over IPC, so a Store look can dress every dock
-- **plugins** (shell): load plugins the Store installs from their plugin.json, with plugins rescan, reload and list over IPC
-- **bar** (shell): run the window title along a side bar, and show a small live preview of the window on hover
-- **install** (installer): stamp every migration the ISO ships as done on a fresh install, and give the new user Aequalyn FM's full registration -- menu entry, folders, the open/save portal -- written by its own launcher
-
-### Fixed
-
-- **store** (core): read the Market's catalog from Aequalyn/aequalyn-market
-- **hypr** (core): stop shipping webapps.lua, which aequalyn-webapp generates per home; a committed one carried keybinds for apps the default set no longer has
-- **migrations** (core): keep each user's generated webapps.lua when 20261118-1 replaces the hypr folder with the shipped defaults
-- **migrations** (core): leave a shell that already has Clipscape and the new Settings app alone, so 20261117-2 cannot roll a newer tree back to its pinned revision
-- **webapps** (core): quote the dashboardicons candidates and catch HTTPException around the fetch, so a seed on python 3.14 never dies on a display name with a space, leaving web apps without launchers or icons
-- **store** (shell): point to the Market at Aequalyn/aequalyn-market
-- **fm** (shell): install the shipped icon along with the desktop entry, so --install on its own is everything the app menu and the dock need
-- **bar** (shell): bring a region back to rest when it fits again, so its widgets never sit half outside it
-
-## 0.0.8 - 2026-11-19
-
-### Added
-
-- **migrations** (core): bring installed systems the newer splash script, keeping their calibrated timing, and rebuild the initramfs
-- **plymouth** (core): show only the mark when shutting down or restarting, with no loader ring or progress bar
-- **bar** (shell): let the bar sit on the left or the right too, with its regions running top to bottom and every widget stacked to fit
-- **bar** (shell): let the bar sit at the top or the bottom of the screen, with its shapes, panels, tray menus and docks following it
-- **menus** (shell): list command-line programs after the apps, in every view and every search
-- **repair** (installer): offer four repairs, refresh the Arch Linux keyring, reinstall the kernel, reinstall the bootloader or open a shell, from the script and the installer's Repair page
-- **installer** (installer): open on a choice of install, repair or manual, turn light under a light theme, tick finished steps in the log and start on the ISO's bar
-- **installer** (installer): install mpvpaper, DDWriter and nudu from the ISO's offline repository on every install
-- **installer** (installer): start installs on the Aequalyn theme and its night wallpaper when the tree ships it
-- **installer** (installer): redesign it in the control center's style, every step in one panel that fits and scales with the screen
-
-### Fixed
-
-- **install** (core): leave the installer's desktop entry to the ISO alone, whose copy sits next to its icon, so the dock's Install Aequalyn launcher keeps its picture
-- **plymouth** (core): lay the splash out again when the screen changes resolution during boot, so the mark stays centred
-- **fm** (shell): list the NoDisplay helpers like Disk Image Mounter in Open With, and keep Hidden entries out of it
-- **fm** (shell): take no window down from inside its own handler, drop daemon replies that outlive their window, guard the drag-picture grabs, and give tonal buttons a bgSelected
-- **media,plume** (shell): drop their bar widgets' scroll actions and the settings for them
-- **bar** (shell): slide a full region with the mouse wheel anywhere over it, and let no widget take the wheel, so volume, brightness, workspaces and plume never change on scroll
-- **bar** (shell): keep widgets still under the mouse wheel, sliding a region only over the space between them
-- **menus** (shell): draw the selected app in its own row so the selection never goes stale after a search
-- **settings** (shell): draw the Lock and sleep timeline sharp, its names never overlapping
-- **installer** (installer): show the manual as a list of short blocks, so scrolling it no longer crashes the renderer
-- **installer** (installer): keep the wallpaper the install set when first boot recolours the desktop
-- **installer** (installer): name the installer's window aequalyn-install so the dock shows its icon
-- **installer** (installer): remember the window size, scroll the finish page
-
-### Documentation
-
-- **readme** (installer): show the redesigned installer, screen by screen
-- **readme** (installer): the flow, screen by screen
-
-### Other
-
-- (installer): Close button gated after Install is hit
-
-## 0.0.7 - 2026-11-18
-
-### Added
-
-- **qt5** (core): keep vlc's dialogs on the fm portal whenever it is installed; migration 20261118-3
-- **fm** (core): enable the Aequalyn FM plugin by default
-- **update** (core): replace the hypr folder outright when installing it; migration 20261118-1 switches existing installs
-- **hypr** (core): split the config into sections and ship the split as the default
-- **keys** (core): bind screenshots to Print and Super + Ctrl + S, and recording to Super + Ctrl + R
-- **wallpaper** (core): install and list the wallpapers that come on their own, apart from any theme
-- **keybinds** (shell): add and delete keybinds, with a way back when Hyprland refuses
-- **keybinds** (shell): change every shortcut by pressing your own keys
-- **settings** (shell): choose the bar widgets' colours and their pattern on the Bar page
-- **bar** (shell): let the widgets take the theme's colours in a pattern along the bar
-- **calculator** (shell): make it a graphing calculator with its keys, graphs, tables and lists
-- **calculator** (shell): add an engine that reads every sum into a tree and works it out, with its tests
-- **fm** (shell): add Aequalyn FM file manager plugin
-- **theme** (shell): let a theme bring its own gradient, for window borders and the bar's and docks' theme colours
-- **settings** (shell): group a section's rows in one box with hairlines between them
-- **emoji** (shell): pick emoji by category, with Recent first; typing searches them all
-- **pack** (shell): let the pack's panel show a row of chips to pick a part of its items by
-- **emoji** (shell): list every emoji, 1906 from Unicode's list in its categories, made by tools/emoji-list.py
-- **emoji** (shell): show the emoji as a grid, the one you are on named under it
-- **pack** (shell): let the pack's panel show its items as a grid of tiles, moved through with the arrows
-- **control center** (shell): two-level navigation and a command-first search that changes settings in place
-- **control center** (shell): let a page scroll to a setting and outline it, opening the fold it is in
-- **control center** (shell): group the pages into six categories, and search the indexed settings first
-- **control center** (shell): index every titled setting on the pages, with tools/cc-index.py, for the search
-- **media** (shell): add six colour modes: sunset, ocean, aurora, chromatic, fire and synthwave
-- **media** (shell): add ten visualizers: ridges, lissajous, VU needles, strings, bounce, barcode, sonar, tunnel, spiral and polar
-- **media** (shell): show each visualizer and colour in Media's quick panel as a moving preview of itself
-- **media** (shell): choose the visualizer, its colours and the cover's place, shape and turning in Media's quick panel, its cover drawn live
-- **bar** (shell): add chips to the quick panel parts, drawn like the Applications menu's categories
-- **installer** (installer): staged finish flow, AI debug session and bigger buttons
-- **install** (installer): plant the qt5 dialog hook on fresh installs
-
-### Changed
-
-- **settings** (shell): switch pages at full frame rate, with no page laid out again or drawn while hidden
-- **settings** (shell): group loose rows on pages into sections
-- **control center** (shell): keep the clock under System
-- **control center** (shell): group the pages by what they change: a Devices category, the clock with the bar, plugins under System
-- **control center** (shell): call the SDDM page the Login screen, apart from the lock you see while signed in
-
-### Fixed
-
-- **fm** (core): make Aequalyn FM work on systems updated in place; migration 20261118-2
-- **webapps** (core): save every web app icon as PNG (or SVG), so the docks and the launcher find it
-- **lock** (core): show the wallpaper on the screen now and the theme's colours, redrawn on every wallpaper change, Classic included
-- **wallpaper** (core): show a live wallpaper's still frame when mpvpaper isn't installed, instead of failing
-- **keybinds** (shell): put a swapped name/command right, and say what runs, first
-- **fm** (shell): load the pdf preview on its own, so the file manager works without qt6-webengine
-- **fm** (shell): type an empty file by its name in a dialog's filters too
-- **fm** (shell): let a dialog's file-type filters match by any name a type answers to
-- **atelier** (shell): keep the picked theme's colours on the bar and docks, with no stray preview left behind
-- **keyHints** (shell): read the keybinds from the split keybinds.lua too
-- **atelier** (shell): move the picker's selection with the mouse wheel in the Carousel, Radial and Showcase layouts
-- **bar** (shell): take the mouse wheel in the media panel and quick panel chip rows with a MouseArea, which hears it
-- **bar** (shell): slide a full bar region with the mouse wheel, except over widgets that use the wheel themselves
-- **emoji** (shell): show most of the emoji at once, fourteen across, with a scroll bar when more wait below
-- **docks** (shell): give the docks the shell's theme, so they wear its colours and follow every theme change
-- **media** (shell): make Spiral an endless spiral that turns without ever jumping
-
-### Documentation
-
-- **keys** (shell): list the screenshot and recording shortcuts on Keyboard and mouse
-- **plugins** (shell): put a plugin's page in a category and rebuild the search index after changing it
-- **readme** (installer): the qt5 dialog hook the installer plants, and why
-
-### Maintenance
-
-- (core): ignore the lock-screen configs generated from the running wallpaper
-- **settings** (shell): show sub page tabs as chips
-- **settings** (shell): give chips, buttons, fields, notes and cards one look
-- **clipscape** (shell): draw the Super + Ctrl + V picker like the Applications menu: its backdrop, frame, rows, count and key chips
-
-## 0.0.6 - 2026-11-17
-
-### Added
-
-- **lock** (core): add eight more lock screen designs: binary, words, day, calendar, weather, quote, avatar and battery
-- **lock** (core): add ten more lock screen designs: terminal, neon, poster, orbit, dashboard, zen, vertical, duo, card and now playing
-- **lock** (core): add ten minimal lock screen designs and aequalyn-lockscreen to draw them in the theme's colours
-- **keys** (core): bind the built-in pack's plugins, each key doing something only while its plugin is on
-- **migrations** (core): deliver Clipscape, Settings app and clipboard.lua
-- (core): browser theme policy helper and Clipscape integration
-- **migrations** (core): backfill persistent workspace slots on existing installs
-- **lock** (shell): offer eight more lock screen designs on Lock and sleep
-- **clipscape** (shell): add a quick panel to its bar button, with the last clips, pausing and clearing
-- **bar** (shell): draw the calendar as a quick panel, for the clock and the calendar widgets
-- **bar** (shell): give the screenshot and recording widgets a Capture quick panel
-- **bar** (shell): give the CPU and temperature widgets a System quick panel with what uses the most
-- **bar** (shell): give the battery, volume and brightness widgets quick panels
-- **bar** (shell): replace the Wi-Fi and Bluetooth popups with quick panels, a Wi-Fi password asked for right there
-- **media** (shell): show the player's logo when a song has no cover, and cut round covers with a mask so it turns too
-- **lock** (shell): offer ten more lock screen designs on Lock and sleep
-- **bar** (shell): put a plugin's widget on the bar when the plugin is turned on
-- **lock** (shell): choose how the screen looks while locked, from ten designs in your theme's colours
-- **atelier** (shell): add a quick panel to the Themes and Layouts buttons, on the right click unless you choose another
-- **power** (shell): add a quick panel to the power button, with sleep, restart and shut down asking twice, and the power profile
-- **apps** (shell): add a quick panel to the apps button, with every way to find and open an app
-- **keep awake** (shell): add a quick panel to its button, with keeping awake for a while and locking
-- **altscape** (shell): add a quick panel to the window switcher button, with its twelve layouts
-- **plume** (shell): add a quick panel to the cursor button, with effects, finding the pointer and looks
-- **bar** (shell): let you choose which click opens each widget's quick panel, on the Bar page
-- **bar** (shell): leave a plugin's widget off the bar while the plugin is off
-- **network speed** (shell): add a quick panel on the widget's click, with in and out, the last minute and totals
-- **weather** (shell): add a quick panel on the weather widget's right click, with now, the next days and a refresh
-- **focus** (shell): add a quick panel on the focus widget's right click, with the time left, more time and new lengths
-- **timer** (shell): add a quick panel on the timer widget's right click, with pause, more minutes and new timers
-- **media** (shell): open a quick panel on the media widget's right click, with the song, seek, buttons, volume, players and looks
-- **control center** (shell): add the Everyday tools page for the built-in pack's settings
-- **pack** (shell): add the AI helpers: ask, command, clipboard and tidy, each asking the AI agent you have installed
-- **pack** (shell): add Night light, Battery guard, Break reminder and Disk watch
-- **pack** (shell): add Weather and Network speed, with their bar widgets
-- **pack** (shell): add Screen text, Timer and Focus, with the timer and focus bar widgets
-- **pack** (shell): add Key hints, Command palette and System monitor
-- **pack** (shell): add Calculator, Color picker, Emoji and Quick notes
-- **plugins** (shell): add the kit the built-in pack shares: a keyboard-first panel, settings, commands and an AI agent asker
-- **control center** (shell): open every plugin's page with the same strip and show plugin settings at one size
-- **control center** (shell): show plugins as cards grouped by where they live, with their keys, page and switch
-- **plugins** (shell): load and drop each plugin at once when it is switched, and switch them with qs ipc call aequalyn plugin
-- **docks** (shell): make the first dock primary, where open apps that aren't pinned show, or nowhere if you choose
-- **media** (shell): add Media, what is playing on the bar with a live visualizer, plate and looks, set on its own control center page
-- (shell): move Clipscape settings into the Settings app and simplify the bar button
-- (shell): port Clipscape clipboard, browser theme sync and Clipboard settings page
-
-### Changed
-
-- **plugins** (shell): remove the AI helpers from the built-in pack
-- **bar** (shell): share the quick panel's parts so bar widgets can open quick panels of their own
-- **plugins** (shell): keep the built-in pack in Plugins, marked built in, its settings shown when one is opened
-
-### Fixed
-
-- **lock** (core): show the song's cover, title and artist on Now playing and Dashboard, escaped so any title shows
-- (core): remove passwordless sudo from browser theme helper
-- **workspaces** (core): reserve persistent per-monitor workspace slots
-- **media** (shell): hide the seek bar for live streams, whose length is endless
-- **media** (shell): make covers with ImageMagick where libvips isn't installed
-- **bar** (shell): open quick panels from a key or a command too, without taking the keyboard
-- **scroll** (shell): follow the way the wheel or touchpad moved, sideways included, one step per swipe
-- **docks** (shell): keep the add-app and context popups open
-- **workspaces** (shell): show occupied workspaces beyond the configured slot count
-- **workspaces** (shell): number bar pills by per-monitor workspace position
-
-### Documentation
-
-- **plugins** (shell): set out the quick panel a bar widget opens on its right click
-- **plugins** (shell): set out the standard plugins follow, from the folder to the control center page
-
-### Maintenance
-
-- **keys** (core): remove the AI helpers' key bindings
-- **clipscape** (shell): give the picker the Applications menu's heading, search line, chips and chosen row
-- **panels** (shell): give Default apps and the power menu the Applications menu's frame and heading
-- **bar** (shell): draw the quick panels like the Applications menu
-- **pack** (shell): draw the pack's panels like the Applications menu
-
-### Other
-
-- (core): Fix clipboard after plugin modularity
-- (shell): Fix clipboard after plugin modularity
-
-## 0.0.5 - 2026-11-16
-
-### Added
-
-- **update** (core): run migrations/ on update
-- **config** (core): ship custom top-bar layout in default settings.json
-- **install** (installer): carry top-bar layout in install.toml [aequalyn]
-
-### Fixed
-
-- **workspaces** (core): focus empty numbered workspaces
-- **branding** (core): render the Aequalyn mark in Fastfetch
-- **install** (core): deploy the Aequalyn Fastfetch profile
-- **ai** (core): run npm agents through mise Node LTS
-- **ai** (core): replace Gemini CLI with Antigravity CLI
-- **branding** (core): add Aequalyn fastfetch profile
-- **settings** (core): ship clock and date preferences
-- **settings** (core): enable calendar bar widget by default
-- **settings** (core): ship workspace bar defaults
-- **install** (core): live launcher uses the aequalyn-install icon
-- **display** (core): use a fixed scale of 1 instead of auto-detection
-- **session** (core): serialize shell launch to prevent two QuickShell instances
-- **session** (core): prefer polkit-gnome over crashing hyprpolkitagent
-- **bar** (shell): remove duplicate calendar button and dismiss popups outside
-- **launcher** (shell): handle escape and deduplicate apps
-- **picker** (shell): bind card previews to their collection
-- **workspaces** (shell): open empty numbered slots
-- **picker** (shell): share preview shapes across modes
-- **picker** (shell): keep shaped preview cards visible
-- **picker** (shell): apply card shapes across layouts
-- **settings** (shell): use mise for Node dependent agents
-- **settings** (shell): add Antigravity CLI setup
-- **launcher** (shell): navigate categories with arrow keys
-- **clock** (shell): customize date and calendar actions
-- **bar** (shell): add configurable calendar widget
-- **settings** (shell): use bar mark in control center
-- **panel** (shell): close quick panel on outside click
-- **bar** (shell): configure workspace count and labels
-- **settings** (shell): use sudo askpass for privileged SDDM actions
-- **install** (installer): retire first-boot config after it runs
-- **install** (installer): honour fullwipe and never chainload another disk's Windows EFI
-- **install** (installer): enable sddm in the target chroot
-
-### Other
-
-- (shell): Fix SDDM lockscreen theme apply flow
-
-## 0.0.4 - 2026-11-15
-
-### Added
-
-- **plymouth** (core): add a live-media switch for the boot bar
-- **ai** (core): add coding agents and default tool selection
-- **plymouth** (core): install the calibration helper on migration
-- **plymouth** (core): keep the boot bar moving on slower machines
-- **plymouth** (core): sync progress bar to measured boot time after unlock
-- **plymouth** (core): slower spinner/progress, password field under logo, red highlight on failure
-- **launcher** (core): bind Super+Space to programs menu
-- **plymouth** (core): add Aequalyn Plymouth theme + migration 20261509-1
-- **hypr** (core): start gnome-keyring on session start (autologin support)
-- **ai** (core): add per-user coding agent manager
-- **migration** (core): add 20261509.sh (updater fix, SDDM, default theme, optional lockscreens)
-- **sddm** (core): add 'install' command to download lock-screen pack
-- **update** (core): sync optional SDDM lock screens when opted in
-- **sddm** (core): add aequalyn-sddm helper for theme/autologin/preview
-- **webapp** (core): put web apps in categories of your own, which can be added, renamed and removed
-- **keys** (core): open Applications with Super + Space, as Super + D
-- **themes** (core): add set --no-background to apply a theme's colours and keep the wallpaper
-- **theme** (core): start fresh installs on the Basalt theme, not on wallpaper colours
-- **shell** (shell): add default apps chooser launcher
-- **launcher** (shell): add categorized programs menu
-- **settings** (shell): add Apply button under each lock screen thumbnail
-- **settings** (shell): show Lock Screens if marker OR extra themes present
-- **settings** (shell): add AI tools management page
-- **settings** (shell): conditional Lock Screens page + install button in About
-- **settings** (shell): hide Lock Screens page unless lock screens installed
-- **settings** (shell): add Lock Screens page for SDDM themes, autologin, preview
-- **webapps** (shell): pick a category when adding a web app, filter by category and manage categories in the control center
-- **altscape** (shell): add the Alt + Tab window switcher with twelve layouts, as a plugin with a native Window switcher page and a bar button
-- **plume** (shell): add Plume, your own cursor with trails and halos, as a plugin with a Cursor page and a bar button
-- **shell** (shell): blur the desktop behind full-screen panels in eight styles, with strength, darkness and a theme or neutral colour
-- **atelier** (shell): bring back the picker types and the Theme picker page, with Slices first and its own shape, place and size for each picker
-- **theme** (shell): bring back wallpaper colours, and let you choose whether colours follow the wallpaper and whether a theme brings its wallpapers
-- **theme** (shell): colours come only from themes; remove wallpaper colours and the themes without wallpapers
-- **atelier** (shell): themes bring their own wallpapers, and a wallpaper keeps the theme's colours
-- **atelier** (shell): pick themes and wallpapers from slanted slices, the chosen one large in the middle
-- **installer** (installer): enable gnome-keyring for all users
-- **installer** (installer): ship aequalyn-ai-tool in /usr/local/bin
-- **installer** (installer): set Aequalyn as default SDDM theme
-- **installer** (installer): optional SDDM lock screens with marker
-- **installer** (installer): copy SDDM themes/fonts and aequalyn-sddm to target
-
-### Changed
-
-- **plume** (shell): drop the About tab and logo from the Cursor page
-- **atelier** (shell): remove the other picker types and the Theme picker page
-- **settings** (shell): make each tab when first opened and keep pages with pictures, so they open at once
-
-### Fixed
-
-- **plymouth** (core): make the migration safe to run non-interactively
-- **update** (core): write non-empty lockscreens marker
-- **sddm** (core): write non-empty marker in install command
-- **shell** (core): add a command to restart QuickShell
-- **hypr** (core): let the full-screen panels open and close without Hyprland's fade, which showed the desktop sharp under them
-- **settings** (shell): detach pkexec auth dialog so it isn't hidden behind Settings
-- **bar** (shell): use the active theme accent for the launcher mark
-- **atelier** (shell): show the slices only once their pictures have loaded, so they no longer flash empty or slide in
-- **bar** (shell): draw a picture of the bar when it is shown, also one made while hidden
-- **install** (installer): start the splash bar with the splash on unencrypted installs
-- **install** (installer): actually install the Plymouth theme and calibrated splash
-
-### Documentation
-
-- **launcher** (shell): mention Super + Space next to Super + D
-
-## 0.0.3 - 2026-11-14
-
-### Added
-
-- **keys** (core): open Arranging windows and wallpaper rotation in the control center
-- **settings** (shell): show when the screen turns off, locks and sleeps on a timeline
-- **atelier** (shell): show the real theme picker on its page, and pick its type, shape and place from pictures
-- **settings** (shell): pin the live pictures on the Wallpaper, Theme and Window look pages
-- **settings** (shell): split the Bar and Dock pages into tabs under a live picture of the desktop
-- **settings** (shell): pin a live picture under a page's title while its choices scroll
-- **atelier** (shell): choose the picker's type on the Theme picker page, and switch it with Ctrl+1..7
-- **settings** (shell): open a control center page on a given sub page, and by Atelier's tab names
-- **bar** (shell): open the quick panel from the gear, the control center on right click
-- **bar** (shell): add a quick panel with tiles, brightness, volume and what is playing
-- **settings** (shell): open the control center instead of the old settings panel
-- **settings** (shell): add the control center window with a page for every setting
-- **settings** (shell): add the control center's shared controls and services
-- **atelier** (shell): switch for the theme and wallpaper switcher on the Panel tab
-- **atelier** (shell): open themes and wallpapers in a switcher over the blurred desktop
-- **atelier** (shell): make Showcase the default picker for themes and wallpapers
-- **atelier** (shell): Showcase settings on the Panel tab: position, size, shape and parts
-- **atelier** (shell): Showcase, a carousel picker with cards cut in the bar's end shapes
-- **atelier** (shell): let a queued wallpaper command run a step once it finishes
-- **atelier** (shell): favourites and recently used filters for themes and wallpapers
-
-### Changed
-
-- **settings** (shell): remove the old settings panel, the control center replaced it
-- **atelier** (shell): open control center pages instead of Atelier's own window
-
-### Fixed
-
-- **session** (core): add ~/.local/bin to PATH once, not again on every shell restart
-- **update** (core): read the whole updater before running it, and swap commands in as new files
-- **install** (core): keep the browser picked for web apps across updates
-- **update** (core): ship the updater with Aequalyn so it updates itself, and stop with a clear message when a step fails
-- **install** (core): bring the sample wallpaper only on a first install
-- **install** (core): keep every setting you changed across updates, and save a copy of them first
-- **update** (installer): read the whole updater before running it, and swap commands in as new files
-- **update** (installer): use the updater that keeps settings, updates itself and says where it stopped
-
-### Maintenance
-
-- **atelier** (shell): set the look panes in the control center's style
-- **atelier** (shell): call it Themes and wallpapers where people see it
-
-### Other
-
-- (core): Fix agent skill provisioning into user home
-- (core): Add package install commands and sudo askpass helper
-- (core): Add aequalyn-provision-user to push agent skills
-- (core): Per-monitor workspaces via m~ selectors and bar indexing
-- (core): Per-monitor workspace blocks (omarchy-style)
-- (core): Revert per-monitor workspace move experiments
-- (core): Use closure-captured per-monitor workspace for move
-- (core): Move and follow workspace on same monitor
-- (core): Move windows to same-monitor workspace without following
-- (core): Revert swipe/workspace experiments to original behavior
-- (core): Fix swipe dispatch via hyprctl eval
-- (core): Use directional per-monitor swipe gestures
-- (core): Fix per-monitor swipe via live gesture
-- (core): Per-monitor workspaces and swipe navigation
-- (core): Move windows to workspace without following; dynamic workspaces
-- (core): Tune 3-finger workspace swipe responsiveness
-- (core): Add GitHub to default web apps; support brave-origin/edge/vivaldi/zen; dashboardicons; per-browser WM classes
-- (core): Add YouTube, WhatsApp and Gmail to default web apps
-- (core): Add Webapps support: aequalyn-webapp CLI, hyprland include, installer seeding
-- (core): Screenshots: save every capture to ~/Pictures/Screenshots
-- (core): Fix kitty-open hijacking the default file manager
-- (core): Launch GUI installer directly instead of inside kitty
-- (core): Resolve default terminal/browser/file manager from XDG defaults in Hyprland keybinds
-- (core): Add file manager support to default apps helper
-- (core): Add aequalyn-default-apps helper for Default apps settings
-- (core): Remove Omarchy references from code and docs
-- (core): Switch default file manager to Nautilus; make install.sh preserve user Hyprland/wallpaper/theme by default
-- (core): Switch default file manager to nautilus; remove doannc2212 credit; add license section
-- (core): Add GPL-3.0 license
-- (shell): Add GUI package store page
-- (shell): Add references to skill
-- (shell): Add agents/skills for Aequalyn shell
-- (shell): Clean up debug; per-monitor workspaces
-- (shell): Fix workspace number display (use delegate index)
-- (shell): Show per-monitor workspace index in bar
-- (shell): Show per-monitor workspace numbers in bar
-- (shell): Use toplevels for workspace activity
-- (shell): Per-monitor active workspace indicators
-- (shell): Per-monitor workspace indicators
-- (shell): Show only active/non-empty workspaces
-- (shell): Show all 10 workspace indicators per bar
-- (shell): Add toggle to show web apps in dock
-- (shell): Webapps: install missing browsers, dashboardicons note, launcher/dock icons for webapps
-- (shell): Update web apps docs for new default apps
-- (shell): Dock: resolve webapp icons from the user's local icon dirs
-- (shell): Add Web apps page to Settings and document it in README
-- (shell): Settings: screenshot shortcuts also save a file
-- (shell): Make Bluetooth connect robust: auto-pair/connect and recover stuck pairings
-- (shell): Send notification when a default app is changed
-- (shell): Reload Hyprland when default terminal/browser/file manager changes
-- (shell): Add file manager to Default apps settings
-- (shell): Clean up debug logging in Default apps
-- (shell): Add Default apps section to Settings
-- (shell): Remove Omarchy references from code and comments
-- (shell): Add license section to README
-- (shell): Add GPL-3.0 license
-- (installer): Make shell updates robust against local changes
-- (installer): Fix agent skill provisioning during install and update
-- (installer): Mention GitHub in seeded web apps list
-- (installer): Update seeded web apps list in installer
-- (installer): Wire Web apps into installer: seed toggle and browser default
-- (installer): Online installs: build the pacman keyring before pacstrap
-- (installer): Installer: 2 GiB ESP, scrollable log, working reboot, less UI jank
-- (installer): Move Finish page inside StackLayout so it displays as step 6
-- (installer): Fix QML installer: close stdin to tee so apply runs; stream progress to Finish page
-- (installer): Add --simulate mode for safe install testing
-- (installer): Recover display env when run under plain sudo
-- (installer): Convert installer to QML with interactive timezone globe
-- (installer): Add GPL-3.0 license
-
-## 0.0.2 - 2026-11-13
-
-### Added
-
-- **layouts** (core): a click on a small window of a Focus layout makes it the main one
-- **layouts** (core): light up both windows of a swap, as in Tableau
-- **layouts** (core): outline settings for windows on Aequalyn's layouts, as in Tableau
-- **layouts** (core): set the resize keys' step, and let the layout notification be turned off
-- **layouts** (core): add Tableau's layout keys: picker, swap and focus by position, Alt+Tab, resize steps
-- **install** (core): add --skip-hypr to preserve user's hyprland config on updates
-- **bar** (shell): open the Bluetooth popup with qs ipc call bar bluetooth
-- **bar** (shell): Bluetooth popup with remembered and nearby devices, like the Wi-Fi one
-- **atelier** (shell): swap flash switch on the Layouts tab
-- **atelier** (shell): outline and other-windows choices on the Layouts tab
-- **atelier** (shell): resize step and layout notification switch on the Layouts tab
-- **monitors** (shell): open the display manager on the screen you're on
-- **monitors** (shell): add a brightness slider for built-in screens to the display manager
-- **bar** (shell): set region limits as a share of the bar so they match on every screen
-- **bar** (shell): give each region a fixed 600px before it scrolls by default
-- **bar** (shell): size each region by its widgets and scroll only past a width you can set
-- **install** (installer): add offline pacman keyring/db sync unit for offline installs
-- **aequalyn-update** (installer): skip .config/hypr when re-applying dotfiles
-- **installer** (installer): make aequalyn-update work out of the box
-- **installer** (installer): add aequalyn-update to pull + re-apply dotfiles
-- (installer): support legacy bios on full disk installs
-- (installer): start the desktop on tty1 after login
-
-### Changed
-
-- **bar** (shell): split the bar's widgets into one file each with shared regions and slots
-
-### Fixed
-
-- **install** (core): keep the colours generated from the wallpaper across updates
-- **install** (core): copy the shell without its .git and swap it in only once the copy is complete
-- **update** (core): keep Aequalyn's own layout modules current on update
-- **install** (core): do not leave aequalyn-install.desktop on installed targets (issue 1)
-- **session** (core): make the QuickShell config start reliably
-- **settings** (shell): check both clones for updates and run the update in a terminal
-- **bluetooth** (shell): connect a newly paired device once pairing finishes, and list remembered and nearby devices
-- **bar** (shell): start a full right region at its end after the bar loads
-- **bar** (shell): scroll full regions with the mouse wheel and keep where you scrolled to
-- **bar** (shell): draw no shapes for widgets scrolled out of their region
-- **bar** (shell): read the wifi network from the device state so it never shows disconnected while connected
-- **bar** (shell): never leave a widget drag stuck when its slot goes away or a popup takes the pointer
-- **bar** (shell): keep right and center widgets against their side instead of leaving a gap
-- **docks** (shell): stop the icon binding loop logged for every dock app at startup
-- **bar** (shell): hide an empty system tray and unknown widgets instead of leaving blank shapes
-- **bar** (shell): open the wifi and power profile popups only on the screen they were clicked on
-- **bar** (shell): show the bluetooth tooltip instead of clipping it at the bar's edge
-- **bar** (shell): show the window title right after the shell starts
-- **bar** (shell): keep island widgets clear of notched and slanted ends
-- **bar** (shell): give missing look settings their defaults instead of turning them off
-- **settings** (shell): write settings.json atomically so the watcher never reads it half-written
-- **bar** (shell): finish widget drags cleanly and drop them where the pointer is
-- **bar** (shell): hide the slot and shape of widgets with nothing to show
-- **bar** (shell): draw isles and pebbles again by letting the decor measure each widget slot
-- **docks** (shell): stop blurring the area around the dock
-- **docks** (shell): show app icons in the dock and app picker after installing new apps
-- **aequalyn-update** (installer): force-reset untracked tree + sudo git on root-owned AQ_ROOT
-- **install** (installer): 2 GB EFI/boot partition, editor choice, NextCloud hidden, SDDM autologin
-- **apply** (installer): source aequalyn-detect --shell instead of parsing %q output
-- **limine** (installer): publish snapshots during install
-- **limine** (installer): let limine-entry-tool own the boot menu
-- (installer): report the failing line when an install breaks
-- (installer): always give limine a boot entry for the installed kernel
-- (installer): write os-release without the symlink loop that stopped setup
-- (installer): draw installer prompts on the terminal so gum cannot crash
-- (installer): improve installer robustness and unattended flow
-
-### Documentation
-
-- (core): add Security.md with security concerns
-- (core): describe the SDDM live boot flow
-- **settings** (shell): list the layout keys in the shortcuts
-
-### Other
-
-- (core): Preserve wallpaper and theme selection across updates
-- (core): Ignore shell/ (own repository)
-- (shell): Add CPU power profile selector to battery icon
-- (shell): Fix Atelier inheriting the shared theme as a plugin
-- (shell): Use shared plugin registry and clean up settings
-- (shell): Modularize shell into plugins and add settings updates section
-- (shell): Remove bar widget when dragged off the bar
-- (shell): Add padding/spacing between bar widgets to avoid overlap
-- (shell): Drag bar widgets between sections on the bar
-- (shell): Ensure Bluetooth devices are remembered (trust/pair on connect)
-- (shell): Fix Top Bar plugin section overflow in settings arranger
-- (shell): Run screenshot via execDetached
-- (shell): Make screenshot button retriggerable
-- (shell): Fix Wi-Fi popup window reference and positioning
-- (shell): Add Escape to dismiss Wi-Fi popup
-- (shell): Sync Wi-Fi popup visibility across screens
-- (shell): Fix Wi-Fi popup anchoring and dismiss
-- (shell): Add Wi-Fi selector popup and settings tab
-- (installer): Treat shell/ as a live git clone during update
-- (installer): Fetch latest aequalyn-shell during update
-- (installer): Restart the shell after update
-
-## 0.0.1 - 2026-11-12
-
-### Added
-
-- **install** (core): resolve shell and themes from sibling repos or GitHub
-- **layouts** (core): add aequalyn-layout for per-workspace layouts
-- **layouts** (core): add layout catalogue for the picker
-- **layouts** (core): register layouts in Hyprland with promote, swap and resize
-- **layouts** (core): add geometry for 33 window layouts
-- **config** (core): add wallpaper, palette, atelier, layout and bar look settings and keybinds
-- **session** (core): restore wallpaper mode at login
-- **theme** (core): add scheme, contrast and auto light/dark to aequalyn-theme
-- **wallpaper** (core): add rotation modes, transitions, live and painted wallpapers
-- **themes** (core): add folder themes with Omarchy colors.toml support
-- (core): add aequalyn dispatcher command
-- (core): add aequalyn-settings for jq access to settings.json
-- (core): add default wallpaper
-- **settings** (core): export and import settings
-- (core): add hardware detection, temperature and bluetooth audio
-- (core): add screenshot, screen recording and snapshot commands
-- **hypr** (core): apply settings, idle and screen power to Hyprland
-- **hypr** (core): add look, colours, clipboard, idle and lock configs
-- **palette** (core): apply and repaint the palette across apps
-- **config** (core): add terminal, launcher, toolkit and btop configs
-- **palette** (core): generate colours for every app with matugen
-- **atelier** (shell): add Atelier for themes, wallpapers, layouts, bar and docks
-- **atelier** (shell): add docks tab
-- **atelier** (shell): add bar tab with shapes, looks and ensembles
-- **atelier** (shell): add style tiles, stage and shared part editor
-- **docks** (shell): add up to 16 docks styled with the bar or on their own
-- **bar** (shell): paint shaped bars behind the widgets
-- **atelier** (shell): open as docked panel, pop-out window or full screen
-- **atelier** (shell): add layouts pane with per-workspace picker and Super+L cycle
-- **atelier** (shell): add rotation and palette panes
-- **atelier** (shell): add wallpaper service with tick and workspace follow
-- **atelier** (shell): add grid, carousel, filmstrip, radial, list and spotlight layouts
-- **atelier** (shell): add controls, cards and palette mock
-- **theme** (shell): add folder themes, live preview palette and theme IPC
-- **settings** (shell): add wallpaper, palette, atelier and bar look sections
-- **style** (shell): add Aequalyn looks in five families and ensembles
-- **style** (shell): add the painter shared by the bar and docks
-- **power** (shell): add power menu
-- **monitors** (shell): add display manager
-- **bluetooth** (shell): add bluetooth service
-- **idle** (shell): add caffeine idle inhibitor
-- **clipboard** (shell): add clipboard history
-- **osd** (shell): add volume and brightness OSD
-- **notifications** (shell): add notification popups
-- **launcher** (shell): add app launcher
-- **bar** (shell): add clock and system info
-- **theme** (shell): add curated palettes and wallpaper colour generation
-- (installer): add repair tool
-- (installer): add guided installer
-- (installer): add install.toml and the apply library
-- (installer): detect hardware
-
-### Fixed
-
-- (installer): release the disk before wiping it for a full install
-
-### Documentation
-
-- (core): document repositories, Atelier, wallpapers and layouts
-- (core): add notes on the Quickshell base
-- (shell): add README with Atelier, bar and docks screenshots
-- (installer): add README
-
-### Maintenance
-
-- **layouts** (core): check every layout for 1 to 12 windows
-- (core): add gitignore and version
-- **style** (shell): check every look, ensemble and bar shape
-- (shell): add gitignore
-- (installer): add gitignore
+## Unreleased
+
+1 commit, 2026-12-09.
+
+### Features (1)
+
+- 2026-12-09  core: feat(version): version every publish as A.B.C.D-N from its commit types, with the history read as the versions it would have shipped as
+
+## 0.0.133.1  ·  2026-12-09
+
+8 commits, 2026-12-08 to 2026-12-09.
+
+### Bug fixes (5)
+
+- 2026-12-09  shell: fix(layouts): keep the workspace row inside the page so the layouts grid and its settings are no longer cut off
+- 2026-12-08  installer: fix(i18n): show the missing-manual message in the chosen language
+- 2026-12-08  installer: fix(ui): let the installer's step bar fit its window and grow each step to its description
+- 2026-12-08  installer: fix(i18n): size the installer's row labels for the longest of the five languages so none is cut
+- 2026-12-08  shell: fix(ui): give the Control Center and Store lists one width for every language and center their names without icons
+
+### Small changes (3)
+
+- 2026-12-09  shell: style(settings): widen text fields to fit their placeholder in every language
+- 2026-12-08  installer: docs(install): describe how every language fits the wizard
+- 2026-12-08  shell: docs(i18n): describe the one-width centered side lists
+
+## 0.0.133.0  ·  2026-12-08
+
+1 commit, 2026-12-08.
+
+### Features (1)
+
+- 2026-12-08  shell: feat(i18n): add Tr.every to read a text in all five languages
+
+## 0.0.132.1  ·  2026-12-08
+
+4 commits, 2026-12-08.
+
+### Bug fixes (3)
+
+- 2026-12-08  shell: fix(i18n): translate the lock screen style description on the Sleep page
+- 2026-12-08  shell: fix(ui): widen the Control Center and Store side lists to fit their longest name in every category
+- 2026-12-08  shell: fix(ui): keep button and header labels inside their boxes in every language
+
+### Small changes (1)
+
+- 2026-12-08  shell: docs(i18n): describe how buttons and side lists fit every language
+
+## 0.0.132.0  ·  2026-12-08
+
+40 commits, 2026-12-08.
+
+### Features (30)
+
+- 2026-12-08  shell: feat(i18n): translate the counts and page ranges over lists
+- 2026-12-08  shell: feat(i18n): translate the Control Center greeting and the Home tile counts
+- 2026-12-08  shell: feat(i18n): translate the power menu's title and key hints
+- 2026-12-08  shell: feat(i18n): translate texts that start with an icon by looking up their words
+- 2026-12-08  shell: feat(i18n): translate the Store's lists, sentences and app blurbs and fit its side list
+- 2026-12-08  shell: feat(i18n): translate the bar quick panels, their counts and their section labels
+- 2026-12-08  shell: feat(i18n): write dates, day and month names in the desktop's language
+- 2026-12-08  shell: feat(i18n): translate the plugin descriptions, the remaining tabs and the look badges
+- 2026-12-08  shell: feat(i18n): translate the short lowercase labels the panels show
+- 2026-12-08  shell: feat(i18n): translate the plugin names, bar and dock looks and backdrop styles
+- 2026-12-08  shell: feat(i18n): translate key hints, screensaver scenes, the root approval window and the small plugins
+- 2026-12-08  shell: feat(i18n): translate the manual
+- 2026-12-08  shell: feat(i18n): translate the Atelier theme and wallpaper picker
+- 2026-12-08  shell: feat(i18n): translate the install menu and the gaming console
+- 2026-12-08  shell: feat(i18n): translate the Altscape window switcher
+- 2026-12-08  shell: feat(i18n): translate Clipscape and the clipboard history
+- 2026-12-08  shell: feat(i18n): translate the Aequalyn FM file manager
+- 2026-12-08  shell: feat(i18n): translate the Plume cursor designer
+- 2026-12-08  shell: feat(i18n): translate the Showcase plugin
+- 2026-12-08  shell: feat(i18n): translate the Media plugin
+- 2026-12-08  shell: feat(i18n): translate the Store
+- 2026-12-08  site: feat(i18n): build the site in English, Romanian, Dutch, French and Spanish with a language switcher in the bar
+- 2026-12-08  shell: feat(i18n): translate the bar, its quick panels and the central tools
+- 2026-12-08  shell: feat(i18n): translate the welcome guide, power menu, notifications, launchers and docks
+- 2026-12-08  shell: feat(i18n): show the plugins' texts in the desktop language where a translation exists
+- 2026-12-08  shell: feat(i18n): translate every Control Center page into Romanian, Dutch, French and Spanish
+- 2026-12-08  shell: feat(i18n): show the Control Center, its search and its shared controls in the desktop language
+- 2026-12-08  shell: feat(i18n): add a desktop language setting and a Language page that pick English, Romanian, Dutch, French or Spanish
+- 2026-12-08  installer: feat(i18n): speak English, Romanian, Dutch, French and Spanish in the installer and install the language picked as the system locale
+- 2026-12-08  shell: feat(welcome): open the welcome guide over the shared backdrop like every central panel
+
+### Bug fixes (6)
+
+- 2026-12-08  shell: fix(i18n): keep Arch and Snap as names by giving the Showcase shape and grid option their own labels
+- 2026-12-08  shell: fix(ui): shrink or wrap text so every language fits instead of being cut off
+- 2026-12-08  site: fix(i18n): give the site's scripts their language from a file the Content-Security-Policy allows
+- 2026-12-08  shell: fix(i18n): close the translation around the whole Wi-Fi and Keybinds status texts that span several lines
+- 2026-12-08  shell: fix(watchdog): link the desktop's translations into every plugin sandbox
+- 2026-12-08  shell: fix(wifi): keep what is typed in a network's settings and a picked fixed address while the page refreshes
+
+### Small changes (4)
+
+- 2026-12-08  shell: docs(i18n): describe dates, icon lookups, label clashes and how text fits every language
+- 2026-12-08  shell: docs(i18n): say every plugin is translated now
+- 2026-12-08  shell: docs(i18n): describe the desktop's languages and how to add a translated text
+- 2026-12-08  installer: docs(install): describe the wizard's languages and the locale they install
+
+## 0.0.131.2  ·  2026-12-08
+
+7 commits, 2026-12-08.
+
+### Bug fixes (4)
+
+- 2026-12-08  shell: fix(monitors): turn XWayland zero-scaling on or off when Monitor Manager changes a scale on Hyprland
+- 2026-12-08  core: fix(launch): start Chromium and Electron apps on Wayland above scale 1 so they stay sharp
+- 2026-12-08  shell: fix(settings): save the niri border, gaps and corners changed in Control Center
+- 2026-12-08  core: fix(niri): keep niri's config free of warnings and write user binds niri can load
+
+### Small changes (3)
+
+- 2026-12-08  core: docs(scale): say how apps stay sharp above 1 and that Monitor Manager keeps zero-scaling in step
+- 2026-12-08  installer: docs(install): tell the debug agent the live user's sudo asks for its password
+- 2026-12-08  iso: docs(iso): say the live user's sudo asks for its password, as sudoers.d/live has it
+
+## 0.0.131.1  ·  2026-12-08
+
+3 commits, 2026-12-08.
+
+### Bug fixes (3)
+
+- 2026-12-08  shell: labwc: keep the battery quick menu steady while it reads
+- 2026-12-08  shell: labwc: fix Window decorations page and its controls
+- 2026-12-08  core: labwc: make the Print keybinds run
+
+## 0.0.131.0  ·  2026-12-07
+
+2 commits, 2026-12-07.
+
+### Features (2)
+
+- 2026-12-07  shell: feat(settings): manage system snapshots from Backup
+- 2026-12-07  core: feat(snapshots): add aequalyn-snapshot-manager for Backup
+
+## 0.0.130.1  ·  2026-12-07
+
+4 commits, 2026-12-07.
+
+### Bug fixes (4)
+
+- 2026-12-07  core: fix(sddm): show the session names in the expanded session list
+- 2026-12-07  shell: fix(atelier): lay the saved looks out as five rows of four places
+- 2026-12-07  shell: fix(atelier): keep the looks hint out of the slot grid so saved-look places share the row evenly
+- 2026-12-07  installer: fix(install): use the efi protocol for the Windows Boot Manager entry
+
+## 0.0.130.0  ·  2026-12-07
+
+5 commits, 2026-12-07.
+
+### Features (5)
+
+- 2026-12-07  installer: feat(sessions): hide the bare compositor sessions from the greeter
+- 2026-12-07  core: feat(sddm): arrows and an upward session list on every Aequalyn login screen
+- 2026-12-07  core: feat(sddm): offer only Aequalyn's own sessions in the greeter
+- 2026-12-07  shell: feat(niri): keep fixed numbered workspaces on the bar
+- 2026-12-07  shell: feat(settings): move plugin management from Control Center to Store → Get → Plugins
+
+## 0.0.129.0-1  ·  2026-12-07
+
+1 commit, 2026-12-07.
+
+### Small changes (1)
+
+- 2026-12-07  core: docs(changelog): add the welcome guide on niri and labwc and its key to 0.0.26
+
+## 0.0.129.0  ·  2026-12-07
+
+2 commits, 2026-12-07.
+
+### Features (2)
+
+- 2026-12-07  core: feat(keys): bind Super + Alt + H to the welcome guide on niri and labwc
+- 2026-12-07  shell: feat(welcome): port the welcome guide to niri and labwc, with each compositor's own keys
+
+## 0.0.128.1  ·  2026-12-07
+
+1 commit, 2026-12-07.
+
+### Bug fixes (1)
+
+- 2026-12-07  core: fix(migrations): add Super + Alt + H for the welcome guide to existing installs' keybinds.lua
+
+## 0.0.128.0-1  ·  2026-12-07
+
+1 commit, 2026-12-07.
+
+### Small changes (1)
+
+- 2026-12-07  core: docs(changelog): add 0.0.24, 0.0.25 and 0.0.26 and set the version to 0.0.26
+
+## 0.0.128.0  ·  2026-12-07
+
+8 commits, 2026-12-07.
+
+### Features (6)
+
+- 2026-12-07  shell: feat(store): run several installs at once in tabs of a live panel that can be made small or large again
+- 2026-12-07  shell: feat(notifications): show notification history as a central panel over the blurred desktop with its views as tabs
+- 2026-12-07  shell: feat(watchdog): stream a Store package run's output as it prints with exec-root --stream
+- 2026-12-07  shell: feat(kit): draw the central panels' chips and the Applications menu's categories as one shared tab row
+- 2026-12-07  core: feat(store): add an outdated command and make update-all update only what has a newer commit
+- 2026-12-07  core: feat(store): run the gate's pacman in a pseudo-terminal so its full terminal output reaches the Store
+
+### Bug fixes (2)
+
+- 2026-12-07  shell: fix(store): center the text and placeholder of the Store's text fields and give them a focused look
+- 2026-12-07  shell: fix(store): offer Update all on the Updates page only for what has a newer commit, with a check again button
+
+## 0.0.127.0  ·  2026-12-06
+
+2 commits, 2026-12-06.
+
+### Features (2)
+
+- 2026-12-06  core: feat(plymouth): make the boot splash Horizon, the aequalyn name over waves the boot lights up, with the disk password in the login screens' field
+- 2026-12-06  core: feat(migrations): bring the Horizon boot splash to existing installs, keeping each machine's boot timing
+
+## 0.0.126.1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  core: fix(lock): read the design list whole before checking the chosen design so every hyprlock design locks as itself instead of as Classic
+
+## 0.0.126.0-1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Small changes (1)
+
+- 2026-12-06  shell: docs(store): say every browser's web apps share its sessions and cookies, and that Firefox-based ones open as browser windows
+
+## 0.0.126.0  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Features (3)
+
+- 2026-12-06  core: feat(webapp): open Firefox-based web apps in the browser's own profile so every browser shares its sessions and cookies with its web apps
+- 2026-12-06  shell: feat(store): pick the browser each web app opens in from Store web apps, beside the default browser
+- 2026-12-06  core: feat(webapp): open Chromium web apps in the browser's own profile so they share its sign-ins, and let each web app pick its own browser
+
+## 0.0.125.1  ·  2026-12-06
+
+4 commits, 2026-12-06.
+
+### Bug fixes (4)
+
+- 2026-12-06  core: fix(launch): keep Chromium-based browsers on Wayland below scale 1 with WaylandUiScale so their web apps keep their own window ids
+- 2026-12-06  core: fix(webapp): run each Chromium web app in its own profile seeded with the browser's sign-ins so it keeps its own dock icon under X11 too
+- 2026-12-06  core: fix(webapp): stop passing --class to Chromium so the browser's own windows no longer group under the web app in the dock
+- 2026-12-06  shell: fix(look): drop the note that Aequalyn Dawn follows light themes only, now that it follows every theme
+
+## 0.0.125.0  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Features (3)
+
+- 2026-12-06  core: feat(sddm): give Aequalyn Dawn a night palette like the other login screens and let it follow every theme
+- 2026-12-06  shell: feat(look): follow the theme's colours on the Aequalyn login screens, with a switch on the Login screen page
+- 2026-12-06  core: feat(sddm): give the Aequalyn login screens the desktop theme's colours, kept across updates, and mend the preview's broken lines
+
+## 0.0.124.1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  core: fix(migrations): install the new Aequalyn login screens in the same update that brings them
+
+## 0.0.124.0-1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Small changes (1)
+
+- 2026-12-06  lockscreens: refactor(lockscreens): leave the Aequalyn login screens to Aequalyn itself so a stale copy never replaces them
+
+## 0.0.124.0  ·  2026-12-06
+
+6 commits, 2026-12-06.
+
+### Features (5)
+
+- 2026-12-06  iso: feat(iso): show the new Aequalyn Main login screen in the live session
+- 2026-12-06  core: feat(sddm): rebuild the login screen as Aequalyn Main and add nine animated Aequalyn login screens, each with its own layout
+- 2026-12-06  core: feat(brand): add the ae, ae horizon and aequalyn logos in white on transparent, with square versions for avatars
+- 2026-12-06  site: feat(team): list testing among Trefty's areas
+- 2026-12-06  site: feat(team): list the website among qempexe's areas
+
+### Bug fixes (1)
+
+- 2026-12-06  core: fix(brand): keep only the ae and aequalyn logos, without the lines under the mark
+
+## 0.0.123.1  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Bug fixes (2)
+
+- 2026-12-06  site: fix(news): open every tag as its own news/tag page and show the posts a search brings back
+- 2026-12-06  site: fix(site): give the text pages the same side margins as the Market and docs on every screen
+
+### Small changes (1)
+
+- 2026-12-06  site: refactor(site): take the news tags and search out of the footer
+
+## 0.0.123.0  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Features (2)
+
+- 2026-12-06  site: feat(news): tag every post and search and filter the news by word or tag, from the news page and the footer
+- 2026-12-06  site: feat(team): add Trefty as a member for virtual machines and the core desktop
+
+### Small changes (1)
+
+- 2026-12-06  site: docs(news): write out every post in full and add nine posts on the latest releases
+
+## 0.0.122.1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  site: fix(site): keep the footer's bottom line inside the page width like the rest of the footer
+
+## 0.0.122.0-1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Small changes (1)
+
+- 2026-12-06  site: docs(ci): say the Market's rebuild signal needs its SITE_DISPATCH_TOKEN secret
+
+## 0.0.122.0  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Features (1)
+
+- 2026-12-06  market: feat(ci): tell the website to rebuild when the catalog changes
+
+## 0.0.121.3  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  market: fix(market): restore the Local LLM preview lost when it was re-pinned by hand
+
+## 0.0.121.2-1  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Small changes (3)
+
+- 2026-12-06  site: docs(site): name the themes and wallpapers picker and list every repository to report problems to
+- 2026-12-06  shell: docs(shell): describe the per-session variant trees in the layout and skill
+- 2026-12-06  core: docs: match the keybinds, package lists, shell paths and helper names to the code
+
+## 0.0.121.2  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  pkgs: fix(lists): bundle wlr-randr with labwc and keep the combined desktop list equal to the split lists
+
+## 0.0.121.1-2  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Small changes (1)
+
+- 2026-12-06  pkgs: docs(pkgs): describe the shared and per-session desktop lists
+
+## 0.0.121.1-1  ·  2026-12-05
+
+3 commits, 2026-12-05.
+
+### Small changes (3)
+
+- 2026-12-05  iso: docs(iso): list the VM guest tools among the live session defaults
+- 2026-12-05  installer: docs(install): note the full-disk install and BIOS boot partition on legacy BIOS
+- 2026-12-05  core: docs(vm): describe the guest tools on the live ISO and the BIOS boot partition
+
+## 0.0.121.1  ·  2026-12-05
+
+6 commits, 2026-12-05.
+
+### Bug fixes (4)
+
+- 2026-12-05  installer: fix(install): name the BIOS Boot Partition in one parted argument so its name is kept whole
+- 2026-12-05  installer: fix(install): create the BIOS Boot Partition Limine needs on legacy BIOS
+- 2026-12-05  installer: fix(install): draw the wizard in software inside VirtualBox and VMware
+- 2026-12-05  iso: fix(iso): drop releng's virtualbox-guest-utils-nox for the full guest tools
+
+### Small changes (2)
+
+- 2026-12-05  site: docs(site): present virtual machines as a way to test and the disk install for daily use
+- 2026-12-05  core: docs(vm): recommend the disk install for daily use and state how well each VM runs Aequalyn
+
+## 0.0.121.0  ·  2026-12-05
+
+3 commits, 2026-12-05.
+
+### Features (3)
+
+- 2026-12-05  iso: feat(iso): support the desktop inside VirtualBox and VMware guests
+- 2026-12-05  installer: feat(install): give VMware guests software GL as well
+- 2026-12-05  core: feat(session): render in software inside VirtualBox and VMware
+
+## 0.0.120.1  ·  2026-12-05
+
+4 commits, 2026-12-05.
+
+### Bug fixes (2)
+
+- 2026-12-05  iso: fix(iso): state the ISO's current size of about 8 GiB
+- 2026-12-05  core: fix(update): clone /usr/share/aequalyn back when it is missing and re-apply the desktop
+
+### Small changes (2)
+
+- 2026-12-05  site: docs(site): give the ISO's size as about 8 GiB in five parts and recommend a minimal Arch
+- 2026-12-05  core: docs(install): recommend a minimal Arch and note the automatic VM guest tools
+
+## 0.0.120.0-1  ·  2026-12-05
+
+1 commit, 2026-12-05.
+
+### Small changes (1)
+
+- 2026-12-05  site: docs(site): add a Virtual machines page and link it from the home page
+
+## 0.0.120.0  ·  2026-12-05
+
+7 commits, 2026-12-05.
+
+### Features (5)
+
+- 2026-12-05  iso: feat(iso): keep VM guest utilities in the offline repository
+- 2026-12-05  installer: feat(install): set up VM guest tools inside VirtualBox and VMware
+- 2026-12-05  core: feat(migrations): set up VirtualBox and VMware guests on existing installs
+- 2026-12-05  market: feat(market): re-pin localllm to 234f530 (exec-root needsRoot + backend switching)
+- 2026-12-05  market: feat(market): re-pin localllm to 334a0e5 (works from the Store; preview.png; no undefined install note)
+
+### Bug fixes (1)
+
+- 2026-12-05  shell: fix(watchdog): let an in-process Store plugin's needsRoot ride the gate
+
+### Small changes (1)
+
+- 2026-12-05  core: docs(vm): describe running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation
+
+## 0.0.119.2  ·  2026-12-05
+
+1 commit, 2026-12-05.
+
+### Bug fixes (1)
+
+- 2026-12-05  iso: fix(iso): retry mkarchiso once when pacman removed a damaged package download
+
+## 0.0.119.1  ·  2026-12-04
+
+17 commits, 2026-12-04.
+
+### Bug fixes (12)
+
+- 2026-12-04  installer: perf(install): install NVIDIA's prebuilt open driver, build the initramfs once through Limine and take no snapshots while installing
+- 2026-12-04  installer: perf(install): pre-read the login screens' themes too, each part only while it fits in half the free memory
+- 2026-12-04  site: fix(site): stop the closed phone menu's invisible Market links from catching taps meant for the page
+- 2026-12-04  site: fix(site): open the link or button a picture belongs to instead of enlarging the picture
+- 2026-12-04  site: fix(market): turn the carousel with a finger swipe without taking the tap that ends it
+- 2026-12-04  site: fix(site): close the phone menu on a tap outside it or on one of its links
+- 2026-12-04  site: fix(site): hide the closed theme picker from taps, the keyboard and screen readers
+- 2026-12-04  site: fix(site): give small links a finger-sized tap area on touch screens
+- 2026-12-04  installer: perf(install): build the initramfs once, check package names in one listing, cache fonts in the new system and log each step's elapsed time
+- 2026-12-04  installer: perf(install): read the bundled packages into memory at idle priority while the wizard is filled in
+- 2026-12-04  core: fix(webapp): open web apps from the dock again by keeping Chromium's options off aequalyn-webapp and giving them to its browser
+- 2026-12-04  site: fix(build): take a built-in theme's borderColors from beside its palette too
+
+### Small changes (5)
+
+- 2026-12-04  core: docs(changelog): add the faster NVIDIA, boot image and snapshot-free install to 0.0.23
+- 2026-12-04  core: docs(changelog): add the website's phone fixes to 0.0.23
+- 2026-12-04  core: docs(changelog): add the faster install to 0.0.23
+- 2026-12-04  core: docs(changelog): add web apps opening from the dock again to 0.0.23
+- 2026-12-04  core: docs(changelog): add the border gradient beside a theme's palette to 0.0.23
+
+## 0.0.119.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  core: feat(themes): accept a theme's borderColors beside its palette as well as inside it, the palette's winning
+
+## 0.0.118.1  ·  2026-12-04
+
+2 commits, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  core: fix(update): keep going when no gaming controller reader is running instead of stopping at the shell restart
+
+### Small changes (1)
+
+- 2026-12-04  core: docs(changelog): add the update's controller check fix to 0.0.23
+
+## 0.0.118.0-1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Small changes (1)
+
+- 2026-12-04  core: docs(changelog): add the sessions documentation and the site's Sessions pages to 0.0.23
+
+## 0.0.118.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): add a Sessions section to the home page, fade its hero's compositor through niri, labwc and Gaming every five seconds and update its numbers
+
+## 0.0.117.1-1  ·  2026-12-04
+
+6 commits, 2026-12-04.
+
+### Small changes (6)
+
+- 2026-12-04  site: docs(site): add pages for the sessions, Hyprland, niri, labwc and Aequalyn Gaming and name all three compositors
+- 2026-12-04  installer: docs(readme): say which sessions an install gets and what the compositor option chooses
+- 2026-12-04  shell: docs(shell): describe the three compositor variants and labwc as it ships, and drop the duplicate labwc.md
+- 2026-12-04  shell: docs(dev): name labwc in the build, run and check scripts' usage
+- 2026-12-04  core: docs(sessions): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
+- 2026-12-04  core: docs(changelog): add the signed HTTPS deploy and the site going live on aequalyn.com to 0.0.23
+
+## 0.0.117.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(deploy): ignore spaces and newlines around the deploy key on both ends
+
+## 0.0.117.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(deploy): send the site over HTTPS in signed batches to its own receiver when DEPLOY_KEY is set
+
+## 0.0.116.1-1  ·  2026-12-04
+
+4 commits, 2026-12-04.
+
+### Small changes (4)
+
+- 2026-12-04  site: docs(readme): describe the EasyHost setup and the signed HTTPS deploy
+- 2026-12-04  site: ci(deploy): upload over FTP with TLS through lftp, trying explicit then implicit TLS and refusing plain FTP unless allowed
+- 2026-12-04  core: docs(changelog): add the site's security hardening and its move to aequalyn.com to 0.0.23
+- 2026-12-04  site: refactor(site): move the inline scripts into files so every page runs under a script policy without inline code
+
+## 0.0.116.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(docs): rebuild raw HTML in Markdown from an allow-list, keep only safe link schemes and escape quotes in alt text
+
+## 0.0.116.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): send a Content-Security-Policy, HSTS and cross-origin headers, refuse hidden and source files and redirect www to the bare domain
+
+## 0.0.115.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(api): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
+
+## 0.0.115.0-1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Small changes (1)
+
+- 2026-12-04  site: ci(deploy): pin the FTP upload action to the commit of v4.3.5
+
+## 0.0.115.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): serve the site at aequalyn.com
+
+## 0.0.114.1-1  ·  2026-12-04
+
+3 commits, 2026-12-04.
+
+### Small changes (3)
+
+- 2026-12-04  site: docs(readme): explain how to put the site on EasyHost or any cPanel host and what keeps it secure
+- 2026-12-04  core: docs(changelog): add the media tooltip fix and the Market's site fixes to 0.0.23
+- 2026-12-04  site: docs(readme): describe how the Market's counters count views, copies and hearts
+
+## 0.0.114.1  ·  2026-12-04
+
+4 commits, 2026-12-04.
+
+### Bug fixes (4)
+
+- 2026-12-04  site: fix(market): apply the night and day filter only to themes, check the filters in the address and show No preview for items without one
+- 2026-12-04  site: fix(site): keep the Market's view switcher in the toolbar's last track so its last button is never clipped
+- 2026-12-04  site: fix(build): link community items only to https addresses and keep only hex commits and numeric issues
+- 2026-12-04  site: fix(api): count views and hearts and limit writes per address as well as per cookie, and read the counters under a lock
+
+## 0.0.114.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  shell: feat(aequalynfm): mirror whole app on Move sidebar to left
+
+## 0.0.113.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  shell: fix(media): skip the bar's tooltip calls in the media controls when the bar has none
+
+## 0.0.113.0-1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Small changes (1)
+
+- 2026-12-04  core: docs(changelog): add the bar's notification bell to 0.0.23
+
+## 0.0.113.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  shell: feat(notifications): add a bar bell that counts new notifications and opens its own quick panel in every session
+
+## 0.0.112.3  ·  2026-12-04
+
+2 commits, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  core: fix(floating): size only the windows the floating sweep floats so menus, popups and dialogs keep their own size
+
+### Small changes (1)
+
+- 2026-12-04  core: docs(changelog): start 0.0.23 with menus and popups keeping their own size on floating workspaces
+
+## 0.0.112.2  ·  2026-12-03
+
+7 commits, 2026-12-03.
+
+### Bug fixes (6)
+
+- 2026-12-03  core: fix(pad): give the on-screen keyboard's text to an app's text field through the input method so spaces are typed
+- 2026-12-03  shell: fix(console): show the slot a game or launcher already runs in instead of starting it again
+- 2026-12-03  shell: fix(osk): name B Close and Select Erase in the on-screen keyboard's hints
+- 2026-12-03  core: fix(gaming): open a launcher as a window on its slot, end any copy of it left outside the slots, and on closing end all it started and free the slot
+- 2026-12-03  core: fix(pad): bring the on-screen keyboard up only when A clicks an app's text field, close it with B and erase with Select
+- 2026-12-03  core: fix(update): restart the gaming session's controller reader so an update made from inside the session reaches it at once
+
+### Small changes (1)
+
+- 2026-12-03  core: docs(changelog): add the on-screen keyboard's spaces in apps to 0.0.22
+
+## 0.0.112.1-1  ·  2026-12-03
+
+3 commits, 2026-12-03.
+
+### Small changes (3)
+
+- 2026-12-03  core: docs(readme): describe the launchers' windows and the on-screen keyboard's A, B and Select
+- 2026-12-03  core: docs(changelog): add the launchers' windows and closing, the keyboard's A, B and Select and the controller's restart to 0.0.22
+- 2026-12-03  core: docs(changelog): add the pad's app switching fix to 0.0.22
+
+## 0.0.112.1  ·  2026-12-03
+
+1 commit, 2026-12-03.
+
+### Bug fixes (1)
+
+- 2026-12-03  core: fix(pad): switch apps with the session's own aequalyn-game rather than a system copy that can be an update behind
+
+## 0.0.112.0-1  ·  2026-12-03
+
+1 commit, 2026-12-03.
+
+### Small changes (1)
+
+- 2026-12-03  core: docs(changelog): add the five slots, the apps on the other screen and the controller's pointer over apps to 0.0.22
+
+## 0.0.112.0  ·  2026-12-03
+
+14 commits, 2026-12-03.
+
+### Features (7)
+
+- 2026-12-03  shell: feat(console): list five game slots and the apps open in the Playing tab and add a setting to put the apps on the other screen
+- 2026-12-03  core: feat(pad): drive an app with the controller as a pointer so a click on a text field brings the on-screen keyboard
+- 2026-12-03  core: feat(gaming): run five games or launchers and five apps at once, and open the apps on the other screen when there are two
+- 2026-12-03  core: feat(pad): bring the on-screen keyboard up by itself when an app's text field takes the keyboard and let the controller type and send on it over apps
+- 2026-12-03  core: feat(gaming): add aequalyn-game cycle to focus the next or previous app on the console's workspace
+- 2026-12-03  core: feat(pad): run the terminal's command with A, name the on-screen keyboard's Enter key Send and switch apps with LB and RB
+- 2026-12-03  shell: feat(console): tell the controller when an app has the screen so LB and RB can switch between the apps
+
+### Bug fixes (2)
+
+- 2026-12-03  shell: fix(osk): show the on-screen keyboard at the foot of the screen that has the keyboard, the app's
+- 2026-12-03  shell: fix(console): leave the controller to Steam's Big Picture while it is open and ask again before logging out, restarting or shutting down
+
+### Small changes (5)
+
+- 2026-12-03  shell: test(console): check the hints by the controller's own button names, as the view now writes them
+- 2026-12-03  core: docs(readme): describe the five slots, the apps on the other screen and the controller's pointer over apps
+- 2026-12-03  core: docs(changelog): add the pad's on-screen keyboard for apps' text fields to 0.0.22
+- 2026-12-03  core: docs(changelog): add the Big Picture and shut down safety fix to 0.0.22
+- 2026-12-03  core: docs(changelog): add the terminal's Enter and app switching to 0.0.22
+
+## 0.0.111.1  ·  2026-12-03
+
+8 commits, 2026-12-03.
+
+### Bug fixes (6)
+
+- 2026-12-03  shell: fix(osk): name Start's key Send in the on-screen keyboard's hints
+- 2026-12-03  core: fix(pad): type each button as a whole key so a controller dropping out mid-press can never leave Enter held
+- 2026-12-03  shell: perf(store): keep the installed list and the catalog when an open brings the same answer, so nothing showing them is rebuilt
+- 2026-12-03  shell: fix(console): take the keyboard back when a window that comes up under the console takes it
+- 2026-12-03  core: fix(pad): let go of every key it pressed, type only while the console has the keyboard and bring the on-screen keyboard over its terminal
+- 2026-12-03  core: fix(gaming): make Minecraft full screen whichever launcher starts it
+
+### Small changes (2)
+
+- 2026-12-03  core: docs(changelog): add the pad's whole-key typing to 0.0.22
+- 2026-12-03  core: docs(changelog): add the gaming console fixes to 0.0.22
+
+## 0.0.111.0  ·  2026-12-03
+
+1 commit, 2026-12-03.
+
+### Features (1)
+
+- 2026-12-03  core: feat(gaming): float the console's terminal so the console can put it inside its Settings tab
+
+## 0.0.110.1  ·  2026-12-03
+
+2 commits, 2026-12-03.
+
+### Bug fixes (2)
+
+- 2026-12-03  shell: fix(console): scroll the game slots inside their page and always give Enter to the list of the tab shown
+- 2026-12-03  shell: fix(console): open the terminal inside the Settings tab and share the keyboard with windows on other screens
+
+## 0.0.110.0-1  ·  2026-12-03
+
+1 commit, 2026-12-03.
+
+### Small changes (1)
+
+- 2026-12-03  core: docs(changelog): add the niri and labwc window switcher work to 0.0.22
+
+## 0.0.110.0  ·  2026-12-03
+
+2 commits, 2026-12-03.
+
+### Features (2)
+
+- 2026-12-03  core: feat(niri): leave Alt + Tab to the window switcher's own altscape.kdl, and to niri's switcher when it is off
+- 2026-12-03  core: feat(labwc): bind Alt or Super + Tab to the window switcher from its Shortcut setting, and labwc's own switcher when it is off
+
+## 0.0.109.1  ·  2026-12-03
+
+4 commits, 2026-12-03.
+
+### Bug fixes (4)
+
+- 2026-12-03  core: fix(labwc): keep Keyboard shortcuts edits and run the theme helper from ~/.local/bin whenever rc.xml is rewritten
+- 2026-12-03  shell: fix(niri): keep the window list, focus and urgency current from niri's window events instead of only the first snapshot
+- 2026-12-03  shell: fix(labwc): give every window an id of its own that survives others closing, and list new windows at once
+- 2026-12-03  shell: fix(labwc): run aequalyn-labwc-theme from ~/.local/bin where it is installed, so window and menu colours follow the theme
+
+## 0.0.109.0  ·  2026-12-03
+
+1 commit, 2026-12-03.
+
+### Features (1)
+
+- 2026-12-03  shell: feat(altscape): give niri and labwc Hyprland's full Alt + Tab window switcher, with its twelve layouts, Shift to go back, switch on release and Window switcher page
+
+## 0.0.108.1  ·  2026-12-03
+
+3 commits, 2026-12-03.
+
+### Bug fixes (1)
+
+- 2026-12-03  installer: fix(packages): always install wlr-randr so labwc's Super + O can set the screens
+
+### Small changes (2)
+
+- 2026-12-03  shell: docs(labwc): record that labwc has the full window switcher and what it cannot show there
+- 2026-12-03  core: docs(changelog): add the niri and labwc cursor and Super + O work to 0.0.22
+
+## 0.0.108.0  ·  2026-12-03
+
+7 commits, 2026-12-03.
+
+### Features (5)
+
+- 2026-12-03  shell: feat(plume): bring the full cursor, its trails, halos, shake to find and looks to niri and labwc, the same as on Hyprland
+- 2026-12-03  shell: feat(monitors): give niri and labwc the same Super + O monitor manager and Screens page as Hyprland
+- 2026-12-03  core: feat(pointer): add aequalyn-pointer, which reports the pointer's position on labwc through cursor capture and on niri through libinput anchored by screencopy
+- 2026-12-03  core: feat(cursor): write the cursor theme, size and hiding to niri's and labwc's own config and reload it live
+- 2026-12-03  core: feat(monitors): list, apply live and keep the screens on niri and labwc for the full Super + O manager, restoring labwc's at login
+
+### Small changes (2)
+
+- 2026-12-03  shell: chore(variants): load the new cursor and monitor plugins on niri and labwc and index their pages
+- 2026-12-03  shell: docs(variants): record that niri and labwc now have the cursor effects and live screen changes
+
+## 0.0.107.1  ·  2026-12-03
+
+5 commits, 2026-12-03.
+
+### Bug fixes (3)
+
+- 2026-12-03  core: fix(scale): run Chromium apps through XWayland below scale 1 so they fill their window, and size the title bars to match
+- 2026-12-03  shell: fix(launch): start apps from the launcher, the programs menu and the docks through aequalyn-launch, so a screen below scale 1 no longer shrinks them
+- 2026-12-03  core: fix(scale): start apps the size they were made for and keep X11 apps sharp on a screen scaled below 1
+
+### Small changes (2)
+
+- 2026-12-03  core: docs(changelog): add the Chromium and title bar fixes to 0.0.22
+- 2026-12-03  core: docs(changelog): add the scale fixes to 0.0.22
+
+## 0.0.107.0-1  ·  2026-12-03
+
+2 commits, 2026-12-03.
+
+### Small changes (2)
+
+- 2026-12-03  core: docs(changelog): bring 0.0.22 up to date with the day's work
+- 2026-12-03  site: refactor(site): lead with the aequalyn word mark and the install paths, list the Market as rows and lanes, and flip themes with T and D
+
+## 0.0.107.0  ·  2026-12-03
+
+5 commits, 2026-12-03.
+
+### Features (4)
+
+- 2026-12-03  shell: feat(welcome): add a getting-started guide laid out like the installer, shown at the first login and on Super + Alt + H
+- 2026-12-03  core: feat(keybinds): open the welcome guide with Super + Alt + H
+- 2026-12-03  core: feat(version): number each day of work 0.0.x until the 0.1.0 release, with a changelog of every day
+- 2026-12-03  shell: feat(about): show the version installed instead of a fixed 0.1
+
+### Bug fixes (1)
+
+- 2026-12-03  installer: fix(apply): write 0.0 as the release when the source has no VERSION, as 0.1.0 is not released yet
+
+## 0.0.106.1  ·  2026-12-03
+
+3 commits, 2026-12-03.
+
+### Bug fixes (3)
+
+- 2026-12-03  shell: fix(atelier): load only the slices in sight on niri and labwc too
+- 2026-12-03  shell: fix(atelier): load only the slices in sight, so a folder of hundreds of wallpapers no longer freezes the picker
+- 2026-12-03  core: fix(wallpaper): make still previews as sharp as a live one's frame, one at a time in the background instead of an ImageMagick per picture
+
+## 0.0.106.0  ·  2026-12-03
+
+3 commits, 2026-12-03.
+
+### Features (3)
+
+- 2026-12-03  shell: feat(console): add an Applications tab of up to 30 apps, the battery, the screen settings and each controller's own button hints, with every card the size of a game's
+- 2026-12-03  core: feat(pad): write which controller was pressed last, a PlayStation, an Xbox or another, for the console's button hints
+- 2026-12-03  core: feat(gaming): list Steam and emulators with the launchers and ROMs with the games, hide a launcher's window behind its game, pick the session's screen or mirror it, and open apps with their own icons
+
+## 0.0.105.2  ·  2026-12-02
+
+8 commits, 2026-12-02.
+
+### Bug fixes (8)
+
+- 2026-12-02  shell: fix(docks): make every dock again when the screens change, so the docks come back after a suspend
+- 2026-12-02  shell: fix(lock): show the still frame of a live wallpaper behind the lock screen instead of no wallpaper
+- 2026-12-02  shell: fix(settings): take only a known lock design as the lock style, so an undefined one is no longer saved
+- 2026-12-02  shell: fix(monitors): run the labwc monitor helper from ~/.local/bin, where it is installed
+- 2026-12-02  core: fix(idle): restart swayidle on niri and labwc only when its config changes, keep disabled power toggles off and log each idle step
+- 2026-12-02  core: fix(lock): lock with Classic when the saved lock style names no design, such as an undefined one
+- 2026-12-02  core: fix(logout): stop the live wallpaper before the compositor so mpvpaper no longer crashes at logout
+- 2026-12-02  core: fix(session): skip processes whose environment cannot be read without writing permission errors to the log
+
+## 0.0.105.1-1  ·  2026-12-02
+
+2 commits, 2026-12-02.
+
+### Small changes (2)
+
+- 2026-12-02  core: chore(lock): remove the sleep lock service that was never installed, as the idle daemons already lock before suspend
+- 2026-12-02  core: test(gaming): keep the run without a session off the host's display and its real gamescope
+
+## 0.0.105.1  ·  2026-12-02
+
+4 commits, 2026-12-02.
+
+### Bug fixes (4)
+
+- 2026-12-02  shell: fix(watchdog): keep the shell's videos off the NVIDIA card on hybrid graphics, so the console's live wallpaper no longer breaks suspend
+- 2026-12-02  core: fix(wallpaper): keep live wallpapers off the NVIDIA card on hybrid graphics, so a CUDA client no longer breaks suspend
+- 2026-12-02  core: fix(universal): ask niri or labwc, whichever runs, for the focused app, so Super+C copies in a terminal on niri instead of interrupting it
+- 2026-12-02  core: fix(install): remove a shell's staging copy when it fails to build
+
+## 0.0.105.0  ·  2026-12-02
+
+7 commits, 2026-12-02.
+
+### Features (5)
+
+- 2026-12-02  shell: feat(console): list the launchers on a tab of their own, apart from the games
+- 2026-12-02  shell: feat(console): open a terminal from the settings, and stay away while a launcher hands itself over to its game
+- 2026-12-02  core: feat(gaming): keep a Minecraft launcher's slot from its loader through the game it starts, until the launcher is closed
+- 2026-12-02  core: feat(gaming): list more Minecraft launchers in the console, known by their name whatever their desktop file is called, and the instances of the ones that keep them
+- 2026-12-02  core: feat(gaming): free a game's slot when it is closed before it shows and end what its launcher brings up after, and list Sober, the Minecraft launchers and their instances, and the other game launchers in the console
+
+### Bug fixes (2)
+
+- 2026-12-02  core: fix(gaming): run games in gamescope at the screen's own pixels, whatever its scale, instead of 1280x720 stretched
+- 2026-12-02  shell: fix(console): name the launchers and Minecraft instances it lists and say that X gives up a game that has not shown
+
+## 0.0.104.1  ·  2026-12-02
+
+1 commit, 2026-12-02.
+
+### Bug fixes (1)
+
+- 2026-12-02  core: fix(gaming): keep hypridle off in the gaming session when the shell reloads its settings, so the console no longer suspends overnight
+
+## 0.0.104.0  ·  2026-12-02
+
+1 commit, 2026-12-02.
+
+### Features (1)
+
+- 2026-12-02  core: feat(gaming): list Lutris and Heroic games in the console, start them through their launchers and follow them by their directory
+
+## 0.0.103.1  ·  2026-12-01
+
+18 commits, 2026-12-01.
+
+### Bug fixes (18)
+
+- 2026-12-01  core: fix(wallpaper): leave live wallpapers to the console in the gaming session
+- 2026-12-01  shell: fix(console): play a live wallpaper behind the console
+- 2026-12-01  shell: fix(console): come back when a game's window is gone
+- 2026-12-01  shell: fix(console): come back when a game started from Steam closes and open over a running game with Guide
+- 2026-12-01  core: fix(gaming): follow Steam games by what Steam runs, close all their processes and keep tearing off and Steam's windows out of full screen
+- 2026-12-01  core: fix(session): log how the compositor ended so a drop back to the login screen can be explained
+- 2026-12-01  core: fix(migrations): turn the Store and the screensaver back on where their failed loads turned them off
+- 2026-12-01  shell: fix(console): bring the console back when a game ends
+- 2026-12-01  shell: fix(console): take the screen when a game starts while it is up
+- 2026-12-01  shell: fix(console): name the buttons after the controller in use
+- 2026-12-01  shell: fix(console): show the still frame of a live wallpaper
+- 2026-12-01  shell: fix(console): show the current wallpaper behind the console
+- 2026-12-01  shell: fix(console): keep the console under the settings it opens
+- 2026-12-01  shell: fix(plugins): register the sibling types of plugins loaded by path
+- 2026-12-01  shell: fix(console): say in the shell's log when the gaming session and its console come up
+- 2026-12-01  core: fix(gaming): keep the gaming session from locking and suspending mid-game and its games free of titlebars
+- 2026-12-01  shell: fix(console): show the desktop with a notice when the gaming console cannot load instead of an empty screen
+- 2026-12-01  core: fix(gaming): add the gaming session's packages through aequalyn-add-packages so every update gets them, retried at the next start when offline
+
+## 0.0.103.0  ·  2026-12-01
+
+18 commits, 2026-12-01.
+
+### Features (15)
+
+- 2026-12-01  pkgs: feat(packages): add wtype so the gaming session's on-screen keyboard types on any layout
+- 2026-12-01  shell: feat(console): show an on-screen keyboard for the controller and switch the hints between controller and keyboard as either is used
+- 2026-12-01  core: feat(gaming): add a controller on-screen keyboard and tell the shell whether the controller or a keyboard and mouse is in use
+- 2026-12-01  pkgs: feat(packages): add gamescope and python-evdev for the gaming session
+- 2026-12-01  installer: feat(installer): offer the Aequalyn Gaming session and let its controller type keys in the console
+- 2026-12-01  shell: feat(console): show the gaming session's games, running slots and settings in a full-screen console driven by the controller
+- 2026-12-01  core: feat(gaming): add the Aequalyn Gaming session, a controller console where every game runs in gamescope, two at once on their own workspaces
+- 2026-12-01  core: Add migration 20261201-3: install aequalyn-restore-defaults on existing installs
+- 2026-12-01  core: Add aequalyn-restore-defaults: restore ISO default theme/bar/fonts/style
+- 2026-12-01  shell: feat(screensaver): show one of 30 looping ae and aequalyn scenes after the computer is left alone
+- 2026-12-01  core: feat(screensaver): turn the screensaver on for new and existing installs
+- 2026-12-01  shell: feat(store): show every install and removal live in a panel that can answer its questions
+- 2026-12-01  shell: feat(snap): free the windows from their layout with a first choice in Super + G's list
+- 2026-12-01  shell: feat(look): offer the ae, aequalyn and Arch Linux logos and the logo below in the Fastfetch gallery
+- 2026-12-01  core: feat(fastfetch): sort the logos into ae, aequalyn and Arch Linux, drop the pictures and add the logo below the details
+
+### Bug fixes (3)
+
+- 2026-12-01  shell: fix(build): start the shared theme from the theme the user had picked instead of resetting it to basalt on the first update
+- 2026-12-01  shell: fix(build): correct relative path for shared wallpaper-theme.json symlink
+- 2026-12-01  core: fix(install): don't clobber shared-state symlinks; handle dangling symlinks
+
+## 0.0.102.1  ·  2026-12-01
+
+4 commits, 2026-12-01.
+
+### Bug fixes (4)
+
+- 2026-12-01  shell: fix(build): recreate shared state files not owned by the user
+- 2026-12-01  installer: fix(installer): repair shared theme links and gparted launcher
+- 2026-12-01  shell: fix(build): use relative links for shared theme/wallpaper state
+- 2026-12-01  core: fix(install): make theme state shared and gparted launcher portable
+
+## 0.0.102.0  ·  2026-12-01
+
+2 commits, 2026-12-01.
+
+### Features (2)
+
+- 2026-12-01  core: feat(migration): install yay-bin on existing installs
+- 2026-12-01  installer: feat(install): ship and install yay-bin during setup for Store AUR route
+
+## 0.0.101.1  ·  2026-12-01
+
+4 commits, 2026-12-01.
+
+### Bug fixes (3)
+
+- 2026-12-01  core: fix(update): only restart the invoking user session
+- 2026-12-01  iso: fix(iso): ship /opt/aequalyn as a git clone
+- 2026-12-01  pkgs: fix(pkgbuild): ship /usr/share/aequalyn as a git clone
+
+### Small changes (1)
+
+- 2026-12-01  core: docs(security): note yay-bin is shipped and installed by default
+
+## 0.0.101.0  ·  2026-12-01
+
+3 commits, 2026-12-01.
+
+### Features (3)
+
+- 2026-12-01  iso: feat(iso): include gparted and xorg-xhost on the live ISO
+- 2026-12-01  pkgs: feat(packages): add gparted and xorg-xhost
+- 2026-12-01  core: feat(gparted): add root GUI launcher for GParted
+
+## 0.0.100.1  ·  2026-12-01
+
+4 commits, 2026-12-01.
+
+### Bug fixes (4)
+
+- 2026-12-01  shell: fix(watchdog): keep the shell with its actual desktop session
+- 2026-12-01  core: fix(session): stop the real compositor on logout
+- 2026-12-01  shell: fix(build): key shared-state links on final dest, not staging dir
+- 2026-12-01  core: fix(install): preserve user files across staged shell swap without cp same-file
+
+## 0.0.100.0  ·  2026-12-01
+
+3 commits, 2026-12-01.
+
+### Features (3)
+
+- 2026-12-01  iso: feat(labwc): wire labwc variant into ISO
+- 2026-12-01  installer: feat(labwc): wire labwc variant into installer
+- 2026-12-01  pkgs: feat(labwc): compositor-labwc package set (labwc, libinput, swayidle, wlsunset, wtype)
+
+## 0.0.99.0  ·  2026-12-01
+
+1 commit, 2026-12-01.
+
+### Features (1)
+
+- 2026-12-01  shell: feat(labwc): choose monitor for screen recording
+
+## 0.0.98.2  ·  2026-12-01
+
+1 commit, 2026-12-01.
+
+### Bug fixes (1)
+
+- 2026-12-01  core: fix(record): capture monitors directly on labwc
+
+## 0.0.98.1  ·  2026-11-30
+
+1 commit, 2026-11-30.
+
+### Bug fixes (1)
+
+- 2026-11-30  shell: fix: keep theme and wallpaper state in sync across sessions
+
+## 0.0.98.0  ·  2026-11-30
+
+8 commits, 2026-11-30.
+
+### Features (4)
+
+- 2026-11-30  shell: feat(labwc): edit keybinds from the control center
+- 2026-11-30  core: labwc: install the gesture helper and drive workspaces through ext-workspace-v1
+- 2026-11-30  core: wire labwc into installer and updates
+- 2026-11-30  shell: feat(labwc): bring the Fastfetch page and the eduroam sign-in to the labwc variant
+
+### Bug fixes (4)
+
+- 2026-11-30  shell: fix(labwc): show rc.xml keybinds in the control center
+- 2026-11-30  shell: fix(labwc): read and switch workspaces through ext-workspace-v1
+- 2026-11-30  core: labwc: kill foreign quickshell shells so extra bars don't accumulate
+- 2026-11-30  shell: fix(look): show Fastfetch's logos crisper in the gallery
+
+## 0.0.97.1  ·  2026-11-30
+
+3 commits, 2026-11-30.
+
+### Bug fixes (2)
+
+- 2026-11-30  core: fix(fastfetch): draw the logos cleanly from the mark's own shape, as dots, pixels or solid blocks
+- 2026-11-30  shell: labwc: ContextMenu editor + labwcCfg persistence fix (setIn now persists)
+
+### Small changes (1)
+
+- 2026-11-30  shell: labwc: context menu editor inserts new items at top; reactive ctxItems
+
+## 0.0.97.0  ·  2026-11-30
+
+3 commits, 2026-11-30.
+
+### Features (3)
+
+- 2026-11-30  shell: labwc: Context menu editor page (reorder/add/remove/edit + regenerate menu.xml)
+- 2026-11-30  core: aequalyn-labwc-apply generates menu.xml from labwc.contextMenu (configurable context menu)
+- 2026-11-30  core: labwc: delegate themerc/themerc-override to aequalyn-labwc-theme; add menu+window fonts to rc.xml
+
+## 0.0.96.1  ·  2026-11-30
+
+1 commit, 2026-11-30.
+
+### Bug fixes (1)
+
+- 2026-11-30  shell: labwc: bar LayoutsButton shows Floating instead of Scrolling
+
+## 0.0.96.0-1  ·  2026-11-30
+
+1 commit, 2026-11-30.
+
+### Small changes (1)
+
+- 2026-11-30  shell: labwc.md: document touchpad gesture runtime requirements
+
+## 0.0.96.0  ·  2026-11-30
+
+4 commits, 2026-11-30.
+
+### Features (4)
+
+- 2026-11-30  core: migration 20261130-2: install labwc + libinput, add users to input group
+- 2026-11-30  core: labwc variant helpers + compositor/session updates
+- 2026-11-30  shell: Port labwc variant (standalone); add runtime reqs + window-decor editor + gestures + universal clipboard
+- 2026-11-30  market: feat(market): approve plugin localllm at a443506efcef (#10)
+
+## 0.0.95.1  ·  2026-11-30
+
+3 commits, 2026-11-30.
+
+### Bug fixes (3)
+
+- 2026-11-30  shell: fix(look): open Fastfetch through its launcher so a right-hand logo stays beside the details
+- 2026-11-30  core: fix(fastfetch): keep the logo one column from the details on the left and on the right
+- 2026-11-30  core: fix(fastfetch): keep the logo centred beside the details and draw pictures at their own proportions
+
+## 0.0.95.0  ·  2026-11-30
+
+6 commits, 2026-11-30.
+
+### Features (4)
+
+- 2026-11-30  shell: feat(look): choose Fastfetch's layout, theme colour and gradient in the control center
+- 2026-11-30  core: feat(fastfetch): place the logo left, right or above and colour it in the theme's colours or a gradient
+- 2026-11-30  shell: feat(look): choose Fastfetch's logo and its colour from a gallery in the control center
+- 2026-11-30  core: feat(fastfetch): choose from 37 Aequalyn and Arch Linux logos and keep the choice through updates
+
+### Bug fixes (2)
+
+- 2026-11-30  shell: fix(wifi): join eduroam and other enterprise networks with TTLS, TLS, an anonymous identity and the server's domain
+- 2026-11-30  shell: fix(tools): index the control center pages of every variant
+
+## 0.0.94.1  ·  2026-11-30
+
+5 commits, 2026-11-29 to 2026-11-30.
+
+### Bug fixes (5)
+
+- 2026-11-30  core: Migration: hide niri hotkey overlay on existing installs
+- 2026-11-30  core: Hide niri hotkey overlay manual trigger
+- 2026-11-30  shell: Hide niri hotkey overlay at startup
+- 2026-11-29  iso: fix(iso): limit mksquashfs to 4 processors to avoid OOM
+- 2026-11-29  iso: fix(iso): build NVIDIA 580xx stack in /var/tmp (avoid permission/space issues)
+
+## 0.0.94.0  ·  2026-11-29
+
+5 commits, 2026-11-29.
+
+### Features (5)
+
+- 2026-11-29  iso: feat(iso): build and cache NVIDIA 580xx legacy stack from AUR when missing
+- 2026-11-29  pkgs: feat(gpu): add dkms and 580xx offline deps
+- 2026-11-29  installer: feat(gpu): generation-aware NVIDIA driver selection and nouveau blacklist
+- 2026-11-29  installer: install: enable KillUserProcesses for clean session switches
+- 2026-11-29  core: migration: enable KillUserProcesses for clean session switches
+
+## 0.0.93.1  ·  2026-11-29
+
+3 commits, 2026-11-29.
+
+### Bug fixes (3)
+
+- 2026-11-29  core: fix(session): kill GUI apps left from previous compositor session
+- 2026-11-29  core: fix(awww): start wallpaper daemon per compositor display
+- 2026-11-29  shell: fix(watchdog): replace stale supervisor across compositor/session switches
+
+## 0.0.93.0  ·  2026-11-29
+
+3 commits, 2026-11-29.
+
+### Features (3)
+
+- 2026-11-29  shell: feat: add display scaling controls to Screens page (niri and hyprland)
+- 2026-11-29  shell: feat(niri): make cursor theme selector a collapsible dropdown
+- 2026-11-29  shell: feat(niri): scan installed cursor themes and show a searchable selector in Cursor settings
+
+## 0.0.92.2  ·  2026-11-29
+
+1 commit, 2026-11-29.
+
+### Bug fixes (1)
+
+- 2026-11-29  shell: fix(niri): add missing QtQuick.Layouts import in Cursor settings page
+
+## 0.0.92.1  ·  2026-11-29
+
+8 commits, 2026-11-29.
+
+### Bug fixes (7)
+
+- 2026-11-29  iso: fix(iso): point the Hyprland session at Hyprland itself
+- 2026-11-29  installer: fix(installer): run Hyprland without start-hyprland
+- 2026-11-29  core: fix(compositor): prefer the running compositor over an inherited NIRI_SOCKET
+- 2026-11-29  core: perf(session): start the shell before theme resolution and wallpaper restore
+- 2026-11-29  core: fix(session): launch Hyprland directly instead of start-hyprland
+- 2026-11-29  core: fix(hypr): revert timer deferral in config.reloaded handlers
+- 2026-11-29  core: fix(hypr): avoid re-entrant deadlock in config.reloaded handlers
+
+### Small changes (1)
+
+- 2026-11-29  core: chore(hypr): log Hyprland startup to stdout
+
+## 0.0.92.0  ·  2026-11-29
+
+2 commits, 2026-11-29.
+
+### Features (2)
+
+- 2026-11-29  shell: feat(watchdog): make Always allow this skip the password for a built-in's plain command
+- 2026-11-29  core: feat(gate): let Always allow this run a listed root command without the password
+
+## 0.0.91.1  ·  2026-11-29
+
+4 commits, 2026-11-29.
+
+### Bug fixes (2)
+
+- 2026-11-29  iso: fix(iso): ship complete Aequalyn tree in /opt/aequalyn whitelist
+- 2026-11-29  core: fix(wallpaper): fall back to theme backgrounds when current/theme has none
+
+### Small changes (2)
+
+- 2026-11-29  shell: test: follow the watchdog IPC call shape and the installer helper link loop
+- 2026-11-29  core: test: follow the variant split and aequalyn-qs-ipc in the floating and lock tests
+
+## 0.0.91.0  ·  2026-11-29
+
+2 commits, 2026-11-29.
+
+### Features (2)
+
+- 2026-11-29  shell: feat(niri): label and document the Hyprland-matching niri keys
+- 2026-11-29  core: feat(niri): bind the same shell and window keys as Hyprland
+
+## 0.0.90.1  ·  2026-11-29
+
+6 commits, 2026-11-28 to 2026-11-29.
+
+### Bug fixes (6)
+
+- 2026-11-29  iso: fix(iso): stage the full niri config folder into the skel
+- 2026-11-29  installer: fix(install): stage the Aequalyn tree and niri config, link all shell helpers
+- 2026-11-28  iso: fix(iso): make the installer dock icon and live niri config work
+- 2026-11-28  installer: fix(install): stage the full Aequalyn tree and PATH tools, verify the result
+- 2026-11-28  shell: fix(watchdog): address the active shell over IPC on niri live sessions
+- 2026-11-28  core: fix(shell): pin QS_CONFIG_PATH for variant shells and use a relative niri include
+
+## 0.0.90.0  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Features (1)
+
+- 2026-11-28  pkgs: feat(niri): install swayidle and wlsunset with niri
+
+## 0.0.89.1  ·  2026-11-28
+
+4 commits, 2026-11-28.
+
+### Bug fixes (4)
+
+- 2026-11-28  shell: fix(watchdog): stop Quickshell relaunching crashed shells itself and never load a patched Qt made for an older Qt
+- 2026-11-28  shell: fix(settings): apply the niri power settings through aequalyn-idle-niri
+- 2026-11-28  core: fix(idle): start swayidle on niri with its real config flag and whole quoted commands
+- 2026-11-28  core: fix(dpms): power the monitors off and on through niri in a niri session
+
+## 0.0.89.0  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Features (1)
+
+- 2026-11-28  core: feat(migrations): install swayidle and wlsunset on systems with niri
+
+## 0.0.88.1  ·  2026-11-28
+
+5 commits, 2026-11-28.
+
+### Bug fixes (5)
+
+- 2026-11-28  core: fix(qs-ipc): stop passing a dash as the shell pid while the shell is down
+- 2026-11-28  core: fix(themes): read the running shell variant's theme.conf and reach that shell through aequalyn-qs-ipc
+- 2026-11-28  iso: fix: derive ISO name from live runner and set permissions for new config files
+- 2026-11-28  shell: fix: remove remaining compositor conditionals from the niri variant and fold in watchdog fixes
+- 2026-11-28  core: fix: make the SDDM niri entry actually launch niri and restore niri helpers
+
+## 0.0.88.0  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Features (1)
+
+- 2026-11-28  core: migration: install niri runtime packages on existing systems
+
+## 0.0.87.0-1  ·  2026-11-28
+
+4 commits, 2026-11-28.
+
+### Small changes (4)
+
+- 2026-11-28  github: docs: restore screenshot links after moving docs to common/
+- 2026-11-28  shell: docs: restore screenshot links after moving docs to common/
+- 2026-11-28  core: docs: restore screenshot links after moving docs to common/
+- 2026-11-28  pkgs: refactor: split desktop packages by compositor
+
+## 0.0.87.0  ·  2026-11-28
+
+4 commits, 2026-11-28.
+
+### Features (3)
+
+- 2026-11-28  iso: feat: boot both Aequalyn runners with a build-time default
+- 2026-11-28  installer: feat: install both compositor sets and both session entries
+- 2026-11-28  core: feat: add runner-separated variants and shared theme resolver
+
+### Small changes (1)
+
+- 2026-11-28  shell: refactor: split Hyprland and niri into standalone variant trees
+
+## 0.0.86.1-1  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Small changes (1)
+
+- 2026-11-28  shell: docs(screenshots): show the shell over the Aequalyn wallpaper and theme
+
+## 0.0.86.1  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Bug fixes (1)
+
+- 2026-11-28  site: fix(site): keep every button of the Market's view switcher inside its frame
+
+## 0.0.86.0  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Features (1)
+
+- 2026-11-28  site: feat(site): give every card the Market cards' lean, pointer light and running ring
+
+## 0.0.85.1  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Bug fixes (1)
+
+- 2026-11-28  site: fix(site): spin card rings only while pointed at and move the pointer lights without layout, so hovers keep up with the pointer
+
+## 0.0.85.0-1  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Small changes (1)
+
+- 2026-11-28  site: refactor(site): order the nav, line up every page and the footer, and fold the themes page into the Market
+
+## 0.0.85.0  ·  2026-11-28
+
+6 commits, 2026-11-28.
+
+### Features (3)
+
+- 2026-11-28  site: feat(site): give the feature cards their own accents, icon echoes and a pointer light, and lay the home page's out unevenly
+- 2026-11-28  market: feat(market): require strict new ids named after their repository and reserve Aequalyn's own
+- 2026-11-28  site: feat(community): add a community page with the rules and how to publish and name a repository
+
+### Bug fixes (1)
+
+- 2026-11-28  iso: fix(boot): fill the screen with the theme's colour while GRUB boots instead of a black box
+
+### Small changes (2)
+
+- 2026-11-28  site: docs(site): remove external references
+- 2026-11-28  market: docs(market): remove external references
+
+## 0.0.84.1  ·  2026-11-28
+
+3 commits, 2026-11-28.
+
+### Bug fixes (3)
+
+- 2026-11-28  core: fix(update): install the Wi-Fi password reveal helper on existing installs
+- 2026-11-28  core: fix(keys): bring Super + Ctrl + N to existing installs
+- 2026-11-28  shell: fix(watchdog): stop only the sandbox hosts under this watchdog's own hosts folder
+
+## 0.0.84.0  ·  2026-11-28
+
+3 commits, 2026-11-28.
+
+### Features (3)
+
+- 2026-11-28  shell: feat(quick-panel): add night light, power mode, microphone and airplane tiles, a microphone level and quick actions
+- 2026-11-28  shell: feat(wifi): add per-network settings in the style of KDE and joining hidden networks
+- 2026-11-28  shell: feat(store): show only community plugins on the live ISO
+
+## 0.0.83.0-2  ·  2026-11-28
+
+1 commit, 2026-11-28.
+
+### Small changes (1)
+
+- 2026-11-28  shell: shell: silence startup icon, colour and binding warnings
+
+## 0.0.83.0-1  ·  2026-11-27
+
+1 commit, 2026-11-27.
+
+### Small changes (1)
+
+- 2026-11-27  shell: tests: document the suite and vendor the live-session harness with watchdog restore
+
+## 0.0.83.0  ·  2026-11-27
+
+6 commits, 2026-11-27.
+
+### Features (5)
+
+- 2026-11-27  core: keys: bind Super + Ctrl + N to notification history
+- 2026-11-27  shell: notifications: keep a persistent, grouped history you can re-read and manage
+- 2026-11-27  shell: settings: reach sandboxed plugin stores over IPC (night light, battery guard, breaks, disk watch)
+- 2026-11-27  shell: key hints: enable by default so Super + / has an IPC target
+- 2026-11-27  shell: wifi: support captive portals, eduroam, network details and fast.com speed test
+
+### Small changes (1)
+
+- 2026-11-27  installer: install: ship the Wi-Fi helpers and the pinned password-reveal helper
+
+## 0.0.82.0-2  ·  2026-11-27
+
+1 commit, 2026-11-27.
+
+### Small changes (1)
+
+- 2026-11-27  core: install: link the new Wi-Fi helpers on PATH
+
+## 0.0.82.0-1  ·  2026-11-27
+
+1 commit, 2026-11-27.
+
+### Small changes (1)
+
+- 2026-11-27  iso: docs: document every option of every script
+
+## 0.0.82.0  ·  2026-11-27
+
+8 commits, 2026-11-27.
+
+### Features (5)
+
+- 2026-11-27  iso: add aequalyn-sign-iso: interactive menu to GPG-sign an ISO
+- 2026-11-27  iso: iso-make: write .sha256, offer to split into .00x parts and push to GitHub Releases
+- 2026-11-27  site: contact: add Discord and Reddit community cards
+- 2026-11-27  site: nav: add Discord icon next to GitHub, linking to discord.gg/VwfceB5JbZ
+- 2026-11-27  site: Add click-to-enlarge lightbox for pictures; reword homepage lead
+
+### Small changes (3)
+
+- 2026-11-27  site: docs: add 'Download and re-assemble the ISO' page
+- 2026-11-27  site: docs: don't leak copy-button placeholder into meta description
+- 2026-11-27  core: docs: add git clone command to 'On an existing Arch system'
+
+## 0.0.81.0  ·  2026-11-26
+
+3 commits, 2026-11-26.
+
+### Features (2)
+
+- 2026-11-26  site: feat(news): give every post a page of its own, with its full text from Markdown
+- 2026-11-26  site: feat(theme): dress the backdrop in each theme's blurred wallpaper and its own colours
+
+### Small changes (1)
+
+- 2026-11-26  site: refactor(nav): drop the night and day filter from the theme picker
+
+## 0.0.80.1  ·  2026-11-26
+
+8 commits, 2026-11-26.
+
+### Bug fixes (6)
+
+- 2026-11-26  core: fix(session): lock at once after an automatic login on a disk that is not encrypted
+- 2026-11-26  shell: fix(watchdog): show the staged packages in the root prompt and pin them by sha256
+- 2026-11-26  core: fix(store): install only the package list that was approved, checked by its sha256
+- 2026-11-26  core: fix(migrations): edit each home as its owner so a planted symlink cannot steer a root write
+- 2026-11-26  core: fix(store): refuse package names that pacman would read as options
+- 2026-11-26  shell: fix(batteryGuard): count a charge-limited battery as plugged in
+
+### Small changes (2)
+
+- 2026-11-26  installer: docs(security): note that autologin locks at once without disk encryption
+- 2026-11-26  core: chore(legacy): remove the 20261509 scripts and their installed copies
+
+## 0.0.80.0  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Features (1)
+
+- 2026-11-26  shell: feat(manual): add a Quickshell section and the shortcuts page key
+
+## 0.0.79.1  ·  2026-11-26
+
+6 commits, 2026-11-26.
+
+### Bug fixes (6)
+
+- 2026-11-26  shell: fix(theme): recolour kitty without remote control or building a command from the colours
+- 2026-11-26  shell: fix(watchdog): size the root prompt to its content and the screen so nothing overlaps
+- 2026-11-26  shell: fix(nightLight): put the warm filter back whenever Hyprland reloads its config
+- 2026-11-26  core: fix(webapps): keep web apps off Aequalyn's own Super + Shift keys and move YouTube to U
+- 2026-11-26  core: fix(keybinds): bind Super + F1 to the manual and Super + Alt + K to the shortcuts page
+- 2026-11-26  core: fix(kitty): turn remote control off and recolour open windows by reloading their config
+
+## 0.0.79.0  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Features (1)
+
+- 2026-11-26  site: feat(api): count one copy of an item a day and one rating per IP address
+
+## 0.0.78.1  ·  2026-11-26
+
+4 commits, 2026-11-26.
+
+### Bug fixes (3)
+
+- 2026-11-26  site: fix(theme): keep a theme with only one variant on instead of switching to another
+- 2026-11-26  site: fix(home): send Get the ISO to the build guide while there is no release yet
+- 2026-11-26  site: fix(design): size an icon inside a sentence like the text around it
+
+### Small changes (1)
+
+- 2026-11-26  site: refactor(build): drop every GitHub API lookup, so stars come only from visitors' ratings and the team from site.json
+
+## 0.0.78.0  ·  2026-11-26
+
+2 commits, 2026-11-26.
+
+### Features (2)
+
+- 2026-11-26  site: feat(themes): show each theme's preview with its colours as a small corner square
+- 2026-11-26  site: feat(docs): build the documentation from the repositories' own Markdown, with search
+
+## 0.0.77.1  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Bug fixes (1)
+
+- 2026-11-26  site: fix(themes): name each card on the themes page after its theme, not its collection
+
+## 0.0.77.0-1  ·  2026-11-26
+
+3 commits, 2026-11-26.
+
+### Small changes (3)
+
+- 2026-11-26  site: chore(license): license the site under GPL-3.0 like the rest of Aequalyn
+- 2026-11-26  site: ci(deploy): build the site and upload it to easyhost over FTPS
+- 2026-11-26  site: docs(readme): describe the site and its build
+
+## 0.0.77.0  ·  2026-11-26
+
+6 commits, 2026-11-26.
+
+### Features (6)
+
+- 2026-11-26  site: feat(build): render every page, one page per Market item and the data the scripts read
+- 2026-11-26  site: feat(design): bring the shell's Control Center look and every built-in theme to the site
+- 2026-11-26  site: feat(market): show the Market nine to a page in five views with filters, sorting and star ratings
+- 2026-11-26  site: feat(api): count views, hearts, copies and star ratings, and send contact messages from the host
+- 2026-11-26  site: feat(pages): add the home, themes, news, team, contact, privacy and terms pages
+- 2026-11-26  site: feat(coming-soon): add a standalone coming soon page
+
+## 0.0.76.1  ·  2026-11-26
+
+3 commits, 2026-11-26.
+
+### Bug fixes (3)
+
+- 2026-11-26  iso: fix(iso): always end the live session cleanly so SDDM brings its greeter back
+- 2026-11-26  installer: fix(install): start the tty1 desktop fallback only on a console login
+- 2026-11-26  shell: fix(watchdog): stop with the Hyprland session that started it and replace one left from a log out
+
+## 0.0.76.0-1  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Small changes (1)
+
+- 2026-11-26  shell: test(watchdog): expect a supervisor never to outlive its Hyprland session
+
+## 0.0.76.0  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Features (1)
+
+- 2026-11-26  core: feat(session): start a fresh desktop on log out with autologin on instead of SDDM relogin
+
+## 0.0.75.3  ·  2026-11-26
+
+8 commits, 2026-11-26.
+
+### Bug fixes (8)
+
+- 2026-11-26  core: fix(session): bring the SDDM greeter back after log out instead of a black screen
+- 2026-11-26  core: fix(migrations): keep the tty1 desktop fallback from starting inside SDDM
+- 2026-11-26  iso: fix(iso): start a fresh live desktop on log out instead of SDDM relogin
+- 2026-11-26  installer: fix(install): autologin into the Aequalyn session with SDDM relogin off
+- 2026-11-26  shell: fix(power): log out through aequalyn-logout
+- 2026-11-26  iso: fix(iso): log the live user straight back in after log out
+- 2026-11-26  installer: fix(install): log straight back in after log out when autologin is on
+- 2026-11-26  shell: fix(power): end the login session on log out so SDDM always shows
+
+## 0.0.75.2  ·  2026-11-26
+
+1 commit, 2026-11-26.
+
+### Bug fixes (1)
+
+- 2026-11-26  installer: fix(install): quit when the installer window is closed from outside
+
+## 0.0.75.1  ·  2026-11-25
+
+5 commits, 2026-11-25.
+
+### Bug fixes (5)
+
+- 2026-11-25  iso: fix(build): bring the titlebar plugin's source into the ISO
+- 2026-11-25  shell: fix(launchers): avoid DelegateModel crashes from search row moves
+- 2026-11-25  iso: fix(build): build the titlebar plugin for the ISO's own Hyprland
+- 2026-11-25  installer: fix(install): leave the titlebar plugin to be made for the installed Hyprland
+- 2026-11-25  shell: fix(bar): scroll a full region from anywhere on the bar
+
+## 0.0.75.0  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Features (1)
+
+- 2026-11-25  core: feat(hyprbars): ship the titlebar plugin's source
+
+## 0.0.74.1  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Bug fixes (1)
+
+- 2026-11-25  core: fix(hyprbars): build the titlebar plugin for the Hyprland that is running
+
+## 0.0.74.0-1  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Small changes (1)
+
+- 2026-11-25  market: docs(look): name the glass surface as the shell has it
+
+## 0.0.74.0  ·  2026-11-25
+
+2 commits, 2026-11-25.
+
+### Features (2)
+
+- 2026-11-25  themes: feat(themes): start with the Aequalyn themes and offer the rest in the Store
+- 2026-11-25  iso: feat(live): change themes without asking for the password
+
+## 0.0.73.1  ·  2026-11-25
+
+4 commits, 2026-11-25.
+
+### Bug fixes (4)
+
+- 2026-11-25  iso: fix(build): show every bar widget and keep the package database readable
+- 2026-11-25  installer: fix(install): install every chosen profile's apps and every bar widget
+- 2026-11-25  installer: fix(repair): write files every user can read
+- 2026-11-25  core: fix(store): wear a look's bar and timings through the shell
+
+## 0.0.73.0  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Features (1)
+
+- 2026-11-25  core: feat(themes): leave built-in themes to be installed from the Store
+
+## 0.0.72.1  ·  2026-11-25
+
+2 commits, 2026-11-25.
+
+### Bug fixes (2)
+
+- 2026-11-25  core: fix(pacman): keep the package database readable for every user
+- 2026-11-25  core: fix(bar): turn the ISO's hidden widgets back on
+
+## 0.0.72.0-1  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Small changes (1)
+
+- 2026-11-25  core: test(floating): expect no polling while the snap picker is closed
+
+## 0.0.72.0  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Features (1)
+
+- 2026-11-25  shell: feat(performance): add a lighter desktop that old hardware gets by itself
+
+## 0.0.71.1  ·  2026-11-25
+
+5 commits, 2026-11-25.
+
+### Bug fixes (5)
+
+- 2026-11-25  shell: perf(plume): paint the pointer effects only when they change
+- 2026-11-25  shell: perf(bar): read the system without starting programs and redraw shapes only on change
+- 2026-11-25  shell: fix(snap): ask Hyprland only when needed and keep sorted windows in place over a restart
+- 2026-11-25  shell: fix(store): keep installed built-in themes under Built-in
+- 2026-11-25  shell: fix(looks): wear a published look the same on any desktop
+
+## 0.0.71.0  ·  2026-11-25
+
+9 commits, 2026-11-25.
+
+### Features (6)
+
+- 2026-11-25  shell: feat(watchdog): read Hyprland's workspaces again without a restart
+- 2026-11-25  shell: feat(theme): hand the browsers the whole palette
+- 2026-11-25  core: feat(gate): change themes without asking for the password
+- 2026-11-25  core: feat(browser-theme): colour Firefox and its like from the theme
+- 2026-11-25  core: feat(keyring): open the keyring by itself on an automatic login
+- 2026-11-25  core: feat(packages): add the installer's chosen apps at the first start with internet
+
+### Bug fixes (3)
+
+- 2026-11-25  shell: fix(watchdog): keep the session's file mode and run checked theme changes without asking
+- 2026-11-25  shell: fix(showcase): place the default clock and date above the mark
+- 2026-11-25  core: fix(session): load the titlebar without restarting the shell
+
+## 0.0.70.2  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Bug fixes (1)
+
+- 2026-11-25  core: fix(settings): honour settings that are turned off and leave out effects on old hardware
+
+## 0.0.70.1  ·  2026-11-25
+
+5 commits, 2026-11-25.
+
+### Bug fixes (5)
+
+- 2026-11-25  iso: fix(live): ship the browser colour so login does not ask for the admin password
+- 2026-11-25  installer: fix(gate): find the display without the staged socket and refuse a second installer
+- 2026-11-25  shell: fix(watchdog): keep root requests alive through shell restarts and busy moments
+- 2026-11-25  shell: fix(control-center): let the installer's request outlive the shell and open only once
+- 2026-11-25  core: fix(session): restart the shell at login only after open approval windows are answered
+
+## 0.0.70.0  ·  2026-11-25
+
+20 commits, 2026-11-25.
+
+### Features (16)
+
+- 2026-11-25  themes: feat(themes): move Spectral to the market
+- 2026-11-25  market: feat(market): approve wallpaper spectral at 99d6a7bc3793 (#9)
+- 2026-11-25  market: feat(market): approve theme spectral at 3b67e2005c22 (#8)
+- 2026-11-25  core: feat(hypr): add quick panel keys for the cursor, Showcase and one look everywhere
+- 2026-11-25  shell: feat(follow): let Showcase and the cursor follow the theme, the bar or a dock
+- 2026-11-25  shell: feat(match): keep one look on the bar, docks, Showcase, cursor and text or one per theme
+- 2026-11-25  shell: feat(quick-looks): add panels for the cursor, Showcase and one look everywhere
+- 2026-11-25  themes: feat(themes): add gold, silver, bronze, ruby, emerald and platinum with day variants
+- 2026-11-25  themes: feat(themes): make the metals and stones built in
+- 2026-11-25  themes: feat(artgen): draw gradients in the shades of one metal or stone
+- 2026-11-25  themes: feat(themes): add thirty gradient themes with day variants
+- 2026-11-25  themes: feat(themes): list the themes every installed system has
+- 2026-11-25  installer: feat(install): fetch the built-in themes after installation
+- 2026-11-25  core: feat(themes): link the built-in themes on installed systems
+- 2026-11-25  themes: feat(artgen): draw themes from a gradient of one, two or three colours
+- 2026-11-25  core: feat(fastfetch): show the ae letters beside boxed system information
+
+### Bug fixes (3)
+
+- 2026-11-25  iso: fix(build): prefer Aequalyn's own packages over Arch's
+- 2026-11-25  shell: perf(store): read the themes the system already keeps
+- 2026-11-25  core: perf(themes): list every theme in one pass
+
+### Small changes (1)
+
+- 2026-11-25  shell: refactor(store): drop the special case for Spectral
+
+## 0.0.69.1-1  ·  2026-11-25
+
+8 commits, 2026-11-25.
+
+### Small changes (8)
+
+- 2026-11-25  github: docs(profile): show the desktop and list every repository
+- 2026-11-25  lockscreens: docs(readme): list the Aequalyn login screen
+- 2026-11-25  market: docs(guidelines): name the theme picker
+- 2026-11-25  themes: docs(readme): point at the picker and the market
+- 2026-11-25  pkgs: docs(readme): describe the minimal profile and the foot build
+- 2026-11-25  iso: docs(readme): describe and show the boot menu
+- 2026-11-25  installer: docs(screenshots): retake every page of the installer
+- 2026-11-25  installer: docs(readme): describe the start page and the profiles
+
+## 0.0.69.1  ·  2026-11-25
+
+8 commits, 2026-11-25.
+
+### Bug fixes (6)
+
+- 2026-11-25  shell: fix(lock): keep the name clear of the clock on the classic lock screen
+- 2026-11-25  shell: fix(watchdog): never start a second supervisor beside a busy one
+- 2026-11-25  shell: fix(calculator): move its key to Super + Alt + C
+- 2026-11-25  core: fix(keybinds): move the calculator off the main pane's key
+- 2026-11-25  core: fix(hypr): ship no screens of another machine
+- 2026-11-25  core: fix(migrations): move the calculator's key and drop the shipped screens on existing installs
+
+### Small changes (2)
+
+- 2026-11-25  shell: docs(screenshots): show the desktop as it is now
+- 2026-11-25  shell: docs(readme): describe the shell as it is now
+
+## 0.0.69.0-1  ·  2026-11-25
+
+1 commit, 2026-11-25.
+
+### Small changes (1)
+
+- 2026-11-25  core: docs(readme): describe the core as it is now
+
+## 0.0.69.0  ·  2026-11-24
+
+2 commits, 2026-11-24.
+
+### Features (2)
+
+- 2026-11-24  market: feat(market): approve plugin dev-stats at cbc249c374c0 (#7)
+- 2026-11-24  market: feat(market): review updates and keep an id with its owner
+
+## 0.0.68.1  ·  2026-11-24
+
+2 commits, 2026-11-24.
+
+### Bug fixes (1)
+
+- 2026-11-24  shell: fix(store): show one card for an installed id wherever it came from
+
+### Small changes (1)
+
+- 2026-11-24  market: docs(readme): describe how an update is reviewed
+
+## 0.0.68.0-1  ·  2026-11-24
+
+1 commit, 2026-11-24.
+
+### Small changes (1)
+
+- 2026-11-24  market: docs(guidelines): document a plugin's bar widget
+
+## 0.0.68.0  ·  2026-11-24
+
+2 commits, 2026-11-24.
+
+### Features (2)
+
+- 2026-11-24  shell: feat(bar): give Store plugins their own bar widget
+- 2026-11-24  core: feat(store): check the bar widget a plugin declares
+
+## 0.0.67.1  ·  2026-11-24
+
+2 commits, 2026-11-24.
+
+### Bug fixes (2)
+
+- 2026-11-24  shell: fix(store): keep tiles and the catalog current
+- 2026-11-24  core: fix(store): read the newest catalog and list built apps
+
+## 0.0.67.0-1  ·  2026-11-24
+
+1 commit, 2026-11-24.
+
+### Small changes (1)
+
+- 2026-11-24  core: test(store): cover records, catalog states and apps
+
+## 0.0.67.0  ·  2026-11-24
+
+7 commits, 2026-11-24.
+
+### Features (6)
+
+- 2026-11-24  market: feat(market): approve plugin dev-stats at 9e6586789c21 (#1)
+- 2026-11-24  market: feat(market): approve cursor facet at 57e5ddf99822 (#3)
+- 2026-11-24  market: feat(market): approve look lichen at 472826b4ad68 (#5)
+- 2026-11-24  market: feat(market): approve wallpaper lichen at 295e297efc92 (#4)
+- 2026-11-24  market: feat(market): approve app nudu at 1bd2afabb3fa (#6)
+- 2026-11-24  shell: feat(plume): add heart and spade cursor shapes
+
+### Bug fixes (1)
+
+- 2026-11-24  shell: fix(store): fit the community buttons inside their cards
+
+## 0.0.66.1  ·  2026-11-24
+
+1 commit, 2026-11-24.
+
+### Bug fixes (1)
+
+- 2026-11-24  shell: fix(store): drop what the removed apps left behind
+
+## 0.0.66.0-1  ·  2026-11-24
+
+1 commit, 2026-11-24.
+
+### Small changes (1)
+
+- 2026-11-24  shell: test(shell): follow the new chooser, lock list and core folder
+
+## 0.0.66.0  ·  2026-11-24
+
+14 commits, 2026-11-24.
+
+### Features (9)
+
+- 2026-11-24  market: feat(market): record a preview picture for each item
+- 2026-11-24  shell: feat(store): show approved market items in each community list
+- 2026-11-24  market: feat(market): approve theme lichen at 74c192688886 (#2)
+- 2026-11-24  market: feat(review): review submissions with labels instead of comments
+- 2026-11-24  pkgs: feat(profiles): offer casual and work, and drop the category lists
+- 2026-11-24  iso: feat(boot): give the live boot menus the Aequalyn look
+- 2026-11-24  installer: feat(profiles): choose from eight profiles and scroll in low windows
+- 2026-11-24  core: feat(keybinds): add the quick looks keys
+- 2026-11-24  shell: feat(quick-looks): switch the bar, docks, lock and login screens from a key
+
+### Bug fixes (5)
+
+- 2026-11-24  core: fix(store): update market items only to reviewed commits
+- 2026-11-24  core: fix(store): refuse plugins with broken QML and drop the lint noise
+- 2026-11-24  market: fix(market): key submissions by kind and the id the store installs
+- 2026-11-24  installer: fix(install): never leave an install without its browser
+- 2026-11-24  core: fix(store): check a plugin's scripts and tell same-named items apart
+
+## 0.0.65.1  ·  2026-11-24
+
+4 commits, 2026-11-24.
+
+### Bug fixes (4)
+
+- 2026-11-24  shell: fix(store): install catalog items by kind and name
+- 2026-11-24  shell: fix(plugins): turn community plugins on and off over ipc
+- 2026-11-24  pkgs: fix(nudu): ship the package with its icon
+- 2026-11-24  shell: fix(install-menu): point every choice at a package that exists
+
+## 0.0.65.0  ·  2026-11-24
+
+22 commits, 2026-11-24.
+
+### Features (17)
+
+- 2026-11-24  shell: feat(install-menu): show app icons in the install and remove choosers
+- 2026-11-24  iso: feat(fonts): use the full Aequalyn font on the live login screen
+- 2026-11-24  lockscreens: feat(fonts): use the full Aequalyn font on the login screen
+- 2026-11-24  installer: feat(fonts): install the Aequalyn fonts system-wide
+- 2026-11-24  shell: feat(manual): add the Aequalyn manual
+- 2026-11-24  shell: feat(updates): check themes, package lists, installer and lock screens
+- 2026-11-24  shell: feat(install-menu): open the remove menu over ipc
+- 2026-11-24  shell: feat(fonts): use the chosen fonts across the shell and list every installed font
+- 2026-11-24  shell: feat(plugins): register showcase, manual and fonts
+- 2026-11-24  shell: feat(showcase): add desktop widgets
+- 2026-11-24  core: feat(lock): lock with the chosen screen only and add face unlock on space
+- 2026-11-24  core: feat(update): keep themes, package lists and the installer current
+- 2026-11-24  core: feat(fonts): ship the Aequalyn fonts and use the UI font in titlebars
+- 2026-11-24  core: feat(migrations): bring live fonts to existing installs
+- 2026-11-24  pkgs: feat(foot): reload fonts live and fit proportional fonts
+- 2026-11-24  pkgs: feat(lists): add python-fonttools for the font script
+- 2026-11-24  core: feat(fonts): apply any chosen font across apps and terminals
+
+### Bug fixes (4)
+
+- 2026-11-24  core: fix(migrations): bring the nudu icon to existing installs
+- 2026-11-24  iso: fix(iso): restore the build scripts a merge filled with blank lines
+- 2026-11-24  shell: fix(lock): keep custom lock layouts unlockable
+- 2026-11-24  shell: fix(keybinds): wait for the saved state before syncing binds
+
+### Small changes (1)
+
+- 2026-11-24  shell: docs(style): reword the accent comment
+
+## 0.0.64.2  ·  2026-11-24
+
+2 commits, 2026-11-24.
+
+### Bug fixes (2)
+
+- 2026-11-24  installer: fix(sync): restore the installer the local merge gutted and keep the upstream fixes
+- 2026-11-24  core: fix(sync): restore the core tree the local merge gutted and keep the upstream fixes
+
+## 0.0.64.1  ·  2026-11-23
+
+1 commit, 2026-11-23.
+
+### Bug fixes (1)
+
+- 2026-11-23  core: fix(install): repair syntax errors in install script
+
+## 0.0.64.0  ·  2026-11-23
+
+1 commit, 2026-11-23.
+
+### Features (1)
+
+- 2026-11-23  shell: feat(plume): add new cursor arrow shapes with poker suit icons
+
+## 0.0.63.1  ·  2026-11-23
+
+5 commits, 2026-11-23.
+
+### Bug fixes (5)
+
+- 2026-11-23  iso: fix(iso): resolve leftover merge conflict markers
+- 2026-11-23  shell: fix(bar): show ae logo in apps menu widget
+- 2026-11-23  shell: fix(install-menu): remove app icons from install and remove choosers
+- 2026-11-23  installer: fix(installer): keep browser theme policy readable on target
+- 2026-11-23  iso: fix(iso): ship readable browser policy dirs and theme sync on
+
+## 0.0.63.0  ·  2026-11-23
+
+1 commit, 2026-11-23.
+
+### Features (1)
+
+- 2026-11-23  shell: feat(settings): enable browser theme sync by default
+
+## 0.0.62.2  ·  2026-11-23
+
+10 commits, 2026-11-23.
+
+### Bug fixes (10)
+
+- 2026-11-23  core: fix(browser-theme): publish a policy the browser can actually read
+- 2026-11-23  core: fix(hypr): put ~/.local/bin on Hyprland's PATH
+- 2026-11-23  installer: fix(installer): always provision the watchdog on PATH
+- 2026-11-23  core: fix(install): link the watchdog with a portable relative path
+- 2026-11-23  iso: fix: install live lock PAM stacks and fix aequalyn share modes
+- 2026-11-23  installer: fix: install lock PAM stacks on fresh installs
+- 2026-11-23  core: fix: install lock PAM stacks in migration
+- 2026-11-23  iso: fix: restore shell helper and pacman directory modes
+- 2026-11-23  installer: fix: pin Aequalyn FM and restore pacman dir modes
+- 2026-11-23  core: fix: repair FM launcher, dock pin and pacman permissions
+
+## 0.0.62.1  ·  2026-11-23
+
+2 commits, 2026-11-23.
+
+### Bug fixes (2)
+
+- 2026-11-23  shell: fix(plugins): avoid disabling plugins during config swaps
+- 2026-11-23  core: fix(update): mark quickshell config swaps during updates
+
+## 0.0.62.0-1  ·  2026-11-23
+
+1 commit, 2026-11-23.
+
+### Small changes (1)
+
+- 2026-11-23  shell: test(navigation): cover arrow switching in control center and store
+
+## 0.0.62.0  ·  2026-11-23
+
+1 commit, 2026-11-23.
+
+### Features (1)
+
+- 2026-11-23  shell: feat(navigation): enhance control center and store with arrow list switching
+
+## 0.0.61.0  ·  2026-11-23
+
+4 commits, 2026-11-22 to 2026-11-23.
+
+### Features (2)
+
+- 2026-11-23  shell: feat(installMenu): filter chooser actions by installed state
+- 2026-11-22  core: feat(migrations): add chooser key migrations
+
+### Bug fixes (1)
+
+- 2026-11-23  shell: fix(settings): restore theme and wallpaper keys
+
+### Small changes (1)
+
+- 2026-11-23  shell: test(installMenu): cover installed-state chooser behavior
+
+## 0.0.60.1-1  ·  2026-11-22
+
+3 commits, 2026-11-22.
+
+### Small changes (3)
+
+- 2026-11-22  shell: test(store): add app page regression coverage
+- 2026-11-22  shell: docs(store): document app chooser and metadata
+- 2026-11-22  shell: refactor(store): share compact control center controls
+
+## 0.0.60.1  ·  2026-11-22
+
+6 commits, 2026-11-22.
+
+### Bug fixes (6)
+
+- 2026-11-22  shell: fix(store): finish side navigation wiring
+- 2026-11-22  shell: fix(store): finish search result labels
+- 2026-11-22  shell: fix(store): finish AI app page opener
+- 2026-11-22  shell: fix(store): finish web app icon fallback
+- 2026-11-22  shell: fix(store): finish category chips wiring
+- 2026-11-22  shell: fix(store): use icon policy for installed rows
+
+## 0.0.60.0  ·  2026-11-22
+
+8 commits, 2026-11-22.
+
+### Features (7)
+
+- 2026-11-22  shell: feat(store): show AI apps with app pages
+- 2026-11-22  shell: feat(store): use generated icons and badges everywhere
+- 2026-11-22  shell: feat(store): route package installs and removals through IPC
+- 2026-11-22  shell: feat(store): browse apps by curated categories
+- 2026-11-22  shell: feat(store): fetch app details with validated names
+- 2026-11-22  shell: feat(store): add shared app browser helpers
+- 2026-11-22  shell: feat(store): generate package descriptions and icons
+
+### Small changes (1)
+
+- 2026-11-22  shell: refactor(store): share app card grids
+
+## 0.0.59.1  ·  2026-11-22
+
+4 commits, 2026-11-22.
+
+### Bug fixes (4)
+
+- 2026-11-22  shell: fix(lock): ensure lock plugin loads and clean up debug status
+- 2026-11-22  shell: fix(lock-editor): match preview resolution and element sizes to real lock
+- 2026-11-22  shell: fix(lock): show custom layout elements on real lock screen
+- 2026-11-22  shell: fix(settings): make lock preview follow current wallpaper
+
+## 0.0.59.0  ·  2026-11-22
+
+11 commits, 2026-11-22.
+
+### Features (9)
+
+- 2026-11-22  shell: feat(settings): redesign lock screen editor with palette and larger preview
+- 2026-11-22  shell: feat(lock): add custom lock layout editor with draggable elements
+- 2026-11-22  shell: feat(store): add checked Flatpak and Snap ids
+- 2026-11-22  shell: feat(settings): add live lock screen editor preview with drag handles
+- 2026-11-22  shell: feat(installMenu): add two-list chooser panel
+- 2026-11-22  shell: feat(installOptions): add curated package choices
+- 2026-11-22  shell: feat(store): add deterministic app icon set
+- 2026-11-22  shell: feat(lock): add lock screen editor settings
+- 2026-11-22  core: feat(keybinds): open install and remove choosers
+
+### Bug fixes (2)
+
+- 2026-11-22  shell: fix(settings): show wallpaper in lock screen preview
+- 2026-11-22  shell: fix(settings): repair lock screen editor section in Sleep page
+
+## 0.0.58.1  ·  2026-11-22
+
+1 commit, 2026-11-22.
+
+### Bug fixes (1)
+
+- 2026-11-22  shell: fix(lock): add breathing room to lock style layouts
+
+## 0.0.58.0-1  ·  2026-11-22
+
+1 commit, 2026-11-22.
+
+### Small changes (1)
+
+- 2026-11-22  shell: test(lock): add lock style and settings wiring checks
+
+## 0.0.58.0  ·  2026-11-22
+
+44 commits, 2026-11-22.
+
+### Features (34)
+
+- 2026-11-22  shell: feat(lock): implement legacy lock style layouts in LockView
+- 2026-11-22  shell: feat(lock): wire use24h and lock style settings into lock view
+- 2026-11-22  core: feat(lock): wire Quickshell lock setup, PAM helpers, and idle/sleep integration
+- 2026-11-22  shell: feat(lock): add Aequalyn session lock service with glance unlock
+- 2026-11-22  core: feat(store): prefer checked sources in app info
+- 2026-11-22  core: feat(store): resolve package ids for app pages
+- 2026-11-22  shell: feat(plugins): register install chooser plugin
+- 2026-11-22  installer: feat(installer): offer package profiles for store categories
+- 2026-11-22  pkgs: feat(profiles): add category package lists
+- 2026-11-22  shell: feat(atelier): enhance bar and dock settings with clipboard-style controls
+- 2026-11-22  shell: feat(settings): enhance control center with shared segmented choices
+- 2026-11-22  shell: feat(settings): redesign clipboard settings with control center rows
+- 2026-11-22  shell: Add wallpaper blur to lock screen
+- 2026-11-22  core: Use Aequalyn lock plugin when enabled
+- 2026-11-22  shell: Add minimal Aequalyn lock screen plugin (hyprlock-style)
+- 2026-11-22  shell: Show sudo status message and hide button when wired
+- 2026-11-22  core: Enable hyprlock empty input for Glance face unlock
+- 2026-11-22  shell: Add sudo face auth button to Glance panel
+- 2026-11-22  shell: Port omarchy-glance face unlock widget to Aequalyn bar
+- 2026-11-22  shell: feat(store): rebuild Get pages with stable media previews
+- 2026-11-22  shell: feat(settings): carry plugin preview metadata from manifests
+- 2026-11-22  shell: feat(store): add Installed filter for themes
+- 2026-11-22  shell: feat(store): show theme status as labels instead of top list
+- 2026-11-22  shell: feat(store): theme detail page with preview, colors, readme
+- 2026-11-22  shell: feat(store): view theme README inside the Store
+- 2026-11-22  shell: feat(store): wider previews and open README on click
+- 2026-11-22  shell: feat(store): add video previews for wallpaper cards
+- 2026-11-22  shell: feat(store): larger theme/wallpaper preview thumbnails
+- 2026-11-22  shell: feat(store): compact plugin-style cards for themes/wallpapers
+- 2026-11-22  shell: feat(store): paginate theme/wallpaper catalog 15 per page
+- 2026-11-22  shell: feat(store): filter themes by Built-in/Community label
+- 2026-11-22  shell: feat(store): label themes as Built-in or Community
+- 2026-11-22  shell: feat(store): sync themes/wallpapers from aequalyn-themes as cards
+- 2026-11-22  pkgs: nudu: add custom nudu.svg icon and install it
+
+### Bug fixes (5)
+
+- 2026-11-22  shell: Load wallpaper from hyprlock config when settings path is empty
+- 2026-11-22  shell: Keep sudo setup terminal open after completion
+- 2026-11-22  shell: fix(store): remove invalid MediaPlayer loop constant
+- 2026-11-22  shell: fix(store): move readme click to preview, restore install button
+- 2026-11-22  shell: fix(store): keep 3-row catalog page with ghost cards
+
+### Small changes (5)
+
+- 2026-11-22  core: chore(migrations): install Aequalyn lock PAM stacks
+- 2026-11-22  pkgs: docs(profiles): list category package profiles
+- 2026-11-22  shell: chore(settings): refresh indexed lock editor settings
+- 2026-11-22  shell: Refine lock plugin; keep experimental and off by default
+- 2026-11-22  themes: docs: add README.md for every theme
+
+## 0.0.57.1  ·  2026-11-22
+
+5 commits, 2026-11-22.
+
+### Bug fixes (3)
+
+- 2026-11-22  shell: fix(watchdog): raise shell RAM ceiling to 2048 MiB
+- 2026-11-22  installer: fix(installer): raise sudo wrong-password attempts to 10 for installed user
+- 2026-11-22  iso: fix(iso): raise sudo wrong-password attempts to 10 for live user
+
+### Small changes (2)
+
+- 2026-11-22  installer: nudu: use custom nudu icon instead of drive-harddisk
+- 2026-11-22  core: nudu: use custom nudu icon instead of drive-harddisk
+
+## 0.0.57.0  ·  2026-11-22
+
+4 commits, 2026-11-22.
+
+### Features (4)
+
+- 2026-11-22  installer: feat: plant btop/nudu .desktop entries on install
+- 2026-11-22  shell: feat: launch console apps in terminal (add ghostty fallback)
+- 2026-11-22  pkgs: feat(nudu): .desktop launches via xdg-terminal-exec
+- 2026-11-22  core: feat: add .desktop entries for btop and nudu (terminal via xdg-terminal-exec)
+
+## 0.0.56.1-1  ·  2026-11-22
+
+7 commits, 2026-11-22.
+
+### Small changes (7)
+
+- 2026-11-22  themes: docs: regenerate and update documentation
+- 2026-11-22  lockscreens: docs: regenerate and update documentation
+- 2026-11-22  shell: docs: regenerate and update documentation
+- 2026-11-22  pkgs: docs: regenerate and update documentation
+- 2026-11-22  iso: docs: regenerate and update documentation
+- 2026-11-22  installer: docs: regenerate and update documentation
+- 2026-11-22  core: docs: regenerate and update documentation
+
+## 0.0.56.1  ·  2026-11-22
+
+5 commits, 2026-11-22.
+
+### Bug fixes (5)
+
+- 2026-11-22  shell: watchdog: don't kill sudo in detached (setsid) terminals
+- 2026-11-22  shell: fix(snap): enhance snap with key-only flyout trigger
+- 2026-11-22  shell: fix(layouts): enhance cycle picker with one-entry cycle support
+- 2026-11-22  core: fix(layouts): enhance layout tool with one-entry cycle support
+- 2026-11-22  core: fix(floating): enhance floating with key-only snap trigger
+
+## 0.0.56.0-1  ·  2026-11-22
+
+1 commit, 2026-11-22.
+
+### Small changes (1)
+
+- 2026-11-22  core: docs(floating): enhance docs with key-only snap trigger
+
+## 0.0.56.0  ·  2026-11-22
+
+4 commits, 2026-11-22.
+
+### Features (4)
+
+- 2026-11-22  shell: feat(docks): enhance plugin with imported looks and hex colors
+- 2026-11-22  shell: feat(bar): enhance plugin with imported looks and style options
+- 2026-11-22  shell: feat(bar): add screen decor, button, and full settings controls
+- 2026-11-22  shell: feat(media): enhance plugin with wheel action setting
+
+## 0.0.55.1  ·  2026-11-22
+
+3 commits, 2026-11-22.
+
+### Bug fixes (3)
+
+- 2026-11-22  iso: fix(iso): ship hyprbars plugin to live user home
+- 2026-11-22  installer: fix(installer): copy default SDDM theme and hyprbars plugin
+- 2026-11-22  core: fix(floating): only emit hyprbars rules when plugin is loaded
+
+## 0.0.55.0  ·  2026-11-21
+
+2 commits, 2026-11-21.
+
+### Features (2)
+
+- 2026-11-21  iso: feat(iso): add interactive build menu (fresh vs skip download)
+- 2026-11-21  core: feat(migration): keep LocalSend port 53317 open; document in architecture
+
+## 0.0.54.1  ·  2026-11-21
+
+5 commits, 2026-11-21.
+
+### Bug fixes (5)
+
+- 2026-11-21  core: fix(floating): per-workspace hyprbar rules without catch-all
+- 2026-11-21  shell: fix(bar): highlight active workspace via focusedWorkspace fallback
+- 2026-11-21  shell: fix(bar): highlight active workspace by active state too
+- 2026-11-21  core: fix(floating): show hyprbar only on floating workspaces
+- 2026-11-21  core: fix(floating): restart shell after loading titlebar to resync workspace state
+
+## 0.0.54.0  ·  2026-11-21
+
+2 commits, 2026-11-21.
+
+### Features (2)
+
+- 2026-11-21  core: feat: ship hyprbars.so and migration to install it for existing users
+- 2026-11-21  core: feat(migration): add 20261121-2 to deploy floating titlebar keybind and deferred load
+
+## 0.0.53.1  ·  2026-11-21
+
+3 commits, 2026-11-21.
+
+### Bug fixes (3)
+
+- 2026-11-21  shell: fix(snap): reduce fallback top margin to 20px
+- 2026-11-21  shell: fix(snap): reserve top margin when bar is non-exclusive to avoid hiding titlebars
+- 2026-11-21  core: fix(floating): prevent duplicate titlebar buttons on repeated load
+
+## 0.0.53.0  ·  2026-11-21
+
+3 commits, 2026-11-21.
+
+### Features (2)
+
+- 2026-11-21  core: feat(floating): load hyprbars titlebar 10s after session start
+- 2026-11-21  core: feat(floating): add Super+Shift+T keybind to load titlebar on demand
+
+### Bug fixes (1)
+
+- 2026-11-21  core: fix(floating): never auto-load hyprbars during startup; load only on demand
+
+## 0.0.52.1  ·  2026-11-21
+
+3 commits, 2026-11-21.
+
+### Bug fixes (2)
+
+- 2026-11-21  core: fix(floating): delay hyprbars load to 60s
+- 2026-11-21  core: fix(floating): delay hyprbars load to 15s to avoid startup crash
+
+### Small changes (1)
+
+- 2026-11-21  core: revert: disable automatic hyprbars loading to restore stability
+
+## 0.0.52.0  ·  2026-11-21
+
+1 commit, 2026-11-21.
+
+### Features (1)
+
+- 2026-11-21  core: feat(floating): load hyprbars titlebar after session start to avoid startup crash
+
+## 0.0.51.1  ·  2026-11-21
+
+9 commits, 2026-11-21.
+
+### Bug fixes (7)
+
+- 2026-11-21  core: fix(floating): load hyprbars safely via deferred IPC, avoiding startup crash
+- 2026-11-21  core: fix(floating): load hyprbars plugin asynchronously without deadlocking reload
+- 2026-11-21  core: fix(floating): load titlebar decorations on first config pass
+- 2026-11-21  shell: fix(fm): route shell startup through the watchdog instead of a bare qs -n -d
+- 2026-11-21  shell: fix(snap): restore layout area clicks and keep floaters clear of moved bars and docks
+- 2026-11-21  core: fix(store): make app-info resilient and accept spaced app names
+- 2026-11-21  shell: fix(store): make app pages complete and show source failures in red
+
+### Small changes (2)
+
+- 2026-11-21  core: revert: restore original floating.lua to avoid startup crashes
+- 2026-11-21  core: test(snap): cover preset identity and bar reflow invariants
+
+## 0.0.51.0  ·  2026-11-21
+
+6 commits, 2026-11-21.
+
+### Features (5)
+
+- 2026-11-21  core: feat(store): add app-info with source-specific package identifiers
+- 2026-11-21  shell: feat(store): show settings in search and give each app a full organized page
+- 2026-11-21  shell: feat(store): show live search results in the control center style
+- 2026-11-21  shell: feat(shell): retitle the control center, add a Store search and the About wordmark
+- 2026-11-21  core: feat(floating): start new windows at half-screen size
+
+### Small changes (1)
+
+- 2026-11-21  core: style(floating): swap titlebar colors and simplify button glyphs
+
+## 0.0.50.1  ·  2026-11-21
+
+4 commits, 2026-11-21.
+
+### Bug fixes (4)
+
+- 2026-11-21  core: fix(floating): restore minimize state and align snap trigger
+- 2026-11-21  shell: fix(snap): open from the top edge without a drag
+- 2026-11-21  iso: fix(iso): no sudo lecture for the live user -- the gate's pipe cannot meet it
+- 2026-11-21  shell: fix(watchdog): sudo's first-time lecture breaks the gate's password pipe -- say it plainly
+
+## 0.0.50.0  ·  2026-11-21
+
+7 commits, 2026-11-21.
+
+### Features (6)
+
+- 2026-11-21  shell: feat(snap): add resolution-aware layout picker flyout — one-row layouts, area chooser, drag-to-top and titlebar-safe zones
+- 2026-11-21  shell: feat(snap): register the flyout plugin and enable it for new and existing installs
+- 2026-11-21  core: feat(floating): add Floating to the catalogue and layout CLI — 38th arrangement, guarded workspace rules
+- 2026-11-21  core: feat(floating): add guarded compositor module — decorations, resize hooks, drag tracking and per-workspace state
+- 2026-11-21  core: feat(floating): add Floating to the layout picker — Super + Ctrl + L, then f
+- 2026-11-21  core: feat(snap): bind Super + G to the shell flyout
+
+### Bug fixes (1)
+
+- 2026-11-21  shell: fix(settings): preserve unmanaged sections such as per-workspace layouts when saving
+
+## 0.0.49.1  ·  2026-11-21
+
+7 commits, 2026-11-21.
+
+### Bug fixes (5)
+
+- 2026-11-21  core: fix(migration): repair stale Floating rules, add it to the cycle and keep Super + G on updates
+- 2026-11-21  iso: fix(iso): the supervisor's RAM budgets must fit software rendering
+- 2026-11-21  core: fix(session-start): never race the watchdog with an unsupervised shell
+- 2026-11-21  shell: fix(watchdog): a boot race that left the desktop unsupervised -- socket first, longer start wait, self-healing adoption
+- 2026-11-21  iso: fix(iso): the live watchdog link, against mkarchiso's mode stripping
+
+### Small changes (2)
+
+- 2026-11-21  core: docs(floating): document arrangements, the snap flyout and live bar-aware placement
+- 2026-11-21  core: test(floating): add offline checks for rules, module safety and snap integration
+
+## 0.0.49.0  ·  2026-11-21
+
+4 commits, 2026-11-21.
+
+### Features (4)
+
+- 2026-11-21  iso: feat(iso): Install Aequalyn through the desktop's root gate
+- 2026-11-21  installer: feat(install): --gate -- the root gate's half, for the live ISO's launcher
+- 2026-11-21  shell: feat(gate): Install Aequalyn rides the gate on the live ISO -- qs ipc call aequalyn install
+- 2026-11-21  iso: feat(iso): the live session carries its password like an installed one
+
+## 0.0.48.1  ·  2026-11-21
+
+5 commits, 2026-11-21.
+
+### Bug fixes (3)
+
+- 2026-11-21  iso: fix(iso): a supervised live desktop, and a /usr/local/bin that cannot drift stale
+- 2026-11-21  shell: fix(rootTest): an update's restart starts the demo quietly -- AEQUALYN_PLUGIN_PLANNED
+- 2026-11-21  shell: fix(store): Arch packages through the gate, detached consoles for the rest
+
+### Small changes (2)
+
+- 2026-11-21  core: docs(architecture): the Store's Arch packages ride the gate too (missed in the store commit)
+- 2026-11-21  shell: docs(watchdog): the gate's boundary, said plainly -- the desktop's code is supervised, the person's terminal is not
+
+## 0.0.48.0  ·  2026-11-21
+
+5 commits, 2026-11-21.
+
+### Features (5)
+
+- 2026-11-21  core: feat(store): Arch package installs ride the root gate -- gate-pkg
+- 2026-11-21  shell: feat(gate): the control center's own privileged actions ride the same gate
+- 2026-11-21  core: feat(gate): browser-theme and sddm ride the root gate -- one password prompt for the whole desktop
+- 2026-11-21  shell: feat(rootTest): the root gate's own self-test, beside watchdogTest -- and the built-in root manifest that makes it possible
+- 2026-11-21  core: feat(store): a plugin's root actions are declared up front -- needsRoot in plugin.json is validated (fixed argv, no shells, no nested sudo) and printed while the Store checks it, before anything installs; aequalyn-watchdog is an allowed program so a plugin can ask the gate
+
+## 0.0.47.1  ·  2026-11-21
+
+2 commits, 2026-11-21.
+
+### Bug fixes (2)
+
+- 2026-11-21  core: fix(askpass): say which process is asking for the password -- the title names the caller's chain from /proc, so a plugin's helper can never look like 'the system' asking
+- 2026-11-21  core: fix(update): restart the supervisor onto its new binary -- stop (the desktop keeps running), start (the fresh one adopts the shell), then restart-all; a failed start clears the stop marker so the shell's keep-alive never respects a stale one
+
+## 0.0.47.0-1  ·  2026-11-21
+
+1 commit, 2026-11-21.
+
+### Small changes (1)
+
+- 2026-11-21  core: docs: architecture.md tells the supervisor and root-gate story (declared, pinned, approved, sudo -S -- and what happens to a plugin that tries otherwise); Security.md records the plugin-root gap the gate closes, and drops the stale maintainer-sudoless note
+
+## 0.0.47.0  ·  2026-11-21
+
+4 commits, 2026-11-21.
+
+### Features (2)
+
+- 2026-11-21  shell: feat(watchdog): the root gate -- a plugin runs as root only through one declared, approved door
+- 2026-11-21  shell: feat(watchdogTest): the sandbox's built-in demo, on the Plugins page -- turned on, it crashes, leaks and crashes again on purpose, each step narrated, and the watchdog turns it off while the shell stays up; turning it on again replays it
+
+### Bug fixes (2)
+
+- 2026-11-21  shell: fix(watchdog): a plugin turned on again in Settings starts again -- the disable note and failure window clear when settings wants it back, not only through the CLI
+- 2026-11-21  shell: fix(watchdog): hosts link the root JS modules too -- settings/UserPlugins.qml imports ../Plugins.js, which resolved nowhere inside a host config and made every sandboxed plugin fail to load
+
+## 0.0.46.1  ·  2026-11-21
+
+4 commits, 2026-11-21.
+
+### Bug fixes (4)
+
+- 2026-11-21  shell: fix(bar): hide empty slots above the configured workspace count
+- 2026-11-21  shell: fix(plugins): a load failure gets a ten-second grace before anything is turned off -- an update swaps the config tree under the running shell, its watcher reloads onto a half-copied tree, and those failures are transient; only a plugin still failing after the grace is disabled (a good load anywhere stops the clock)
+- 2026-11-21  shell: fix(watchdog): run the daemon and every child from $HOME -- an update replaces the config folder, and a shell spawned with a cwd inside it is born broken in ways a heartbeat cannot see
+- 2026-11-21  core: fix(update): restart through the supervisor when it runs -- a planned restart instead of pkill, so an update is never counted as crashes and sandboxed plugins come back on the new code
+
+## 0.0.46.0  ·  2026-11-21
+
+8 commits, 2026-11-21.
+
+### Features (5)
+
+- 2026-11-21  shell: feat(watchdog): restart-all -- a planned restart of the shell and every sandboxed plugin, counted as none of their failures
+- 2026-11-21  core: feat(watchdog): start the shell under aequalyn-watchdog, restart it through the supervisor, and put the command on PATH at install
+- 2026-11-21  shell: feat(watchdog): supervise the shell and sandbox background plugins out of process -- a crash, hang, leak or broken plugin takes down only itself
+- 2026-11-21  shell: feat(store): add two left navigation columns
+- 2026-11-21  shell: feat(center): show the total on the all chip
+
+### Bug fixes (3)
+
+- 2026-11-21  core: fix(update): make the root-owned clones readable after every sync -- sudo's umask left new files 600 and the install's tar could not read them
+- 2026-11-21  shell: fix(center): apply layouts directly from the cards
+- 2026-11-21  shell: fix(center): open all on its first full page
+
+## 0.0.45.1  ·  2026-11-21
+
+1 commit, 2026-11-21.
+
+### Bug fixes (1)
+
+- 2026-11-21  shell: fix(center): fit all three grid rows in the pane
+
+## 0.0.45.0-1  ·  2026-11-21
+
+2 commits, 2026-11-21.
+
+### Small changes (2)
+
+- 2026-11-21  shell: style(store): fit text in grid cards
+- 2026-11-21  shell: style(center): fit text in layout cards
+
+## 0.0.45.0  ·  2026-11-21
+
+1 commit, 2026-11-21.
+
+### Features (1)
+
+- 2026-11-21  shell: feat(center): page layouts in a 5x3 grid
+
+## 0.0.44.1  ·  2026-11-21
+
+23 commits, 2026-11-21.
+
+### Bug fixes (23)
+
+- 2026-11-21  shell: fix(center): follow the bar and keep preview docks inside
+- 2026-11-21  core: fix(ai): allow scripts and manage system tools
+- 2026-11-21  shell: fix(store): manage system ai tools too
+- 2026-11-21  core: fix(ai): remove managed tools when npm is gone
+- 2026-11-21  shell: fix(store): make ai tools launchable and gridded
+- 2026-11-21  shell: fix(store): show icons for installed apps
+- 2026-11-21  shell: fix(store): grid categories instead of web filters
+- 2026-11-21  shell: fix(store): grid web app category filters
+- 2026-11-21  shell: fix(store): make popular app buttons a 2x2 grid
+- 2026-11-21  shell: fix(store): keep filtered web apps in grid
+- 2026-11-21  shell: fix(store): filter web apps by category
+- 2026-11-21  shell: fix(store): remove counts from store menu
+- 2026-11-21  shell: fix(store): show backend buttons only on popular app cards
+- 2026-11-21  shell: fix(store): initialize plugin tiles and picker overlay
+- 2026-11-21  shell: fix(store): order plugin grids around git install form
+- 2026-11-21  shell: fix(store): show plugin grids below git install form
+- 2026-11-21  shell: fix(store): list built-in plugins in store
+- 2026-11-21  shell: fix(store): share filter widths and restyle section rail
+- 2026-11-21  shell: fix(center): share tab width equally
+- 2026-11-21  shell: fix(center): normalize settings style
+- 2026-11-21  shell: fix(store): fit installed card actions and add aur button to popular apps
+- 2026-11-21  shell: fix(store): show installed packages under all apps instead of your apps
+- 2026-11-21  shell: fix(store): add your apps, backend filters and web app categories
+
+## 0.0.44.0  ·  2026-11-21
+
+3 commits, 2026-11-21.
+
+### Features (2)
+
+- 2026-11-21  shell: feat(store): All apps as the same card view -- five to a row, fifteen to a page, ghost slots keeping every page's shape
+- 2026-11-21  shell: feat(store): web apps as cards like the AppImages (fifteen to a page, five to a row), and the popular apps grid paged the same
+
+### Bug fixes (1)
+
+- 2026-11-21  shell: fix(store): the popular apps grid as rows of five (three to a page), ghost slots included -- 236px cards only packed four to a row
+
+## 0.0.43.1  ·  2026-11-21
+
+5 commits, 2026-11-20 to 2026-11-21.
+
+### Bug fixes (4)
+
+- 2026-11-21  installer: fix(installer): wire the seed_webapps flag: first boot plants the default web apps (the Store's domain), with the installer's chosen browser
+- 2026-11-20  shell: fix(store): the card page holds its full 5x3 stage, ghost rows included -- a short page shows its cards in place, never a shrunken view
+- 2026-11-20  shell: fix(store): every card slot carries the same preferred width, so a short page sits its one card top-left -- fillWidth alone let it take the whole row
+- 2026-11-20  shell: fix(store): keep every card row's five slots, so a short page sits its cards top-left instead of stretching the last one
+
+### Small changes (1)
+
+- 2026-11-21  shell: refactor(store): web apps and AI tools live in the Store now, with the control center's Apps pages gone -- default apps' service moved to its one consumer, the picker plugin
+
+## 0.0.43.0  ·  2026-11-20
+
+3 commits, 2026-11-20.
+
+### Features (2)
+
+- 2026-11-20  shell: feat(store): bring AppImages in -- an in-window picker, cards five to a row with pages, an icon always in the menu -- and dress the Store as the control center
+- 2026-11-20  core: feat(store): import AppImages, checked with nothing inside them run -- every packaging read (squashfs, dwarfs, erofs, type-1 ISO), an icon always in the apps menu, the Store their default opener, and the Market carrying them pinned by sha256
+
+### Bug fixes (1)
+
+- 2026-11-20  shell: fix(appLauncher): list apps installed while the shell ran (the startup entry model never sees them), with search and refresh over IPC
+
+## 0.0.42.0  ·  2026-11-20
+
+19 commits, 2026-11-20.
+
+### Features (15)
+
+- 2026-11-20  shell: feat(store): find any app in Arch, the AUR, Flathub and Snap from the Apps page, and install it from its own backend
+- 2026-11-20  core: feat(store): search apps in Arch, the AUR, Flathub and Snap at once, and browse Flathub's most installed page by page
+- 2026-11-20  core: feat(migrations): give existing installs the Store's key, Super + Alt + S
+- 2026-11-20  shell: feat(store): show popular apps with their icons, installable from Arch, the AUR, Flathub or Snap, and install the missing backends
+- 2026-11-20  shell: feat(store): list the Market's catalog in the Store, with each item's state and its Install or Update
+- 2026-11-20  core: feat(store): read the Market's catalog, checked against its sha256, and install its items at the commit they were approved at
+- 2026-11-20  market: feat(market): add the guidelines, the Publish forms, the checks, the review workflow and the empty catalog
+- 2026-11-20  shell: feat(store): open the Store in its own window, with plugins, themes, cursors, wallpaper packs and looks installed from git and checked first
+- 2026-11-20  core: feat(store): update everything the Store installed at once, and open the Store with Super + Alt + S
+- 2026-11-20  shell: feat(plugins): load plugins the Store installs from their plugin.json, with plugins rescan, reload and list over IPC
+- 2026-11-20  shell: feat(docks): take a dock look over IPC, so a Store look can dress every dock
+- 2026-11-20  core: feat(store): add aequalyn-store, which checks and installs plugins, themes, cursors, wallpaper packs and looks from git or a folder
+- 2026-11-20  iso: feat(iso): pin Aequalyn FM on the live dock in place of Nautilus, keep the plugins' daemon scripts executable through mkarchiso's mode strip, and drop any stray webapps.lua from the assembled tree
+- 2026-11-20  installer: feat(install): stamp every migration the ISO ships as done on a fresh install, and give the new user Aequalyn FM's full registration -- menu entry, folders, the open/save portal -- written by its own launcher
+- 2026-11-20  core: feat(fm): pin Aequalyn FM in the default dock and register its menu entry at session start, so the app menu and the dock find it on fresh installs and the live ISO
+
+### Bug fixes (4)
+
+- 2026-11-20  shell: fix(store): point to the Market at Aequalyn/aequalyn-market
+- 2026-11-20  core: fix(store): read the Market's catalog from Aequalyn/aequalyn-market
+- 2026-11-20  shell: fix(fm): install the shipped icon along with the desktop entry, so --install on its own is everything the app menu and the dock need
+- 2026-11-20  core: fix(hypr): stop shipping webapps.lua, which aequalyn-webapp generates per home; a committed one carried keybinds for apps the default set no longer has
+
+## 0.0.41.2  ·  2026-11-20
+
+3 commits, 2026-11-20.
+
+### Bug fixes (3)
+
+- 2026-11-20  core: fix(webapps): quote the dashboardicons candidates and catch HTTPException around the fetch, so a seed on python 3.14 never dies on a display name with a space, leaving web apps without launchers or icons
+- 2026-11-20  core: fix(migrations): leave a shell that already has Clipscape and the new Settings app alone, so 20261117-2 cannot roll a newer tree back to its pinned revision
+- 2026-11-20  core: fix(migrations): keep each user's generated webapps.lua when 20261118-1 replaces the hypr folder with the shipped defaults
+
+## 0.0.41.1  ·  2026-11-20
+
+1 commit, 2026-11-20.
+
+### Bug fixes (1)
+
+- 2026-11-20  shell: fix(bar): bring a region back to rest when it fits again, so its widgets never sit half outside it
+
+## 0.0.41.0  ·  2026-11-20
+
+3 commits, 2026-11-19 to 2026-11-20.
+
+### Features (3)
+
+- 2026-11-20  shell: feat(bar): run the window title along a side bar, and show a small live preview of the window on hover
+- 2026-11-19  shell: feat(bar): let the bar sit on the left or the right too, with its regions running top to bottom and every widget stacked to fit
+- 2026-11-19  shell: feat(bar): let the bar sit at the top or the bottom of the screen, with its shapes, panels, tray menus and docks following it
+
+## 0.0.40.0  ·  2026-11-19
+
+1 commit, 2026-11-19.
+
+### Features (1)
+
+- 2026-11-19  installer: Close button gated after Install is hit
+
+## 0.0.39.1  ·  2026-11-19
+
+5 commits, 2026-11-19.
+
+### Bug fixes (5)
+
+- 2026-11-19  shell: fix(fm): list the NoDisplay helpers like Disk Image Mounter in Open With, and keep Hidden entries out of it
+- 2026-11-19  core: fix(install): leave the installer's desktop entry to the ISO alone, whose copy sits next to its icon, so the dock's Install Aequalyn launcher keeps its picture
+- 2026-11-19  shell: fix(fm): take no window down from inside its own handler, drop daemon replies that outlive their window, guard the drag-picture grabs, and give tonal buttons a bgSelected
+- 2026-11-19  iso: fix(iso): draw the installer's icon as the ae letters alone, large and centred, so they read at dock size
+- 2026-11-19  installer: fix(installer): show the manual as a list of short blocks, so scrolling it no longer crashes the renderer
+
+## 0.0.39.0  ·  2026-11-19
+
+3 commits, 2026-11-19.
+
+### Features (3)
+
+- 2026-11-19  installer: feat(repair): offer four repairs, refresh the Arch Linux keyring, reinstall the kernel, reinstall the bootloader or open a shell, from the script and the installer's Repair page
+- 2026-11-19  core: feat(plymouth): show only the mark when shutting down or restarting, with no loader ring or progress bar
+- 2026-11-19  core: feat(migrations): bring installed systems the newer splash script, keeping their calibrated timing, and rebuild the initramfs
+
+## 0.0.38.1  ·  2026-11-19
+
+4 commits, 2026-11-19.
+
+### Bug fixes (4)
+
+- 2026-11-19  shell: fix(media,plume): drop their bar widgets' scroll actions and the settings for them
+- 2026-11-19  shell: fix(bar): slide a full region with the mouse wheel anywhere over it, and let no widget take the wheel, so volume, brightness, workspaces and plume never change on scroll
+- 2026-11-19  iso: fix(iso): check for free space before building, hard-link the offline repository, move the ISO instead of copying it and free mkarchiso's tree afterwards
+- 2026-11-19  installer: fix(installer): keep the wallpaper the install set when first boot recolours the desktop
+
+## 0.0.38.0  ·  2026-11-19
+
+11 commits, 2026-11-19.
+
+### Features (7)
+
+- 2026-11-19  installer: feat(installer): open on a choice of install, repair or manual, turn light under a light theme, tick finished steps in the log and start on the ISO's bar
+- 2026-11-19  shell: feat(menus): list command-line programs after the apps, in every view and every search
+- 2026-11-19  pkgs: feat(pkgbuilds): add DDWriter, with its window named for its launcher and no password prompt when sudo needs none, and nudu from its GitHub release
+- 2026-11-19  pkgs: feat(packages): ship mpvpaper, DDWriter and nudu prebuilt for the live ISO and every install made from it
+- 2026-11-19  iso: feat(iso): name the boot entries Aequalyn and add a safe graphics entry that leaves the screen to the integrated GPU
+- 2026-11-19  iso: feat(iso): install mpvpaper, DDWriter and nudu on the live system from a local repository
+- 2026-11-19  installer: feat(installer): install mpvpaper, DDWriter and nudu from the ISO's offline repository on every install
+
+### Bug fixes (4)
+
+- 2026-11-19  shell: fix(menus): draw the selected app in its own row so the selection never goes stale after a search
+- 2026-11-19  shell: fix(bar): keep widgets still under the mouse wheel, sliding a region only over the space between them
+- 2026-11-19  core: fix(plymouth): lay the splash out again when the screen changes resolution during boot, so the mark stays centred
+- 2026-11-19  installer: fix(installer): name the installer's window aequalyn-install so the dock shows its icon
+
+## 0.0.37.0  ·  2026-11-19
+
+3 commits, 2026-11-19.
+
+### Features (3)
+
+- 2026-11-19  iso: feat(iso): ship only the Aequalyn themes and start on the Islands bar and docks with the night wallpaper
+- 2026-11-19  installer: feat(installer): start installs on the Aequalyn theme and its night wallpaper when the tree ships it
+- 2026-11-19  themes: feat(themes): give Aequalyn and Aequalyn Day a teal outline gradient
+
+## 0.0.36.1  ·  2026-11-19
+
+1 commit, 2026-11-19.
+
+### Bug fixes (1)
+
+- 2026-11-19  shell: fix(settings): draw the Lock and sleep timeline sharp, its names never overlapping
+
+## 0.0.36.0-1  ·  2026-11-19
+
+1 commit, 2026-11-19.
+
+### Small changes (1)
+
+- 2026-11-19  installer: docs(readme): show the redesigned installer, screen by screen
+
+## 0.0.36.0  ·  2026-11-19
+
+1 commit, 2026-11-19.
+
+### Features (1)
+
+- 2026-11-19  installer: feat(installer): redesign it in the control center's style, every step in one panel that fits and scales with the screen
+
+## 0.0.35.1  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Bug fixes (1)
+
+- 2026-11-18  installer: fix(installer): remember the window size, scroll the finish page
+
+## 0.0.35.0-1  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Small changes (1)
+
+- 2026-11-18  installer: docs(readme): the flow, screen by screen
+
+## 0.0.35.0  ·  2026-11-18
+
+5 commits, 2026-11-18.
+
+### Features (4)
+
+- 2026-11-18  iso: feat(iso): give root the live password
+- 2026-11-18  installer: feat(installer): staged finish flow, AI debug session and bigger buttons
+- 2026-11-18  themes: feat(themes): add live loops of the Aequalyn name to Aequalyn and Aequalyn Day
+- 2026-11-18  shell: feat(keybinds): add and delete keybinds, with a way back when Hyprland refuses
+
+### Bug fixes (1)
+
+- 2026-11-18  shell: fix(keybinds): put a swapped name/command right, and say what runs, first
+
+## 0.0.34.1  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Bug fixes (1)
+
+- 2026-11-18  shell: fix(fm): load the pdf preview on its own, so the file manager works without qt6-webengine
+
+## 0.0.34.0-1  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Small changes (1)
+
+- 2026-11-18  installer: docs(readme): the qt5 dialog hook the installer plants, and why
+
+## 0.0.34.0  ·  2026-11-18
+
+4 commits, 2026-11-18.
+
+### Features (4)
+
+- 2026-11-18  themes: feat(themes): add Aequalyn and Aequalyn Day, the mark or the name in the project's teal, with 4K stills and live loops
+- 2026-11-18  themes: feat(artgen): add a brand scene, the Aequalyn mark or its name over soft light, ripples and ribbons
+- 2026-11-18  installer: feat(install): plant the qt5 dialog hook on fresh installs
+- 2026-11-18  core: feat(qt5): keep vlc's dialogs on the fm portal whenever it is installed; migration 20261118-3
+
+## 0.0.33.1  ·  2026-11-18
+
+7 commits, 2026-11-18.
+
+### Bug fixes (6)
+
+- 2026-11-18  shell: fix(fm): type an empty file by its name in a dialog's filters too
+- 2026-11-18  shell: fix(fm): let a dialog's file-type filters match by any name a type answers to
+- 2026-11-18  shell: fix(atelier): keep the picked theme's colours on the bar and docks, with no stray preview left behind
+- 2026-11-18  iso: fix(iso): keep generated lockscreen configs out of the image; ship the migrations
+- 2026-11-18  pkgs: fix(packages): install python-gobject for Aequalyn FM's file daemon
+- 2026-11-18  core: fix(fm): make Aequalyn FM work on systems updated in place; migration 20261118-2
+
+### Small changes (1)
+
+- 2026-11-18  core: chore: ignore the lock-screen configs generated from the running wallpaper
+
+## 0.0.33.0  ·  2026-11-18
+
+13 commits, 2026-11-18.
+
+### Features (11)
+
+- 2026-11-18  shell: feat(keybinds): change every shortcut by pressing your own keys
+- 2026-11-18  core: feat(hypr): split the config into sections and ship the split as the default
+- 2026-11-18  core: feat(update): replace the hypr folder outright when installing it; migration 20261118-1 switches existing installs
+- 2026-11-18  core: feat(fm): enable the Aequalyn FM plugin by default
+- 2026-11-18  shell: feat(bar): let the widgets take the theme's colours in a pattern along the bar
+- 2026-11-18  shell: feat(settings): choose the bar widgets' colours and their pattern on the Bar page
+- 2026-11-18  shell: feat(calculator): add an engine that reads every sum into a tree and works it out, with its tests
+- 2026-11-18  shell: feat(calculator): make it a graphing calculator with its keys, graphs, tables and lists
+- 2026-11-18  shell: feat(fm): add Aequalyn FM file manager plugin
+- 2026-11-18  themes: feat(themes): add Spectral by qempexe, the neon spectrum on near-black, with six 4K stills and two live loops
+- 2026-11-18  shell: feat(theme): let a theme bring its own gradient, for window borders and the bar's and docks' theme colours
+
+### Bug fixes (2)
+
+- 2026-11-18  shell: fix(keyHints): read the keybinds from the split keybinds.lua too
+- 2026-11-18  shell: perf(settings): switch pages at full frame rate, with no page laid out again or drawn while hidden
+
+## 0.0.32.1  ·  2026-11-18
+
+3 commits, 2026-11-18.
+
+### Bug fixes (3)
+
+- 2026-11-18  shell: fix(bar): take the mouse wheel in the media panel and quick panel chip rows with a MouseArea, which hears it
+- 2026-11-18  shell: fix(atelier): move the picker's selection with the mouse wheel in the Carousel, Radial and Showcase layouts
+- 2026-11-18  shell: fix(bar): slide a full bar region with the mouse wheel, except over widgets that use the wheel themselves
+
+## 0.0.32.0  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Features (1)
+
+- 2026-11-18  shell: feat(settings): group a section's rows in one box with hairlines between them
+
+## 0.0.31.0-1  ·  2026-11-18
+
+4 commits, 2026-11-18.
+
+### Small changes (4)
+
+- 2026-11-18  shell: style(settings): give chips, buttons, fields, notes and cards one look
+- 2026-11-18  shell: style(settings): show sub page tabs as chips
+- 2026-11-18  shell: refactor(settings): group loose rows on pages into sections
+- 2026-11-18  shell: docs(keys): list the screenshot and recording shortcuts on Keyboard and mouse
+
+## 0.0.31.0  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Features (1)
+
+- 2026-11-18  core: feat(keys): bind screenshots to Print and Super + Ctrl + S, and recording to Super + Ctrl + R
+
+## 0.0.30.1  ·  2026-11-18
+
+2 commits, 2026-11-18.
+
+### Bug fixes (2)
+
+- 2026-11-18  core: fix(webapps): save every web app icon as PNG (or SVG), so the docks and the launcher find it
+- 2026-11-18  core: fix(lock): show the wallpaper on the screen now and the theme's colours, redrawn on every wallpaper change, Classic included
+
+## 0.0.30.0  ·  2026-11-18
+
+6 commits, 2026-11-18.
+
+### Features (5)
+
+- 2026-11-18  shell: feat(emoji): list every emoji, 1906 from Unicode's list in its categories, made by tools/emoji-list.py
+- 2026-11-18  shell: feat(pack): let the pack's panel show a row of chips to pick a part of its items by
+- 2026-11-18  shell: feat(emoji): pick emoji by category, with Recent first; typing searches them all
+- 2026-11-18  shell: feat(pack): let the pack's panel show its items as a grid of tiles, moved through with the arrows
+- 2026-11-18  shell: feat(emoji): show the emoji as a grid, the one you are on named under it
+
+### Bug fixes (1)
+
+- 2026-11-18  shell: fix(emoji): show most of the emoji at once, fourteen across, with a scroll bar when more wait below
+
+## 0.0.29.0-1  ·  2026-11-18
+
+4 commits, 2026-11-18.
+
+### Small changes (4)
+
+- 2026-11-18  shell: refactor(control center): keep the clock under System
+- 2026-11-18  shell: refactor(control center): call the SDDM page the Login screen, apart from the lock you see while signed in
+- 2026-11-18  shell: refactor(control center): group the pages by what they change: a Devices category, the clock with the bar, plugins under System
+- 2026-11-18  shell: docs(plugins): put a plugin's page in a category and rebuild the search index after changing it
+
+## 0.0.29.0  ·  2026-11-18
+
+4 commits, 2026-11-18.
+
+### Features (4)
+
+- 2026-11-18  shell: feat(control center): index every titled setting on the pages, with tools/cc-index.py, for the search
+- 2026-11-18  shell: feat(control center): group the pages into six categories, and search the indexed settings first
+- 2026-11-18  shell: feat(control center): let a page scroll to a setting and outline it, opening the fold it is in
+- 2026-11-18  shell: feat(control center): two-level navigation and a command-first search that changes settings in place
+
+## 0.0.28.1  ·  2026-11-18
+
+1 commit, 2026-11-18.
+
+### Bug fixes (1)
+
+- 2026-11-18  shell: fix(docks): give the docks the shell's theme, so they wear its colours and follow every theme change
+
+## 0.0.28.0  ·  2026-11-18
+
+37 commits, 2026-11-17 to 2026-11-18.
+
+### Features (28)
+
+- 2026-11-18  themes: feat(wallpapers): add ten wallpapers of their own, eight 4K stills and two live loops
+- 2026-11-18  themes: feat(themes): add Metro, a city skyline in two colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Flux, flowing ribbons in four colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Cosmos, deep space in four colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Canopy, a misty pine forest in two colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Abyss, the open sea in two colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Summit, mountain ridges in one colour, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Dune, desert dunes in three colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(themes): add Polar, the northern lights in three colours, dark and light, with 4K stills and a live loop
+- 2026-11-18  themes: feat(tools): add artgen, which draws themes and wallpapers from one to four colours
+- 2026-11-18  core: feat(wallpaper): install and list the wallpapers that come on their own, apart from any theme
+- 2026-11-18  shell: feat(media): add ten visualizers: ridges, lissajous, VU needles, strings, bounce, barcode, sonar, tunnel, spiral and polar
+- 2026-11-18  shell: feat(media): add six colour modes: sunset, ocean, aurora, chromatic, fire and synthwave
+- 2026-11-18  shell: feat(media): show each visualizer and colour in Media's quick panel as a moving preview of itself
+- 2026-11-18  shell: feat(bar): add chips to the quick panel parts, drawn like the Applications menu's categories
+- 2026-11-18  shell: feat(media): choose the visualizer, its colours and the cover's place, shape and turning in Media's quick panel, its cover drawn live
+- 2026-11-17  shell: feat(clipscape): add a quick panel to its bar button, with the last clips, pausing and clearing
+- 2026-11-17  shell: feat(lock): offer eight more lock screen designs on Lock and sleep
+- 2026-11-17  core: feat(lock): add eight more lock screen designs: binary, words, day, calendar, weather, quote, avatar and battery
+- 2026-11-17  shell: feat(bar): draw the calendar as a quick panel, for the clock and the calendar widgets
+- 2026-11-17  shell: feat(bar): replace the Wi-Fi and Bluetooth popups with quick panels, a Wi-Fi password asked for right there
+- 2026-11-17  shell: feat(bar): give the battery, volume and brightness widgets quick panels
+- 2026-11-17  shell: feat(bar): give the CPU and temperature widgets a System quick panel with what uses the most
+- 2026-11-17  shell: feat(bar): give the screenshot and recording widgets a Capture quick panel
+- 2026-11-17  shell: feat(media): show the player's logo when a song has no cover, and cut round covers with a mask so it turns too
+- 2026-11-17  shell: feat(bar): put a plugin's widget on the bar when the plugin is turned on
+- 2026-11-17  shell: feat(lock): offer ten more lock screen designs on Lock and sleep
+- 2026-11-17  core: feat(lock): add ten more lock screen designs: terminal, neon, poster, orbit, dashboard, zen, vertical, duo, card and now playing
+
+### Bug fixes (6)
+
+- 2026-11-18  core: fix(wallpaper): show a live wallpaper's still frame when mpvpaper isn't installed, instead of failing
+- 2026-11-18  shell: fix(media): make Spiral an endless spiral that turns without ever jumping
+- 2026-11-17  shell: fix(media): hide the seek bar for live streams, whose length is endless
+- 2026-11-17  shell: fix(media): make covers with ImageMagick where libvips isn't installed
+- 2026-11-17  core: fix(lock): show the song's cover, title and artist on Now playing and Dashboard, escaped so any title shows
+- 2026-11-17  shell: fix(bar): open quick panels from a key or a command too, without taking the keyboard
+
+### Small changes (3)
+
+- 2026-11-18  themes: docs: show the drawn themes and the wallpapers of their own, and how artgen makes them
+- 2026-11-18  shell: style(clipscape): draw the Super + Ctrl + V picker like the Applications menu: its backdrop, frame, rows, count and key chips
+- 2026-11-17  shell: style(clipscape): give the picker the Applications menu's heading, search line, chips and chosen row
+
+## 0.0.27.1-1  ·  2026-11-17
+
+4 commits, 2026-11-17.
+
+### Small changes (4)
+
+- 2026-11-17  shell: refactor(plugins): remove the AI helpers from the built-in pack
+- 2026-11-17  shell: style(pack): draw the pack's panels like the Applications menu
+- 2026-11-17  shell: style(bar): draw the quick panels like the Applications menu
+- 2026-11-17  shell: style(panels): give Default apps and the power menu the Applications menu's frame and heading
+
+## 0.0.27.1  ·  2026-11-17
+
+1 commit, 2026-11-17.
+
+### Bug fixes (1)
+
+- 2026-11-17  shell: fix(scroll): follow the way the wheel or touchpad moved, sideways included, one step per swipe
+
+## 0.0.27.0  ·  2026-11-17
+
+2 commits, 2026-11-17.
+
+### Features (2)
+
+- 2026-11-17  shell: feat(lock): choose how the screen looks while locked, from ten designs in your theme's colours
+- 2026-11-17  core: feat(lock): add ten minimal lock screen designs and aequalyn-lockscreen to draw them in the theme's colours
+
+## 0.0.26.0-1  ·  2026-11-17
+
+1 commit, 2026-11-17.
+
+### Small changes (1)
+
+- 2026-11-17  core: chore(keys): remove the AI helpers' key bindings
+
+## 0.0.26.0  ·  2026-11-17
+
+36 commits, 2026-11-17.
+
+### Features (31)
+
+- 2026-11-17  shell: feat(power): add a quick panel to the power button, with sleep, restart and shut down asking twice, and the power profile
+- 2026-11-17  shell: feat(atelier): add a quick panel to the Themes and Layouts buttons, on the right click unless you choose another
+- 2026-11-17  shell: feat(bar): leave a plugin's widget off the bar while the plugin is off
+- 2026-11-17  shell: feat(bar): let you choose which click opens each widget's quick panel, on the Bar page
+- 2026-11-17  shell: feat(plume): add a quick panel to the cursor button, with effects, finding the pointer and looks
+- 2026-11-17  shell: feat(altscape): add a quick panel to the window switcher button, with its twelve layouts
+- 2026-11-17  shell: feat(keep awake): add a quick panel to its button, with keeping awake for a while and locking
+- 2026-11-17  shell: feat(apps): add a quick panel to the apps button, with every way to find and open an app
+- 2026-11-17  shell: feat(media): open a quick panel on the media widget's right click, with the song, seek, buttons, volume, players and looks
+- 2026-11-17  shell: feat(timer): add a quick panel on the timer widget's right click, with pause, more minutes and new timers
+- 2026-11-17  shell: feat(focus): add a quick panel on the focus widget's right click, with the time left, more time and new lengths
+- 2026-11-17  shell: feat(weather): add a quick panel on the weather widget's right click, with now, the next days and a refresh
+- 2026-11-17  shell: feat(network speed): add a quick panel on the widget's click, with in and out, the last minute and totals
+- 2026-11-17  core: feat(keys): bind the built-in pack's plugins, each key doing something only while its plugin is on
+- 2026-11-17  shell: feat(control center): add the Everyday tools page for the built-in pack's settings
+- 2026-11-17  shell: feat(pack): add the AI helpers: ask, command, clipboard and tidy, each asking the AI agent you have installed
+- 2026-11-17  shell: feat(pack): add Night light, Battery guard, Break reminder and Disk watch
+- 2026-11-17  shell: feat(pack): add Weather and Network speed, with their bar widgets
+- 2026-11-17  shell: feat(pack): add Screen text, Timer and Focus, with the timer and focus bar widgets
+- 2026-11-17  shell: feat(pack): add Key hints, Command palette and System monitor
+- 2026-11-17  shell: feat(pack): add Calculator, Color picker, Emoji and Quick notes
+- 2026-11-17  shell: feat(plugins): add the kit the built-in pack shares: a keyboard-first panel, settings, commands and an AI agent asker
+- 2026-11-17  shell: feat(plugins): load and drop each plugin at once when it is switched, and switch them with qs ipc call aequalyn plugin
+- 2026-11-17  shell: feat(control center): show plugins as cards grouped by where they live, with their keys, page and switch
+- 2026-11-17  shell: feat(control center): open every plugin's page with the same strip and show plugin settings at one size
+- 2026-11-17  shell: feat(docks): make the first dock primary, where open apps that aren't pinned show, or nowhere if you choose
+- 2026-11-17  shell: feat(media): add Media, what is playing on the bar with a live visualizer, plate and looks, set on its own control center page
+- 2026-11-17  core: feat(migrations): deliver Clipscape, Settings app and clipboard.lua
+- 2026-11-17  shell: feat: move Clipscape settings into the Settings app and simplify the bar button
+- 2026-11-17  core: feat: browser theme policy helper and Clipscape integration
+- 2026-11-17  shell: feat: port Clipscape clipboard, browser theme sync and Clipboard settings page
+
+### Bug fixes (1)
+
+- 2026-11-17  core: fix: remove passwordless sudo from browser theme helper
+
+### Small changes (4)
+
+- 2026-11-17  shell: refactor(bar): share the quick panel's parts so bar widgets can open quick panels of their own
+- 2026-11-17  shell: docs(plugins): set out the quick panel a bar widget opens on its right click
+- 2026-11-17  shell: refactor(plugins): keep the built-in pack in Plugins, marked built in, its settings shown when one is opened
+- 2026-11-17  shell: docs(plugins): set out the standard plugins follow, from the folder to the control center page
+
+## 0.0.25.2  ·  2026-11-17
+
+4 commits, 2026-11-17.
+
+### Bug fixes (4)
+
+- 2026-11-17  iso: Fix clipboard after plugin modularity
+- 2026-11-17  core: Fix clipboard after plugin modularity
+- 2026-11-17  shell: Fix clipboard after plugin modularity
+- 2026-11-17  shell: fix(docks): keep the add-app and context popups open
+
+## 0.0.25.1  ·  2026-11-16
+
+1 commit, 2026-11-16.
+
+### Bug fixes (1)
+
+- 2026-11-16  shell: fix(bar): remove duplicate calendar button and dismiss popups outside
+
+## 0.0.25.0  ·  2026-11-16
+
+1 commit, 2026-11-16.
+
+### Features (1)
+
+- 2026-11-16  core: feat(migrations): backfill persistent workspace slots on existing installs
+
+## 0.0.24.2  ·  2026-11-16
+
+4 commits, 2026-11-16.
+
+### Bug fixes (4)
+
+- 2026-11-16  shell: fix(workspaces): show occupied workspaces beyond the configured slot count
+- 2026-11-16  core: fix(workspaces): reserve persistent per-monitor workspace slots
+- 2026-11-16  shell: fix(workspaces): number bar pills by per-monitor workspace position
+- 2026-11-16  shell: fix(launcher): handle escape and deduplicate apps
+
+## 0.0.24.1  ·  2026-11-16
+
+23 commits, 2026-11-16.
+
+### Bug fixes (23)
+
+- 2026-11-16  shell: fix(picker): bind card previews to their collection
+- 2026-11-16  core: fix(workspaces): focus empty numbered workspaces
+- 2026-11-16  shell: fix(workspaces): open empty numbered slots
+- 2026-11-16  shell: fix(picker): share preview shapes across modes
+- 2026-11-16  core: fix(branding): render the Aequalyn mark in Fastfetch
+- 2026-11-16  shell: fix(picker): keep shaped preview cards visible
+- 2026-11-16  core: fix(install): deploy the Aequalyn Fastfetch profile
+- 2026-11-16  shell: fix(picker): apply card shapes across layouts
+- 2026-11-16  shell: fix(settings): use mise for Node dependent agents
+- 2026-11-16  core: fix(ai): run npm agents through mise Node LTS
+- 2026-11-16  shell: fix(settings): add Antigravity CLI setup
+- 2026-11-16  core: fix(ai): replace Gemini CLI with Antigravity CLI
+- 2026-11-16  shell: fix(launcher): navigate categories with arrow keys
+- 2026-11-16  core: fix(branding): add Aequalyn fastfetch profile
+- 2026-11-16  core: fix(settings): ship clock and date preferences
+- 2026-11-16  shell: fix(clock): customize date and calendar actions
+- 2026-11-16  core: fix(settings): enable calendar bar widget by default
+- 2026-11-16  shell: fix(bar): add configurable calendar widget
+- 2026-11-16  shell: fix(settings): use bar mark in control center
+- 2026-11-16  shell: fix(panel): close quick panel on outside click
+- 2026-11-16  core: fix(settings): ship workspace bar defaults
+- 2026-11-16  shell: fix(bar): configure workspace count and labels
+- 2026-11-16  core: fix(install): live launcher uses the aequalyn-install icon
+
+## 0.0.24.0  ·  2026-11-16
+
+4 commits, 2026-11-16.
+
+### Features (3)
+
+- 2026-11-16  core: feat(update): run migrations/ on update
+- 2026-11-16  installer: feat(install): carry top-bar layout in install.toml [aequalyn]
+- 2026-11-16  core: feat(config): ship custom top-bar layout in default settings.json
+
+### Bug fixes (1)
+
+- 2026-11-16  installer: fix(install): retire first-boot config after it runs
+
+## 0.0.23.0-1  ·  2026-11-16
+
+1 commit, 2026-11-16.
+
+### Small changes (1)
+
+- 2026-11-16  iso: docs(iso): document the live user password and fixed display scale
+
+## 0.0.23.0  ·  2026-11-16
+
+1 commit, 2026-11-16.
+
+### Features (1)
+
+- 2026-11-16  iso: feat(iso): set the live user password to 'live'
+
+## 0.0.22.2  ·  2026-11-16
+
+4 commits, 2026-11-16.
+
+### Bug fixes (4)
+
+- 2026-11-16  core: fix(display): use a fixed scale of 1 instead of auto-detection
+- 2026-11-16  core: fix(session): serialize shell launch to prevent two QuickShell instances
+- 2026-11-16  shell: Fix SDDM lockscreen theme apply flow
+- 2026-11-16  installer: fix(install): honour fullwipe and never chainload another disk's Windows EFI
+
+## 0.0.22.1  ·  2026-11-15
+
+9 commits, 2026-11-15.
+
+### Bug fixes (9)
+
+- 2026-11-15  pkgs: fix(packages): ship polkit-gnome instead of hyprpolkitagent
+- 2026-11-15  installer: fix(install): enable sddm in the target chroot
+- 2026-11-15  shell: fix(settings): use sudo askpass for privileged SDDM actions
+- 2026-11-15  core: fix(session): prefer polkit-gnome over crashing hyprpolkitagent
+- 2026-11-15  installer: fix(install): start the splash bar with the splash on unencrypted installs
+- 2026-11-15  iso: fix(iso): keep the bundled offline repo across the profile rebuild
+- 2026-11-15  iso: fix(iso): rebuild the profile on every run
+- 2026-11-15  installer: fix(install): actually install the Plymouth theme and calibrated splash
+- 2026-11-15  iso: fix(iso): drop obsolete hyprland portals overlay
+
+## 0.0.22.0  ·  2026-11-15
+
+26 commits, 2026-11-15.
+
+### Features (23)
+
+- 2026-11-15  iso: feat(iso): boot the live medium with the Aequalyn Plymouth theme
+- 2026-11-15  core: feat(plymouth): add a live-media switch for the boot bar
+- 2026-11-15  core: feat(plymouth): install the calibration helper on migration
+- 2026-11-15  core: feat(plymouth): keep the boot bar moving on slower machines
+- 2026-11-15  core: feat(ai): add coding agents and default tool selection
+- 2026-11-15  shell: feat(shell): add default apps chooser launcher
+- 2026-11-15  core: feat(plymouth): sync progress bar to measured boot time after unlock
+- 2026-11-15  core: feat(plymouth): slower spinner/progress, password field under logo, red highlight on failure
+- 2026-11-15  shell: feat(launcher): add categorized programs menu
+- 2026-11-15  core: feat(launcher): bind Super+Space to programs menu
+- 2026-11-15  core: feat(plymouth): add Aequalyn Plymouth theme + migration 20261509-1
+- 2026-11-15  shell: feat(settings): add Apply button under each lock screen thumbnail
+- 2026-11-15  installer: feat(installer): enable gnome-keyring for all users
+- 2026-11-15  core: feat(hypr): start gnome-keyring on session start (autologin support)
+- 2026-11-15  shell: feat(settings): show Lock Screens if marker OR extra themes present
+- 2026-11-15  iso: feat(iso): ship aequalyn-ai-tool
+- 2026-11-15  installer: feat(installer): ship aequalyn-ai-tool in /usr/local/bin
+- 2026-11-15  core: feat(migration): add 20261509.sh (updater fix, SDDM, default theme, optional lockscreens)
+- 2026-11-15  shell: feat(settings): add AI tools management page
+- 2026-11-15  core: feat(ai): add per-user coding agent manager
+- 2026-11-15  pkgs: feat(packages): add npm and uv to developer profile
+- 2026-11-15  iso: feat(iso): add preview thumbnails for all SDDM themes
+- 2026-11-15  lockscreens: feat: add generated preview thumbnails for all themes
+
+### Bug fixes (3)
+
+- 2026-11-15  core: fix(plymouth): make the migration safe to run non-interactively
+- 2026-11-15  iso: fix(portal): add gnome-keyring Secret interface for gh/browser auth
+- 2026-11-15  shell: fix(settings): detach pkexec auth dialog so it isn't hidden behind Settings
+
+## 0.0.21.1  ·  2026-11-15
+
+3 commits, 2026-11-15.
+
+### Bug fixes (3)
+
+- 2026-11-15  iso: fix(iso): write non-empty lockscreens marker in updater
+- 2026-11-15  core: fix(update): write non-empty lockscreens marker
+- 2026-11-15  core: fix(sddm): write non-empty marker in install command
+
+## 0.0.21.0  ·  2026-11-15
+
+3 commits, 2026-11-15.
+
+### Features (3)
+
+- 2026-11-15  iso: feat(iso): ship updated aequalyn-sddm with install command
+- 2026-11-15  shell: feat(settings): conditional Lock Screens page + install button in About
+- 2026-11-15  core: feat(sddm): add 'install' command to download lock-screen pack
+
+## 0.0.20.1  ·  2026-11-15
+
+4 commits, 2026-11-15.
+
+### Bug fixes (4)
+
+- 2026-11-15  iso: fix(iso): update Aequalyn SDDM theme
+- 2026-11-15  lockscreens: fix(aequalyn): populate username via binding + countChanged fallback
+- 2026-11-15  iso: fix(iso): update Aequalyn SDDM theme
+- 2026-11-15  lockscreens: fix(aequalyn): remove placeholderText, guard config/model access
+
+## 0.0.20.0  ·  2026-11-15
+
+14 commits, 2026-11-15.
+
+### Features (13)
+
+- 2026-11-15  lockscreens: feat: add default Aequalyn SDDM theme (branded)
+- 2026-11-15  iso: feat(iso): ship Aequalyn as default SDDM theme
+- 2026-11-15  installer: feat(installer): set Aequalyn as default SDDM theme
+- 2026-11-15  iso: feat(iso): sync optional lock screens in updater
+- 2026-11-15  installer: feat(installer): optional SDDM lock screens with marker
+- 2026-11-15  shell: feat(settings): hide Lock Screens page unless lock screens installed
+- 2026-11-15  core: feat(update): sync optional SDDM lock screens when opted in
+- 2026-11-15  lockscreens: Initial commit: curated SDDM lock screen themes for Aequalyn
+- 2026-11-15  iso: feat(iso): bundle SDDM themes/fonts, aequalyn-sddm, and installer fixes
+- 2026-11-15  pkgs: feat(packages): add qt6-virtualkeyboard for SDDM themes
+- 2026-11-15  installer: feat(installer): copy SDDM themes/fonts and aequalyn-sddm to target
+- 2026-11-15  shell: feat(settings): add Lock Screens page for SDDM themes, autologin, preview
+- 2026-11-15  core: feat(sddm): add aequalyn-sddm helper for theme/autologin/preview
+
+### Small changes (1)
+
+- 2026-11-15  lockscreens: refactor: rename theme folders to clean installed names; add credits README
+
+## 0.0.19.1  ·  2026-11-15
+
+2 commits, 2026-11-15.
+
+### Bug fixes (2)
+
+- 2026-11-15  core: fix(shell): add a command to restart QuickShell
+- 2026-11-15  shell: fix(bar): use the active theme accent for the launcher mark
+
+## 0.0.19.0-1  ·  2026-11-15
+
+1 commit, 2026-11-15.
+
+### Small changes (1)
+
+- 2026-11-15  shell: docs(launcher): mention Super + Space next to Super + D
+
+## 0.0.19.0  ·  2026-11-15
+
+11 commits, 2026-11-15.
+
+### Features (9)
+
+- 2026-11-15  shell: feat(webapps): pick a category when adding a web app, filter by category and manage categories in the control center
+- 2026-11-15  core: feat(keys): open Applications with Super + Space, as Super + D
+- 2026-11-15  core: feat(webapp): put web apps in categories of your own, which can be added, renamed and removed
+- 2026-11-15  shell: feat(altscape): add the Alt + Tab window switcher with twelve layouts, as a plugin with a native Window switcher page and a bar button
+- 2026-11-15  shell: feat(plume): add Plume, your own cursor with trails and halos, as a plugin with a Cursor page and a bar button
+- 2026-11-15  core: feat(themes): add set --no-background to apply a theme's colours and keep the wallpaper
+- 2026-11-15  shell: feat(theme): bring back wallpaper colours, and let you choose whether colours follow the wallpaper and whether a theme brings its wallpapers
+- 2026-11-15  shell: feat(atelier): bring back the picker types and the Theme picker page, with Slices first and its own shape, place and size for each picker
+- 2026-11-15  shell: feat(shell): blur the desktop behind full-screen panels in eight styles, with strength, darkness and a theme or neutral colour
+
+### Bug fixes (1)
+
+- 2026-11-15  core: fix(hypr): let the full-screen panels open and close without Hyprland's fade, which showed the desktop sharp under them
+
+### Small changes (1)
+
+- 2026-11-15  shell: refactor(plume): drop the About tab and logo from the Cursor page
+
+## 0.0.18.1  ·  2026-11-15
+
+1 commit, 2026-11-15.
+
+### Bug fixes (1)
+
+- 2026-11-15  shell: fix(atelier): show the slices only once their pictures have loaded, so they no longer flash empty or slide in
+
+## 0.0.18.0  ·  2026-11-15
+
+5 commits, 2026-11-15.
+
+### Features (4)
+
+- 2026-11-15  core: feat(theme): start fresh installs on the Basalt theme, not on wallpaper colours
+- 2026-11-15  shell: feat(atelier): pick themes and wallpapers from slanted slices, the chosen one large in the middle
+- 2026-11-15  shell: feat(atelier): themes bring their own wallpapers, and a wallpaper keeps the theme's colours
+- 2026-11-15  shell: feat(theme): colours come only from themes; remove wallpaper colours and the themes without wallpapers
+
+### Small changes (1)
+
+- 2026-11-15  shell: refactor(atelier): remove the other picker types and the Theme picker page
+
+## 0.0.17.1  ·  2026-11-15
+
+2 commits, 2026-11-15.
+
+### Bug fixes (2)
+
+- 2026-11-15  shell: fix(bar): draw a picture of the bar when it is shown, also one made while hidden
+- 2026-11-15  shell: perf(settings): make each tab when first opened and keep pages with pictures, so they open at once
+
+## 0.0.17.0-1  ·  2026-11-14
+
+1 commit, 2026-11-14.
+
+### Small changes (1)
+
+- 2026-11-14  shell: style(atelier): set the look panes in the control center's style
+
+## 0.0.17.0  ·  2026-11-14
+
+8 commits, 2026-11-14.
+
+### Features (8)
+
+- 2026-11-14  shell: feat(settings): pin a live picture under a page's title while its choices scroll
+- 2026-11-14  shell: feat(settings): split the Bar and Dock pages into tabs under a live picture of the desktop
+- 2026-11-14  shell: feat(settings): pin the live pictures on the Wallpaper, Theme and Window look pages
+- 2026-11-14  shell: feat(atelier): show the real theme picker on its page, and pick its type, shape and place from pictures
+- 2026-11-14  shell: feat(settings): show when the screen turns off, locks and sleeps on a timeline
+- 2026-11-14  core: feat(keys): open Arranging windows and wallpaper rotation in the control center
+- 2026-11-14  shell: feat(settings): open a control center page on a given sub page, and by Atelier's tab names
+- 2026-11-14  shell: feat(atelier): choose the picker's type on the Theme picker page, and switch it with Ctrl+1..7
+
+## 0.0.16.1-1  ·  2026-11-14
+
+3 commits, 2026-11-14.
+
+### Small changes (3)
+
+- 2026-11-14  shell: refactor(atelier): open control center pages instead of Atelier's own window
+- 2026-11-14  shell: refactor(settings): remove the old settings panel, the control center replaced it
+- 2026-11-14  shell: chore(atelier): call it Themes and wallpapers where people see it
+
+## 0.0.16.1  ·  2026-11-14
+
+8 commits, 2026-11-14.
+
+### Bug fixes (8)
+
+- 2026-11-14  iso: fix(update): read the whole updater before running it, and swap commands in as new files
+- 2026-11-14  installer: fix(update): read the whole updater before running it, and swap commands in as new files
+- 2026-11-14  core: fix(session): add ~/.local/bin to PATH once, not again on every shell restart
+- 2026-11-14  core: fix(update): read the whole updater before running it, and swap commands in as new files
+- 2026-11-14  core: fix(install): keep the browser picked for web apps across updates
+- 2026-11-14  installer: Make shell updates robust against local changes
+- 2026-11-14  installer: Fix agent skill provisioning during install and update
+- 2026-11-14  core: Fix agent skill provisioning into user home
+
+## 0.0.16.0  ·  2026-11-14
+
+4 commits, 2026-11-14.
+
+### Features (3)
+
+- 2026-11-14  core: Add package install commands and sudo askpass helper
+- 2026-11-14  shell: Add GUI package store page
+- 2026-11-14  core: Add aequalyn-provision-user to push agent skills
+
+### Small changes (1)
+
+- 2026-11-14  shell: Add references to skill
+
+## 0.0.15.1  ·  2026-11-14
+
+3 commits, 2026-11-14.
+
+### Bug fixes (1)
+
+- 2026-11-14  shell: Fix workspace number display (use delegate index)
+
+### Small changes (2)
+
+- 2026-11-14  shell: Add agents/skills for Aequalyn shell
+- 2026-11-14  shell: Clean up debug; per-monitor workspaces
+
+## 0.0.15.0  ·  2026-11-14
+
+37 commits, 2026-11-14.
+
+### Features (24)
+
+- 2026-11-14  shell: Show per-monitor workspace index in bar
+- 2026-11-14  core: Per-monitor workspaces via m~ selectors and bar indexing
+- 2026-11-14  shell: Show per-monitor workspace numbers in bar
+- 2026-11-14  core: Per-monitor workspace blocks (omarchy-style)
+- 2026-11-14  core: Move and follow workspace on same monitor
+- 2026-11-14  core: Move windows to same-monitor workspace without following
+- 2026-11-14  core: Use directional per-monitor swipe gestures
+- 2026-11-14  core: Per-monitor workspaces and swipe navigation
+- 2026-11-14  shell: Per-monitor active workspace indicators
+- 2026-11-14  shell: Per-monitor workspace indicators
+- 2026-11-14  shell: Show only active/non-empty workspaces
+- 2026-11-14  core: Move windows to workspace without following; dynamic workspaces
+- 2026-11-14  shell: Show all 10 workspace indicators per bar
+- 2026-11-14  shell: Add toggle to show web apps in dock
+- 2026-11-14  shell: Webapps: install missing browsers, dashboardicons note, launcher/dock icons for webapps
+- 2026-11-14  pkgs: Add brave-origin-bin, microsoft-edge-stable-bin and vivaldi to package lists
+- 2026-11-14  core: Add GitHub to default web apps; support brave-origin/edge/vivaldi/zen; dashboardicons; per-browser WM classes
+- 2026-11-14  core: Add YouTube, WhatsApp and Gmail to default web apps
+- 2026-11-14  installer: Wire Web apps into installer: seed toggle and browser default
+- 2026-11-14  shell: Add Web apps page to Settings and document it in README
+- 2026-11-14  core: Add Webapps support: aequalyn-webapp CLI, hyprland include, installer seeding
+- 2026-11-14  pkgs: Add gnome-disk-utility and opencode to the desktop set
+- 2026-11-14  shell: Settings: screenshot shortcuts also save a file
+- 2026-11-14  core: Screenshots: save every capture to ~/Pictures/Screenshots
+
+### Bug fixes (7)
+
+- 2026-11-14  core: Use closure-captured per-monitor workspace for move
+- 2026-11-14  core: Fix swipe dispatch via hyprctl eval
+- 2026-11-14  core: Fix per-monitor swipe via live gesture
+- 2026-11-14  shell: Use toplevels for workspace activity
+- 2026-11-14  shell: Dock: resolve webapp icons from the user's local icon dirs
+- 2026-11-14  iso: airootfs: populate the pacman keyring in the live image
+- 2026-11-14  installer: Online installs: build the pacman keyring before pacstrap
+
+### Small changes (6)
+
+- 2026-11-14  core: Revert per-monitor workspace move experiments
+- 2026-11-14  core: Revert swipe/workspace experiments to original behavior
+- 2026-11-14  core: Tune 3-finger workspace swipe responsiveness
+- 2026-11-14  installer: Mention GitHub in seeded web apps list
+- 2026-11-14  installer: Update seeded web apps list in installer
+- 2026-11-14  shell: Update web apps docs for new default apps
+
+## 0.0.14.1  ·  2026-11-14
+
+3 commits, 2026-11-14.
+
+### Bug fixes (3)
+
+- 2026-11-14  core: Fix kitty-open hijacking the default file manager
+- 2026-11-14  installer: Installer: 2 GiB ESP, scrollable log, working reboot, less UI jank
+- 2026-11-14  installer: Move Finish page inside StackLayout so it displays as step 6
+
+## 0.0.14.0  ·  2026-11-14
+
+4 commits, 2026-11-14.
+
+### Features (3)
+
+- 2026-11-14  iso: Launch GUI installer directly instead of inside kitty
+- 2026-11-14  core: Launch GUI installer directly instead of inside kitty
+- 2026-11-14  installer: Add --simulate mode for safe install testing
+
+### Bug fixes (1)
+
+- 2026-11-14  installer: Fix QML installer: close stdin to tee so apply runs; stream progress to Finish page
+
+## 0.0.13.1  ·  2026-11-14
+
+6 commits, 2026-11-14.
+
+### Bug fixes (6)
+
+- 2026-11-14  iso: fix(update): use the updater that keeps settings, updates itself and says where it stopped
+- 2026-11-14  installer: fix(update): use the updater that keeps settings, updates itself and says where it stopped
+- 2026-11-14  core: fix(update): ship the updater with Aequalyn so it updates itself, and stop with a clear message when a step fails
+- 2026-11-14  core: fix(install): keep every setting you changed across updates, and save a copy of them first
+- 2026-11-14  core: fix(install): bring the sample wallpaper only on a first install
+- 2026-11-14  installer: Recover display env when run under plain sudo
+
+## 0.0.13.0-1  ·  2026-11-14
+
+1 commit, 2026-11-14.
+
+### Small changes (1)
+
+- 2026-11-14  iso: Update installer desktop entry for QML installer
+
+## 0.0.13.0  ·  2026-11-14
+
+13 commits, 2026-11-14.
+
+### Features (13)
+
+- 2026-11-14  installer: Convert installer to QML with interactive timezone globe
+- 2026-11-14  shell: feat(bar): add a quick panel with tiles, brightness, volume and what is playing
+- 2026-11-14  shell: feat(bar): open the quick panel from the gear, the control center on right click
+- 2026-11-14  shell: feat(settings): add the control center window with a page for every setting
+- 2026-11-14  shell: feat(settings): open the control center instead of the old settings panel
+- 2026-11-14  shell: feat(settings): add the control center's shared controls and services
+- 2026-11-14  shell: feat(atelier): switch for the theme and wallpaper switcher on the Panel tab
+- 2026-11-14  shell: feat(atelier): open themes and wallpapers in a switcher over the blurred desktop
+- 2026-11-14  shell: feat(atelier): make Showcase the default picker for themes and wallpapers
+- 2026-11-14  shell: feat(atelier): Showcase settings on the Panel tab: position, size, shape and parts
+- 2026-11-14  shell: feat(atelier): Showcase, a carousel picker with cards cut in the bar's end shapes
+- 2026-11-14  shell: feat(atelier): let a queued wallpaper command run a step once it finishes
+- 2026-11-14  shell: feat(atelier): favourites and recently used filters for themes and wallpapers
+
+## 0.0.12.1  ·  2026-11-13
+
+5 commits, 2026-11-13.
+
+### Bug fixes (5)
+
+- 2026-11-13  core: fix(install): copy the shell without its .git and swap it in only once the copy is complete
+- 2026-11-13  core: fix(install): keep the colours generated from the wallpaper across updates
+- 2026-11-13  shell: fix(settings): check both clones for updates and run the update in a terminal
+- 2026-11-13  shell: Make Bluetooth connect robust: auto-pair/connect and recover stuck pairings
+- 2026-11-13  shell: fix(bluetooth): connect a newly paired device once pairing finishes, and list remembered and nearby devices
+
+## 0.0.12.0  ·  2026-11-13
+
+11 commits, 2026-11-13.
+
+### Features (8)
+
+- 2026-11-13  shell: feat(bar): Bluetooth popup with remembered and nearby devices, like the Wi-Fi one
+- 2026-11-13  shell: feat(bar): open the Bluetooth popup with qs ipc call bar bluetooth
+- 2026-11-13  shell: Send notification when a default app is changed
+- 2026-11-13  pkgs: Ship xdg-terminal-exec, xdg-utils and gtk3 for default apps
+- 2026-11-13  shell: Add file manager to Default apps settings
+- 2026-11-13  core: Add file manager support to default apps helper
+- 2026-11-13  shell: Add Default apps section to Settings
+- 2026-11-13  core: Add aequalyn-default-apps helper for Default apps settings
+
+### Bug fixes (2)
+
+- 2026-11-13  shell: Reload Hyprland when default terminal/browser/file manager changes
+- 2026-11-13  core: Resolve default terminal/browser/file manager from XDG defaults in Hyprland keybinds
+
+### Small changes (1)
+
+- 2026-11-13  shell: Clean up debug logging in Default apps
+
+## 0.0.11.0-1  ·  2026-11-13
+
+6 commits, 2026-11-13.
+
+### Small changes (6)
+
+- 2026-11-13  pkgs: Replacing placeholders
+- 2026-11-13  themes: Remove Omarchy reference from README
+- 2026-11-13  iso: Remove Omarchy reference from iso make script
+- 2026-11-13  shell: Remove Omarchy references from code and comments
+- 2026-11-13  core: Remove Omarchy references from code and docs
+- 2026-11-13  shell: Add license section to README
+
+## 0.0.11.0  ·  2026-11-13
+
+2 commits, 2026-11-13.
+
+### Features (2)
+
+- 2026-11-13  core: Switch default file manager to Nautilus; make install.sh preserve user Hyprland/wallpaper/theme by default
+- 2026-11-13  core: Switch default file manager to nautilus; remove doannc2212 credit; add license section
+
+## 0.0.10.0-1  ·  2026-11-13
+
+6 commits, 2026-11-13.
+
+### Small changes (6)
+
+- 2026-11-13  themes: Add GPL-3.0 license
+- 2026-11-13  iso: Add GPL-3.0 license
+- 2026-11-13  installer: Add GPL-3.0 license
+- 2026-11-13  pkgs: Add GPL-3.0 license
+- 2026-11-13  shell: Add GPL-3.0 license
+- 2026-11-13  core: Add GPL-3.0 license
+
+## 0.0.10.0  ·  2026-11-13
+
+17 commits, 2026-11-13.
+
+### Features (13)
+
+- 2026-11-13  core: feat(layouts): a click on a small window of a Focus layout makes it the main one
+- 2026-11-13  shell: feat(atelier): swap flash switch on the Layouts tab
+- 2026-11-13  core: feat(layouts): light up both windows of a swap, as in Tableau
+- 2026-11-13  shell: feat(atelier): outline and other-windows choices on the Layouts tab
+- 2026-11-13  core: feat(layouts): outline settings for windows on Aequalyn's layouts, as in Tableau
+- 2026-11-13  shell: feat(atelier): resize step and layout notification switch on the Layouts tab
+- 2026-11-13  core: feat(layouts): set the resize keys' step, and let the layout notification be turned off
+- 2026-11-13  core: feat(layouts): add Tableau's layout keys: picker, swap and focus by position, Alt+Tab, resize steps
+- 2026-11-13  shell: feat(monitors): add a brightness slider for built-in screens to the display manager
+- 2026-11-13  shell: feat(monitors): open the display manager on the screen you're on
+- 2026-11-13  shell: feat(bar): set region limits as a share of the bar so they match on every screen
+- 2026-11-13  shell: feat(bar): give each region a fixed 600px before it scrolls by default
+- 2026-11-13  shell: feat(bar): size each region by its widgets and scroll only past a width you can set
+
+### Bug fixes (3)
+
+- 2026-11-13  core: fix(update): keep Aequalyn's own layout modules current on update
+- 2026-11-13  shell: fix(bar): start a full right region at its end after the bar loads
+- 2026-11-13  shell: fix(bar): scroll full regions with the mouse wheel and keep where you scrolled to
+
+### Small changes (1)
+
+- 2026-11-13  shell: docs(settings): list the layout keys in the shortcuts
+
+## 0.0.9.1  ·  2026-11-13
+
+19 commits, 2026-11-13.
+
+### Bug fixes (18)
+
+- 2026-11-13  shell: fix(bar): draw no shapes for widgets scrolled out of their region
+- 2026-11-13  shell: fix(bar): read the wifi network from the device state so it never shows disconnected while connected
+- 2026-11-13  shell: fix(bar): never leave a widget drag stuck when its slot goes away or a popup takes the pointer
+- 2026-11-13  shell: fix(bar): keep right and center widgets against their side instead of leaving a gap
+- 2026-11-13  shell: fix(docks): stop the icon binding loop logged for every dock app at startup
+- 2026-11-13  shell: fix(bar): hide an empty system tray and unknown widgets instead of leaving blank shapes
+- 2026-11-13  shell: fix(bar): open the wifi and power profile popups only on the screen they were clicked on
+- 2026-11-13  shell: fix(bar): show the bluetooth tooltip instead of clipping it at the bar's edge
+- 2026-11-13  shell: fix(bar): show the window title right after the shell starts
+- 2026-11-13  shell: fix(bar): keep island widgets clear of notched and slanted ends
+- 2026-11-13  shell: fix(bar): give missing look settings their defaults instead of turning them off
+- 2026-11-13  shell: fix(settings): write settings.json atomically so the watcher never reads it half-written
+- 2026-11-13  shell: fix(bar): finish widget drags cleanly and drop them where the pointer is
+- 2026-11-13  shell: fix(bar): hide the slot and shape of widgets with nothing to show
+- 2026-11-13  shell: fix(bar): draw isles and pebbles again by letting the decor measure each widget slot
+- 2026-11-13  shell: fix(docks): stop blurring the area around the dock
+- 2026-11-13  shell: fix(docks): show app icons in the dock and app picker after installing new apps
+- 2026-11-13  iso: fix(iso): disable PC-speaker beep in boot loaders
+
+### Small changes (1)
+
+- 2026-11-13  shell: refactor(bar): split the bar's widgets into one file each with shared regions and slots
+
+## 0.0.9.0  ·  2026-11-13
+
+2 commits, 2026-11-13.
+
+### Features (2)
+
+- 2026-11-13  installer: feat(install): add offline pacman keyring/db sync unit for offline installs
+- 2026-11-13  shell: Add CPU power profile selector to battery icon
+
+## 0.0.8.1  ·  2026-11-13
+
+1 commit, 2026-11-13.
+
+### Bug fixes (1)
+
+- 2026-11-13  shell: Fix Atelier inheriting the shared theme as a plugin
+
+## 0.0.8.0-1  ·  2026-11-13
+
+1 commit, 2026-11-13.
+
+### Small changes (1)
+
+- 2026-11-13  shell: Use shared plugin registry and clean up settings
+
+## 0.0.8.0  ·  2026-11-13
+
+4 commits, 2026-11-13.
+
+### Features (3)
+
+- 2026-11-13  shell: Modularize shell into plugins and add settings updates section
+- 2026-11-13  shell: Remove bar widget when dragged off the bar
+- 2026-11-13  shell: Drag bar widgets between sections on the bar
+
+### Bug fixes (1)
+
+- 2026-11-13  shell: Add padding/spacing between bar widgets to avoid overlap
+
+## 0.0.7.1  ·  2026-11-13
+
+2 commits, 2026-11-13.
+
+### Bug fixes (2)
+
+- 2026-11-13  iso: Update aequalyn-update: preserve wallpaper/theme and live shell clone
+- 2026-11-13  core: Preserve wallpaper and theme selection across updates
+
+## 0.0.7.0-1  ·  2026-11-13
+
+1 commit, 2026-11-13.
+
+### Small changes (1)
+
+- 2026-11-13  core: Ignore shell/ (own repository)
+
+## 0.0.7.0  ·  2026-11-13
+
+3 commits, 2026-11-13.
+
+### Features (3)
+
+- 2026-11-13  installer: Treat shell/ as a live git clone during update
+- 2026-11-13  installer: Fetch latest aequalyn-shell during update
+- 2026-11-13  installer: Restart the shell after update
+
+## 0.0.6.1  ·  2026-11-13
+
+5 commits, 2026-11-13.
+
+### Bug fixes (5)
+
+- 2026-11-13  shell: Ensure Bluetooth devices are remembered (trust/pair on connect)
+- 2026-11-13  shell: Fix Top Bar plugin section overflow in settings arranger
+- 2026-11-13  shell: Run screenshot via execDetached
+- 2026-11-13  shell: Make screenshot button retriggerable
+- 2026-11-13  shell: Fix Wi-Fi popup window reference and positioning
+
+## 0.0.6.0  ·  2026-11-13
+
+12 commits, 2026-11-13.
+
+### Features (8)
+
+- 2026-11-13  shell: Add Escape to dismiss Wi-Fi popup
+- 2026-11-13  shell: Add Wi-Fi selector popup and settings tab
+- 2026-11-13  installer: feat(aequalyn-update): skip .config/hypr when re-applying dotfiles
+- 2026-11-13  core: feat(install): add --skip-hypr to preserve user's hyprland config on updates
+- 2026-11-13  iso: feat(iso): include git in live ISO package set
+- 2026-11-13  installer: feat(installer): make aequalyn-update work out of the box
+- 2026-11-13  iso: feat(iso): ship aequalyn-update in /usr/local/bin
+- 2026-11-13  installer: feat(installer): add aequalyn-update to pull + re-apply dotfiles
+
+### Bug fixes (3)
+
+- 2026-11-13  shell: Sync Wi-Fi popup visibility across screens
+- 2026-11-13  shell: Fix Wi-Fi popup anchoring and dismiss
+- 2026-11-13  installer: fix(aequalyn-update): force-reset untracked tree + sudo git on root-owned AQ_ROOT
+
+### Small changes (1)
+
+- 2026-11-13  core: docs: add Security.md with security concerns
+
+## 0.0.5.1  ·  2026-11-13
+
+3 commits, 2026-11-13.
+
+### Bug fixes (3)
+
+- 2026-11-13  installer: fix(install): 2 GB EFI/boot partition, editor choice, NextCloud hidden, SDDM autologin
+- 2026-11-13  core: fix(install): do not leave aequalyn-install.desktop on installed targets (issue 1)
+- 2026-11-13  installer: fix(apply): source aequalyn-detect --shell instead of parsing %q output
+
+## 0.0.5.0  ·  2026-11-13
+
+6 commits, 2026-11-13.
+
+### Features (5)
+
+- 2026-11-13  iso: feat(build): add sudo password wrapper for running the ISO build
+- 2026-11-13  pkgs: feat: use nvidia-open-dkms for NVIDIA machines
+- 2026-11-13  iso: feat(live): install NetworkManager on the ISO and start it at boot
+- 2026-11-13  iso: feat(live): give the dock real app icons and an Install Aequalyn launcher
+- 2026-11-13  iso: feat(live): boot through SDDM with one guarded Hyprland session
+
+### Small changes (1)
+
+- 2026-11-13  core: docs: describe the SDDM live boot flow
+
+## 0.0.4.1  ·  2026-11-13
+
+5 commits, 2026-11-13.
+
+### Bug fixes (5)
+
+- 2026-11-13  iso: fix(live): start the Aequalyn desktop once Hyprland is ready
+- 2026-11-13  core: fix(session): make the QuickShell config start reliably
+- 2026-11-13  installer: fix(limine): publish snapshots during install
+- 2026-11-13  installer: fix(limine): let limine-entry-tool own the boot menu
+- 2026-11-13  iso: fix: stop the yes pipe from failing the offline download
+
+## 0.0.4.0  ·  2026-11-13
+
+2 commits, 2026-11-13.
+
+### Features (2)
+
+- 2026-11-13  iso: feat: fall back to software rendering when the live desktop cannot start
+- 2026-11-13  iso: feat: add aequalyn-live-update to refresh a live session from github
+
+## 0.0.3.1  ·  2026-11-13
+
+3 commits, 2026-11-13.
+
+### Bug fixes (3)
+
+- 2026-11-13  installer: fix: draw installer prompts on the terminal so gum cannot crash
+- 2026-11-13  installer: fix: write os-release without the symlink loop that stopped setup
+- 2026-11-13  installer: fix: always give limine a boot entry for the installed kernel
+
+## 0.0.3.0  ·  2026-11-13
+
+2 commits, 2026-11-13.
+
+### Features (2)
+
+- 2026-11-13  installer: feat: start the desktop on tty1 after login
+- 2026-11-13  installer: feat: support legacy bios on full disk installs
+
+## 0.0.2.2  ·  2026-11-13
+
+1 commit, 2026-11-13.
+
+### Bug fixes (1)
+
+- 2026-11-13  installer: fix: report the failing line when an install breaks
+
+## 0.0.2.1  ·  2026-11-12
+
+4 commits, 2026-11-12.
+
+### Bug fixes (4)
+
+- 2026-11-12  iso: fix: make offline package download non-interactive
+- 2026-11-12  installer: fix: improve installer robustness and unattended flow
+- 2026-11-12  installer: fix: release the disk before wiping it for a full install
+- 2026-11-12  iso: fix: leave DKMS modules out of the live ISO
+
+## 0.0.2.0  ·  2026-11-12
+
+36 commits, 2026-11-12.
+
+### Features (28)
+
+- 2026-11-12  pkgs: feat: add install profiles
+- 2026-11-12  pkgs: feat: add prebuilt limine packages
+- 2026-11-12  pkgs: feat: add desktop and AUR package lists
+- 2026-11-12  pkgs: feat: add PKGBUILDs for core, shell and themes
+- 2026-11-12  themes: feat: add Lumen, Basalt, Ember, Tidal, Meadow and Nocturne
+- 2026-11-12  pkgs: feat: add base, hardware and offline package lists
+- 2026-11-12  iso: feat: add live system configuration
+- 2026-11-12  iso: feat: add live login, installer and repair launchers
+- 2026-11-12  iso: feat: assemble the source tree from the Aequalyn repositories
+- 2026-11-12  installer: feat: detect hardware
+- 2026-11-12  installer: feat: add install.toml and the apply library
+- 2026-11-12  installer: feat: add guided installer
+- 2026-11-12  installer: feat: add repair tool
+- 2026-11-12  shell: feat(style): add Aequalyn looks in five families and ensembles
+- 2026-11-12  shell: feat(settings): add wallpaper, palette, atelier and bar look sections
+- 2026-11-12  shell: feat(theme): add folder themes, live preview palette and theme IPC
+- 2026-11-12  shell: feat(atelier): add controls, cards and palette mock
+- 2026-11-12  shell: feat(atelier): add grid, carousel, filmstrip, radial, list and spotlight layouts
+- 2026-11-12  shell: feat(atelier): add wallpaper service with tick and workspace follow
+- 2026-11-12  shell: feat(atelier): add rotation and palette panes
+- 2026-11-12  shell: feat(atelier): add layouts pane with per-workspace picker and Super+L cycle
+- 2026-11-12  shell: feat(atelier): open as docked panel, pop-out window or full screen
+- 2026-11-12  shell: feat(bar): paint shaped bars behind the widgets
+- 2026-11-12  shell: feat(docks): add up to 16 docks styled with the bar or on their own
+- 2026-11-12  shell: feat(atelier): add style tiles, stage and shared part editor
+- 2026-11-12  shell: feat(atelier): add bar tab with shapes, looks and ensembles
+- 2026-11-12  shell: feat(atelier): add docks tab
+- 2026-11-12  shell: feat(atelier): add Atelier for themes, wallpapers, layouts, bar and docks
+
+### Small changes (8)
+
+- 2026-11-12  pkgs: docs: add README
+- 2026-11-12  themes: docs: add README with theme format
+- 2026-11-12  pkgs: chore: add gitignore
+- 2026-11-12  iso: chore: add gitignore
+- 2026-11-12  iso: docs: add README
+- 2026-11-12  installer: chore: add gitignore
+- 2026-11-12  installer: docs: add README
+- 2026-11-12  shell: test(style): check every look, ensemble and bar shape
+
+## 0.0.1.0-1  ·  2026-11-12
+
+3 commits, 2026-11-12.
+
+### Small changes (3)
+
+- 2026-11-12  shell: docs: add README with Atelier, bar and docks screenshots
+- 2026-11-12  github: docs: add organisation profile
+- 2026-11-12  shell: chore: add gitignore
+
+## 0.0.1.0  ·  2026-11-12
+
+35 commits, 2026-11-12.
+
+### Features (32)
+
+- 2026-11-12  shell: feat(theme): add curated palettes and wallpaper colour generation
+- 2026-11-12  shell: feat(bar): add clock and system info
+- 2026-11-12  shell: feat(launcher): add app launcher
+- 2026-11-12  shell: feat(notifications): add notification popups
+- 2026-11-12  shell: feat(osd): add volume and brightness OSD
+- 2026-11-12  shell: feat(clipboard): add clipboard history
+- 2026-11-12  shell: feat(idle): add caffeine idle inhibitor
+- 2026-11-12  shell: feat(bluetooth): add bluetooth service
+- 2026-11-12  shell: feat(monitors): add display manager
+- 2026-11-12  shell: feat(power): add power menu
+- 2026-11-12  shell: feat(style): add the painter shared by the bar and docks
+- 2026-11-12  core: feat(palette): generate colours for every app with matugen
+- 2026-11-12  core: feat(config): add terminal, launcher, toolkit and btop configs
+- 2026-11-12  core: feat(palette): apply and repaint the palette across apps
+- 2026-11-12  core: feat(hypr): add look, colours, clipboard, idle and lock configs
+- 2026-11-12  core: feat(hypr): apply settings, idle and screen power to Hyprland
+- 2026-11-12  core: feat: add screenshot, screen recording and snapshot commands
+- 2026-11-12  core: feat: add hardware detection, temperature and bluetooth audio
+- 2026-11-12  core: feat(settings): export and import settings
+- 2026-11-12  core: feat: add default wallpaper
+- 2026-11-12  core: feat: add aequalyn-settings for jq access to settings.json
+- 2026-11-12  core: feat: add aequalyn dispatcher command
+- 2026-11-12  core: feat(themes): add folder themes with Omarchy colors.toml support
+- 2026-11-12  core: feat(wallpaper): add rotation modes, transitions, live and painted wallpapers
+- 2026-11-12  core: feat(theme): add scheme, contrast and auto light/dark to aequalyn-theme
+- 2026-11-12  core: feat(session): restore wallpaper mode at login
+- 2026-11-12  core: feat(config): add wallpaper, palette, atelier, layout and bar look settings and keybinds
+- 2026-11-12  core: feat(layouts): add geometry for 33 window layouts
+- 2026-11-12  core: feat(layouts): register layouts in Hyprland with promote, swap and resize
+- 2026-11-12  core: feat(layouts): add layout catalogue for the picker
+- 2026-11-12  core: feat(layouts): add aequalyn-layout for per-workspace layouts
+- 2026-11-12  core: feat(install): resolve shell and themes from sibling repos or GitHub
+
+### Small changes (3)
+
+- 2026-11-12  core: chore: add gitignore and version
+- 2026-11-12  core: docs: add notes on the Quickshell base
+- 2026-11-12  core: test(layouts): check every layout for 1 to 12 windows
+
+## 0.0.0.0-1  ·  2026-11-12
+
+1 commit, 2026-11-12.
+
+### Small changes (1)
+
+- 2026-11-12  core: docs: document repositories, Atelier, wallpapers and layouts

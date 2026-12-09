@@ -33,7 +33,7 @@ The project is split across github.com/Aequalyn:
 - `scripts/` — `layouts-json.py` (regenerates `config/aequalyn/layouts.json` from `geometry.lua`).
 - `plymouth/` — boot splash theme.
 - `install.sh` — installs Aequalyn into a target home (`--skel` for `/etc/skel`).
-- `VERSION` (`0.0.<day>` until the 0.1.0 release; `scripts/changelog.py --write` sets it and `CHANGELOG.md`), `LICENSE` (GPL-3.0), `README.md`, `Security.md`, `SKILL.md`, `PLUGINS.md`, `THEMES.md`.
+- `VERSION` (`A.B.C.D-N`, the rules in `VERSIONING.md`; `scripts/version.py write` sets it and `CHANGELOG.md`, `scripts/version.py publish` makes a new version), `LICENSE` (GPL-3.0), `README.md`, `Security.md`, `SKILL.md`, `PLUGINS.md`, `THEMES.md`.
 
 ## Key concepts
 
@@ -201,3 +201,8 @@ sudo env KEEP_WORK=1 SKIP_DOWNLOAD=1 ./bin/aequalyn-iso-make  # reuse cached dow
 - Be explicit about Hyprland 0.57 Lua semantics when changing binds/dispatch/idle behavior.
 - After QML/config/helper changes, reload/restart `qs` and retest the affected IPC path and user flow; for ISO-impacting changes, rebuild and verify in QEMU/live environment.
 - Security: see `Security.md` and `aequalyn-shell/SECURITY.md` (root gate, sandbox limits, tripwire sampling, same-user code trust boundary).
+
+## Versions and commits
+
+- One version for all ten repositories, one per publish: see `VERSIONING.md`. The commit type sets it: `feat` moves C, `fix`/`perf` (real bugs) move D, `style` (wording, translations, spacing, colours), `build` (rebuilds, e.g. after a Quickshell update), `docs`, `chore`, `refactor`, `test`, `ci` move -N.
+- `scripts/version.py` reads every repository checked out beside this one (or `--repo name=path`); `write` refreshes `CHANGELOG.md` and `VERSION`, `publish` makes the next version, then tag the commit `vA.B.C.D[-N]` in every repository.

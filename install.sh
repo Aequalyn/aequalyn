@@ -525,7 +525,7 @@ for _keep in theme.conf wallpaper.conf; do
     fi
 done
 
-# 4a. The version installed (0.0.<day> until 0.1.0), read by the Control Center's About page.
+# 4a. The version installed (A.B.C.D-N, see VERSIONING.md), read by the Control Center's About page.
 if [[ -f "$ROOT/VERSION" ]]; then
     mkdir -p "$TARGET/.local/share/aequalyn"
     cp "$ROOT/VERSION" "$TARGET/.local/share/aequalyn/VERSION"

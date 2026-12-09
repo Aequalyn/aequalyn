@@ -173,6 +173,23 @@ curl -fsSL https://raw.githubusercontent.com/Aequalyn/aequalyn/main/migrations/2
 
 Migrations must be safe to run twice: check first, then change.
 
+## Versions
+
+Aequalyn has one version for all of its repositories, `A.B.C.D-N`
+([VERSIONING.md](VERSIONING.md)): C moves when a publish brings features, D when it brings
+only bug fixes, `-N` when it brings only small changes (wording, translations, docs, a
+rebuild); A and B are decided milestones. A version is a publish, not a commit; the commit
+types (`feat`, `fix`, `style`, `build`, ...) decide which part moves. Every version and the
+commits it brought are in [CHANGELOG.md](CHANGELOG.md); the 0.0.x versions are the history
+read as the versions it would have shipped as. `VERSION` is the one installed, shown on the
+Control Center's About page.
+
+```sh
+scripts/version.py              # this build: the last version, +commits since it
+scripts/version.py write        # refresh CHANGELOG.md and VERSION
+scripts/version.py publish      # the next version from the commits since the last one
+```
+
 ## Build the ISO
 
 See [aequalyn-iso](https://github.com/Aequalyn/aequalyn-iso):

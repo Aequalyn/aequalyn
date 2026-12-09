@@ -191,7 +191,7 @@ def section(v, at, held):
         first = datetime.date.fromtimestamp(held[0]["at"]).isoformat()
         last = datetime.date.fromtimestamp(held[-1]["at"]).isoformat()
         span = first if first == last else f"{first} to {last}"
-        lines += [f"{len(held)} commits, {span}.", ""]
+        lines += [f"{len(held)} commit{'' if len(held) == 1 else 's'}, {span}.", ""]
     for part, title in GROUPS:
         items = [r for r in reversed(held) if r["part"] == part]
         if not items:
