@@ -58,6 +58,18 @@ After `publish`, commit the two files (`docs(release): publish Aequalyn A.B.C.D`
 commit `vA.B.C.D` in this repository and the same name on each repository's head, and push
 the tags. The tag in this repository is what the script reads back.
 
+## Channels
+
+`aequalyn-update` gets one of two channels, `updateChannel` in your settings.json (System →
+Updates in the Control Center, or `aequalyn-update --channel stable|edge`):
+
+- **stable** (the default): the newest published version, the tag `vA.B.C.D[-N]` on every
+  repository. Until the first version is published it is `main`, like edge.
+- **edge**: `main` of every repository, every change as soon as it is pushed: a build
+  between two versions, `0.1.2.1+4`.
+
+The Control Center's About page shows the version installed and the channel.
+
 ## History
 
 Before 0.1.0.0 nothing was tagged, so the history is read as the versions it would have

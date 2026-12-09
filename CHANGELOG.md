@@ -4,11 +4,18 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## Unreleased
 
-1 commit, 2026-12-09.
+5 commits, 2026-12-09.
 
-### Features (1)
+### Features (4)
 
+- 2026-12-09  shell: feat(about): show the installed version with its channel
+- 2026-12-09  shell: feat(updates): choose the stable or edge channel on the Updates page and check against what that channel gets
+- 2026-12-09  core: feat(update): get the newest published version on the stable channel or main on the edge channel, kept in your settings
 - 2026-12-09  core: feat(version): version every publish as A.B.C.D-N from its commit types, with the history read as the versions it would have shipped as
+
+### Small changes (1)
+
+- 2026-12-09  core: docs(version): write the changelog from the first commit as A.B.C.D-N versions and describe them
 
 ## 0.0.133.1  ·  2026-12-09
 
