@@ -1,0 +1,130 @@
+# Commits from before the conventional types (or with a scope as their type), read by what
+# they did: C = a feature, D = a bug fix. Every other such commit counts as small (-N).
+# repo	commit	part	subject
+core	ff65c67	C	Add migration 20261201-3: install aequalyn-restore-defaults on existing installs
+core	4a53068	C	Add aequalyn-restore-defaults: restore ISO default theme/bar/fonts/style
+core	8df2658	C	wire labwc into installer and updates
+core	e6a87b8	C	labwc: install the gesture helper and drive workspaces through ext-workspace-v1
+core	7e05a8d	C	aequalyn-labwc-apply generates menu.xml from labwc.contextMenu (configurable context menu)
+core	fc9d321	C	labwc: delegate themerc/themerc-override to aequalyn-labwc-theme; add menu+window fonts to rc.xml
+core	d7e8da3	C	migration 20261130-2: install labwc + libinput, add users to input group
+core	d8ce800	C	labwc variant helpers + compositor/session updates
+core	f14ad57	C	migration: enable KillUserProcesses for clean session switches
+core	8be5b5a	C	migration: install niri runtime packages on existing systems
+core	dd1922b	C	keys: bind Super + Ctrl + N to notification history
+core	fbc7dc5	C	Use Aequalyn lock plugin when enabled
+core	f350b4e	C	Enable hyprlock empty input for Glance face unlock
+core	a6cf0ff	C	Add package install commands and sudo askpass helper
+core	4db3a6e	C	Add aequalyn-provision-user to push agent skills
+core	5a09241	C	Per-monitor workspaces via m~ selectors and bar indexing
+core	91cb367	C	Per-monitor workspace blocks (omarchy-style)
+core	bf1e12b	C	Move and follow workspace on same monitor
+core	6b9e0d7	C	Move windows to same-monitor workspace without following
+core	699c1f0	C	Use directional per-monitor swipe gestures
+core	8d00c82	C	Per-monitor workspaces and swipe navigation
+core	7b38b13	C	Move windows to workspace without following; dynamic workspaces
+core	7cf4557	C	Add GitHub to default web apps; support brave-origin/edge/vivaldi/zen; dashboardicons; per-browser WM classes
+core	acd6ad4	C	Add YouTube, WhatsApp and Gmail to default web apps
+core	fdfc8a8	C	Add Webapps support: aequalyn-webapp CLI, hyprland include, installer seeding
+core	ef5972e	C	Screenshots: save every capture to ~/Pictures/Screenshots
+core	4459188	C	Launch GUI installer directly instead of inside kitty
+core	66ed5b4	C	Add file manager support to default apps helper
+core	d6e9f30	C	Add aequalyn-default-apps helper for Default apps settings
+core	7d75503	C	Switch default file manager to Nautilus; make install.sh preserve user Hyprland/wallpaper/theme by default
+core	c0dfaee	C	Switch default file manager to nautilus; remove doannc2212 credit; add license section
+core	950f21b	D	labwc: make the Print keybinds run
+core	0d7048b	D	labwc: kill foreign quickshell shells so extra bars don't accumulate
+core	3d7eb92	D	Migration: hide niri hotkey overlay on existing installs
+core	5d64cb5	D	Hide niri hotkey overlay manual trigger
+core	1d20f0d	D	Fix clipboard after plugin modularity
+core	08e8947	D	Fix agent skill provisioning into user home
+core	f562a98	D	Use closure-captured per-monitor workspace for move
+core	6af7f05	D	Fix swipe dispatch via hyprctl eval
+core	28fb3ea	D	Fix per-monitor swipe via live gesture
+core	df3cd04	D	Fix kitty-open hijacking the default file manager
+core	5659e5e	D	Resolve default terminal/browser/file manager from XDG defaults in Hyprland keybinds
+core	462f97b	D	Preserve wallpaper and theme selection across updates
+shell	1b30791	C	Port labwc variant (standalone); add runtime reqs + window-decor editor + gestures + universal clipboard
+shell	46c2ef8	C	labwc: Context menu editor page (reorder/add/remove/edit + regenerate menu.xml)
+shell	65d0c6a	C	notifications: keep a persistent, grouped history you can re-read and manage
+shell	8b45a05	C	settings: reach sandboxed plugin stores over IPC (night light, battery guard, breaks, disk watch)
+shell	ed41de3	C	key hints: enable by default so Super + / has an IPC target
+shell	d462589	C	wifi: support captive portals, eduroam, network details and fast.com speed test
+shell	ee8200e	C	Add wallpaper blur to lock screen
+shell	9bff966	C	Add minimal Aequalyn lock screen plugin (hyprlock-style)
+shell	33f2f62	C	Show sudo status message and hide button when wired
+shell	812f988	C	Add sudo face auth button to Glance panel
+shell	d142399	C	Port omarchy-glance face unlock widget to Aequalyn bar
+shell	7c4e7ea	C	Add GUI package store page
+shell	a5958b7	C	Show per-monitor workspace index in bar
+shell	88c2fa6	C	Show per-monitor workspace numbers in bar
+shell	34e3341	C	Per-monitor active workspace indicators
+shell	afa62d7	C	Per-monitor workspace indicators
+shell	b131ab9	C	Show only active/non-empty workspaces
+shell	f3765e6	C	Show all 10 workspace indicators per bar
+shell	728d028	C	Add toggle to show web apps in dock
+shell	bd0daaa	C	Webapps: install missing browsers, dashboardicons note, launcher/dock icons for webapps
+shell	dbb065f	C	Add Web apps page to Settings and document it in README
+shell	3f28bc0	C	Settings: screenshot shortcuts also save a file
+shell	d788156	C	Send notification when a default app is changed
+shell	420982b	C	Add file manager to Default apps settings
+shell	b87515f	C	Add Default apps section to Settings
+shell	0204b70	C	Add CPU power profile selector to battery icon
+shell	66a4b16	C	Modularize shell into plugins and add settings updates section
+shell	9562fd9	C	Remove bar widget when dragged off the bar
+shell	a868962	C	Drag bar widgets between sections on the bar
+shell	a27b33f	C	Add Escape to dismiss Wi-Fi popup
+shell	d94f57b	C	Add Wi-Fi selector popup and settings tab
+shell	7d202a9	D	labwc: keep the battery quick menu steady while it reads
+shell	b485fcc	D	labwc: fix Window decorations page and its controls
+shell	6237c9e	D	labwc: ContextMenu editor + labwcCfg persistence fix (setIn now persists)
+shell	0ed3d69	D	labwc: bar LayoutsButton shows Floating instead of Scrolling
+shell	4e31e76	D	Hide niri hotkey overlay at startup
+shell	b7e64f9	D	Load wallpaper from hyprlock config when settings path is empty
+shell	de6e813	D	Keep sudo setup terminal open after completion
+shell	3db6ace	D	watchdog: don't kill sudo in detached (setsid) terminals
+shell	18eb680	D	Fix clipboard after plugin modularity
+shell	729cd29	D	Fix SDDM lockscreen theme apply flow
+shell	0e52c5c	D	Fix workspace number display (use delegate index)
+shell	c0596fe	D	Use toplevels for workspace activity
+shell	2a4ffb3	D	Dock: resolve webapp icons from the user's local icon dirs
+shell	5ca9e21	D	Make Bluetooth connect robust: auto-pair/connect and recover stuck pairings
+shell	8acd87b	D	Reload Hyprland when default terminal/browser/file manager changes
+shell	d68d1fe	D	Fix Atelier inheriting the shared theme as a plugin
+shell	a2d95b8	D	Add padding/spacing between bar widgets to avoid overlap
+shell	453cd85	D	Ensure Bluetooth devices are remembered (trust/pair on connect)
+shell	317e77e	D	Fix Top Bar plugin section overflow in settings arranger
+shell	ef604ef	D	Run screenshot via execDetached
+shell	4d28737	D	Make screenshot button retriggerable
+shell	16a3c4f	D	Fix Wi-Fi popup window reference and positioning
+shell	2bb65e9	D	Sync Wi-Fi popup visibility across screens
+shell	687dce0	D	Fix Wi-Fi popup anchoring and dismiss
+installer	29f6019	C	install: enable KillUserProcesses for clean session switches
+installer	ea3a8e5	C	Close button gated after Install is hit
+installer	adaab8a	C	Wire Web apps into installer: seed toggle and browser default
+installer	5046f36	C	Add --simulate mode for safe install testing
+installer	89733d5	C	Convert installer to QML with interactive timezone globe
+installer	ac08d45	C	Treat shell/ as a live git clone during update
+installer	7a865be	C	Fetch latest aequalyn-shell during update
+installer	9defa21	C	Restart the shell after update
+installer	7045039	D	Make shell updates robust against local changes
+installer	9d7e186	D	Fix agent skill provisioning during install and update
+installer	328f66f	D	Online installs: build the pacman keyring before pacstrap
+installer	ac9cd1c	D	Installer: 2 GiB ESP, scrollable log, working reboot, less UI jank
+installer	38a3c0b	D	Move Finish page inside StackLayout so it displays as step 6
+installer	462885e	D	Fix QML installer: close stdin to tee so apply runs; stream progress to Finish page
+installer	9a26d73	D	Recover display env when run under plain sudo
+site	15943e9	C	contact: add Discord and Reddit community cards
+site	3daa7ce	C	nav: add Discord icon next to GitHub, linking to discord.gg/VwfceB5JbZ
+site	58a6564	C	Add click-to-enlarge lightbox for pictures; reword homepage lead
+iso	ae63451	C	add aequalyn-sign-iso: interactive menu to GPG-sign an ISO
+iso	a9d92b5	C	iso-make: write .sha256, offer to split into .00x parts and push to GitHub Releases
+iso	ed093f3	C	Launch GUI installer directly instead of inside kitty
+iso	8cf7ba9	D	Fix clipboard after plugin modularity
+iso	7a187e4	D	airootfs: populate the pacman keyring in the live image
+iso	6affb5f	D	Update aequalyn-update: preserve wallpaper/theme and live shell clone
+pkgs	7f47b79	C	nudu: add custom nudu.svg icon and install it
+pkgs	5483b80	C	Add brave-origin-bin, microsoft-edge-stable-bin and vivaldi to package lists
+pkgs	792ad9a	C	Add gnome-disk-utility and opencode to the desktop set
+pkgs	93b6c3a	C	Ship xdg-terminal-exec, xdg-utils and gtk3 for default apps
+lockscreens	0de1c64	C	Initial commit: curated SDDM lock screen themes for Aequalyn

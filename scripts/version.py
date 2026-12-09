@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""scripts/version.py -- Aequalyn's version, A.B.C.D-N, one per published update.
+
+The rules are in VERSIONING.md. A version marks a publish (what aequalyn-update and the ISO
+deliver), not a commit. All of Aequalyn's repositories are read as one timeline; a publish is
+the tag vA.B.C.D[-N] on a commit of this repository, and it holds every commit, in any
+repository, made since the publish before it. What it holds sets the next version:
+
+    any feat                                      C + 1   (D and N back to 0)
+    else any fix or perf                          D + 1   (N back to 0)
+    else only style, docs, build, chore, ...      N + 1   (shown as -N)
+
+Before versions were published there were no tags: the history, up to HISTORY_UNTIL, is
+read as the versions it would have shipped as. A run of commits of one kind is one 0.0.x
+version (features, then their bug fixes, then small changes), one or two fixes or small
+changes inside feature work ship with it, and no version spans a pause of more than three
+hours. These are reconstructed, not releases people received.
+
+A and B are decided, not counted (`publish A.B.0.0`). Between publishes a build is the last
+version and the commits since it: 0.1.3.1+4. Commits from before the conventional types are
+read with scripts/version-history.tsv; any other one counts as small. Merges do not count.
+
+The repositories are the ones checked out beside this one (../aequalyn-shell, ...), or given
+with --repo name=path. Every one must be there: a version counted without one would be wrong.
+
+    scripts/version.py                 this build: the last version, +commits since it
+    scripts/version.py next            the version the commits since the last publish make
+    scripts/version.py changelog       print CHANGELOG.md as it is after publishing them
+    scripts/version.py write           write CHANGELOG.md (the commits since the last version
+                                       under Unreleased) and VERSION, publishing nothing
+    scripts/version.py publish [A.B.0.0]
+                                       write CHANGELOG.md and VERSION for that publish (A.B.0.0
+                                       to start a new release line); commit them, then tag the
+                                       commit vVERSION in every repository
+"""
+import argparse, collections, datetime, pathlib, re, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# short name -> directory name beside this one
+REPOS = {"core": "aequalyn", "shell": "aequalyn-shell", "installer": "aequalyn-installer",
+         "site": "aequalyn-site", "iso": "aequalyn-iso", "pkgs": "aequalyn-pkgs",
+         "themes": "aequalyn-themes", "market": "aequalyn-market",
+         "lockscreens": "aequalyn-lockscreens", "github": ".github"}
+FEATURE, BUG = {"feat"}, {"fix", "perf"}
+SMALL = {"style", "docs", "build", "chore", "refactor", "test", "ci", "revert"}
+SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?!?:\s*(?P<text>.+)$")
+TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$")
+GROUPS = [("C", "Features"), ("D", "Bug fixes"), ("N", "Small changes")]
+# before the first publish there were no tags: the history is read as the versions it would
+# have shipped as (batches()); a version never spans a pause longer than PAUSE, and a run of
+# fewer than SPRINKLE fixes or small changes ships with the work around it
+PAUSE = 3 * 3600
+SPRINKLE = 3
+# where the reconstructed history ends (the last commit before versions were published,
+# 2026-12-09 01:15:25 UTC): it is never read again differently, and every commit after it
+# waits for a publish
+HISTORY_UNTIL = 1796778925
+
+
+def fmt(v):
+    a, b, c, d, n = v
+    return f"{a}.{b}.{c}.{d}" + (f"-{n}" if n else "")
+
+
+def parse(text):
+    m = TAG.match("v" + text.lstrip("v"))
+    if not m:
+        sys.exit(f"not a version: {text} (A.B.C.D or A.B.C.D-N)")
+    return tuple(int(x or 0) for x in m.groups())
+
+
+def git(path, *args):
+    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True).stdout
+
+
+def history_table():
+    table = {}
+    for line in (ROOT / "scripts" / "version-history.tsv").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            repo, commit, part = line.split("\t")[:3]
+            table[(repo, commit)] = part
+    return table
+
+
+def part_of(name, full, subject, table):
+    m = SUBJECT.match(subject)
+    kind = m.group("type") if m else ""
+    if kind in FEATURE:
+        return "C"
+    if kind in BUG:
+        return "D"
+    if kind in SMALL:
+        return "N"
+    return table.get((name, full[:7]), "N")
+
+
+def read_commits(paths):
+    table, rows = history_table(), []
+    for name, path in paths.items():
+        for line in git(path, "log", "--no-merges", "--format=%at%x09%H%x09%s").splitlines():
+            at, full, subject = line.split("\t", 2)
+            rows.append({"at": int(at), "repo": name, "commit": full, "subject": subject,
+                         "part": part_of(name, full, subject, table)})
+    # one timeline: by the time each was made; the repositories' order breaks a tie
+    order = list(REPOS)
+    rows.sort(key=lambda r: (r["at"], order.index(r["repo"])))
+    return rows
+
+
+def publishes():
+    """the publishes so far, oldest first: (version, time of the tagged commit)"""
+    out = []
+    for tag in git(ROOT, "tag", "--list", "v*").split():
+        if TAG.match(tag):
+            at = git(ROOT, "log", "-1", "--format=%at", tag).strip()
+            out.append((parse(tag), int(at)))
+    return sorted(out, key=lambda p: p[1])
+
+
+def step(v, parts):
+    a, b, c, d, n = v
+    if "C" in parts:
+        return (a, b, c + 1, 0, 0)
+    if "D" in parts:
+        return (a, b, c, d + 1, 0)
+    return (a, b, c, d, n + 1)
+
+
+def batches(rows):
+    """the history before the first publish, as the versions it would have shipped as: a run of
+    commits of one kind is one version (features, bug fixes, small changes), as a feature
+    release, then its patch releases, then a revision would; one or two fixes or small changes
+    in the middle of feature work ship with it, and one or two small changes after a run of
+    fixes ship with them; a pause of more than PAUSE between two commits always ends a version"""
+    runs = []
+    for r in rows:
+        if runs and runs[-1][0] == r["part"] and r["at"] - runs[-1][1][-1]["at"] <= PAUSE:
+            runs[-1][1].append(r)
+        else:
+            runs.append([r["part"], [r]])
+
+    def close(a, b):
+        return b[1][0]["at"] - a[1][-1]["at"] <= PAUSE
+
+    merged = True
+    while merged:
+        merged = False
+        for i in range(1, len(runs) - 1):
+            prev, cur, nxt = runs[i - 1], runs[i], runs[i + 1]
+            # fixes or small changes inside feature work, small changes inside bug-fix work
+            inside = (prev[0] == nxt[0] == "C" and cur[0] != "C") or (prev[0] == nxt[0] == "D" and cur[0] == "N")
+            if inside and len(cur[1]) < SPRINKLE and close(prev, cur) and close(cur, nxt):
+                prev[1] += cur[1] + nxt[1]
+                del runs[i:i + 2]
+                merged = True
+                break
+        if merged:
+            continue
+        for i in range(1, len(runs)):
+            prev, cur = runs[i - 1], runs[i]
+            if prev[0] == "D" and cur[0] == "N" and len(cur[1]) < SPRINKLE and close(prev, cur):
+                prev[1] += cur[1]
+                del runs[i]
+                merged = True
+                break
+    return [g for _, g in runs]
+
+
+def split(rows, pubs):
+    """[(version, time, commits)] for each version so far, and the commits not yet in one.
+    Up to HISTORY_UNTIL, each batch of the history is a 0.0.x version; after it, a version is a
+    publish (a tag) and holds the commits since the version before it."""
+    early = [r for r in rows if r["at"] <= HISTORY_UNTIL]
+    out, v = [], (0, 0, 0, 0, 0)
+    for g in batches(early):
+        v = step(v, {r["part"] for r in g})
+        out.append((v, g[-1]["at"], g))
+    i = len(early)
+    for pv, at in pubs:
+        held = []
+        while i < len(rows) and rows[i]["at"] <= at:
+            held.append(rows[i]); i += 1
+        out.append((pv, at, held))
+    return out, rows[i:]
+
+
+def section(v, at, held):
+    day = datetime.date.fromtimestamp(at).isoformat()
+    lines = [f"## {fmt(v)}  ·  {day}" if v else "## Unreleased", ""]
+    if held:
+        first = datetime.date.fromtimestamp(held[0]["at"]).isoformat()
+        last = datetime.date.fromtimestamp(held[-1]["at"]).isoformat()
+        span = first if first == last else f"{first} to {last}"
+        lines += [f"{len(held)} commits, {span}.", ""]
+    for part, title in GROUPS:
+        items = [r for r in reversed(held) if r["part"] == part]
+        if not items:
+            continue
+        lines += [f"### {title} ({len(items)})", ""]
+        for r in items:
+            d = datetime.date.fromtimestamp(r["at"]).isoformat()
+            lines.append(f"- {d}  {r['repo']}: {r['subject']}")
+        lines.append("")
+    return lines
+
+
+def changelog(done, pending=None, unreleased=None):
+    lines = ["# Changelog", "",
+             "Every version of Aequalyn, newest first, and the commits it brought, from all of its "
+             "repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for "
+             "only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the "
+             "history (a run of feature commits, then of bug fixes, then of small changes), not "
+             "releases people received. Written by `scripts/version.py`.", ""]
+    if unreleased:
+        lines += section(None, unreleased[-1]["at"], unreleased)
+    for v, at, held in reversed(done + ([pending] if pending else [])):
+        lines += section(v, at, held)
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description="Aequalyn's version, one per published update")
+    p.add_argument("command", nargs="?", default="current", choices=["current", "next", "changelog", "write", "publish"])
+    p.add_argument("version", nargs="?", help="A.B.0.0: start a new release line")
+    p.add_argument("--repo", action="append", default=[], help="name=path of a repository")
+    args = p.parse_args(argv)
+
+    paths = {name: (ROOT if name == "core" else ROOT.parent / d) for name, d in REPOS.items()}
+    for spec in args.repo:
+        name, _, path = spec.partition("=")
+        if name not in REPOS:
+            sys.exit(f"no repository called {name}: {', '.join(REPOS)}")
+        paths[name] = pathlib.Path(path).expanduser()
+    missing = [n for n, path in paths.items()
+               if subprocess.run(["git", "-C", str(path), "rev-parse"], capture_output=True).returncode]
+    if missing:
+        sys.exit("missing, give them with --repo name=path: " + ", ".join(f"{n} ({REPOS[n]})" for n in missing))
+
+    rows, pubs = read_commits(paths), publishes()
+    done, since = split(rows, pubs)
+    last = done[-1][0] if done else (0, 0, 0, 0, 0)
+    if args.version:
+        nxt = parse(args.version)
+        if nxt[2:] != (0, 0, 0) or nxt[:2] <= last[:2]:
+            sys.exit(f"a new release line is A.B.0.0 after {fmt(last)}")
+    else:
+        nxt = step(last, {r["part"] for r in since})
+
+    if args.command == "current":
+        print(fmt(last) + (f"+{len(since)}" if since else ""))
+    elif args.command == "next":
+        print(fmt(nxt) if since else "nothing to publish: no commits since " + fmt(last))
+    elif args.command == "write":
+        (ROOT / "CHANGELOG.md").write_text(changelog(done, unreleased=since))
+        (ROOT / "VERSION").write_text(fmt(last) + "\n")
+        print(fmt(last) + (f"+{len(since)}" if since else ""))
+    else:
+        if not since:
+            sys.exit("nothing to publish: no commits since " + fmt(last))
+        pending = (nxt, int(datetime.datetime.now().timestamp()), since)
+        text = changelog(done, pending)
+        if args.command == "changelog":
+            sys.stdout.write(text)
+        else:
+            (ROOT / "CHANGELOG.md").write_text(text)
+            (ROOT / "VERSION").write_text(fmt(nxt) + "\n")
+            print(fmt(nxt))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
