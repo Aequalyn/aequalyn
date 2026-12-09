@@ -196,7 +196,7 @@ exec sleep 30
     r = subprocess.run([sys.executable, str(GAME), "run", "steam:620"], env=dict(senv, AEQUALYN_STEAM_WAIT="2"),
                        capture_output=True, text=True, timeout=40)
     calls = log.read_text()
-    ok(r.returncode == 1 and "qs ipc call console show" in calls and "console say Portal 2 did not start" in calls,
+    ok(r.returncode == 1 and "qs ipc call console show" in calls and "console sayAbout %1 did not start Portal 2" in calls,
        "a game that never starts brings the console back, saying so")
     ok(json.loads(game("state", "--json").stdout)["slots"] == {}, "and frees its slot")
     subprocess.run(["pkill", "-f", str(fake / "steam")])

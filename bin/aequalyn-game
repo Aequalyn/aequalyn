@@ -1280,7 +1280,11 @@ def run(gid, cmd, follow, wanted=None, name=None):
             show_workspace(CONSOLE_WS)
         console("show")
         if follow and code:
-            quiet(["qs", "ipc", "call", "console", "say", (name or "The game") + " did not start"])
+            # the shell puts it in its language (sayAbout fills %1 with the name)
+            if name:
+                quiet(["qs", "ipc", "call", "console", "sayAbout", "%1 did not start", name])
+            else:
+                quiet(["qs", "ipc", "call", "console", "say", "The game did not start"])
     if gave_up:
         linger(gid, follow)
     return code
