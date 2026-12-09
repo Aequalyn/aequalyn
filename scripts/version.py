@@ -35,6 +35,10 @@ with --repo name=path. Every one must be there: a version counted without one wo
     scripts/version.py tag [--push]    tag the head of every repository vVERSION (VERSION as
                                        published and committed), after checking each is clean,
                                        pushed and without that tag; --push sends the tags
+    scripts/version.py release [A.B.C.D[-N]] [--push]
+                                       mark a published version released (released/vA.B.C.D-N
+                                       beside its tag), so the stable channel gets it: for an
+                                       ISO of a version that is not A.B.0.0, which always is
 """
 import argparse, collections, datetime, pathlib, re, subprocess, sys
 
@@ -247,14 +251,36 @@ def tag_all(paths, push):
     print(f"{tag} on {len(paths)} repositories" + ("" if push else "; push them with --push, or git push origin " + tag + " in each"))
 
 
+def release(version, push):
+    """released/vVERSION on the commit of vVERSION in this repository: the stable channel takes
+    the newest version that is A.B.0.0 or marked released, and finds its tag on every repository"""
+    v = parse(version)
+    tag = "v" + fmt(v)
+    run = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)
+    if run("rev-parse", "-q", "--verify", "refs/tags/" + tag).returncode != 0:
+        sys.exit(f"{tag} is not published here: publish and tag it first (scripts/version.py tag)")
+    if v[2:] == (0, 0, 0):
+        print(f"{fmt(v)} is A.B.0.0: it is released already, stable gets it without a mark")
+        return
+    mark = "released/" + tag
+    if run("rev-parse", "-q", "--verify", "refs/tags/" + mark).returncode == 0:
+        sys.exit(f"{fmt(v)} is marked released already")
+    subprocess.run(["git", "-C", str(ROOT), "tag", mark, tag + "^{commit}"], check=True)
+    if push:
+        subprocess.run(["git", "-C", str(ROOT), "push", "-q", "origin", mark], check=True)
+    print(f"{fmt(v)} released" + ("" if push else f"; push it with --push, or git push origin {mark}"))
+
+
 def main(argv):
     p = argparse.ArgumentParser(description="Aequalyn's version, one per published update")
-    p.add_argument("command", nargs="?", default="current", choices=["current", "next", "changelog", "write", "publish", "tag"])
+    p.add_argument("command", nargs="?", default="current", choices=["current", "next", "changelog", "write", "publish", "tag", "release"])
     p.add_argument("version", nargs="?", help="A.B.0.0: start a new release line")
     p.add_argument("--repo", action="append", default=[], help="name=path of a repository")
-    p.add_argument("--push", action="store_true", help="tag: push the tags to origin")
+    p.add_argument("--push", action="store_true", help="tag, release: push the tags to origin")
     args = p.parse_args(argv)
 
+    if args.command == "release":
+        return release(args.version or (ROOT / "VERSION").read_text().strip(), args.push)
     paths = {name: (ROOT if name == "core" else ROOT.parent / d) for name, d in REPOS.items()}
     for spec in args.repo:
         name, _, path = spec.partition("=")
