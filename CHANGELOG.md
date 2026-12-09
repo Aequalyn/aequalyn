@@ -2,19 +2,107 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## Unreleased
+## 0.0.137.0  ·  2026-12-09
 
-5 commits, 2026-12-09.
+1 commit, 2026-12-09.
 
-### Features (4)
+### Features (1)
 
+- 2026-12-09  core: feat(version): read every commit before the first publish as a 0.0.x version, so the history keeps going until 0.1.0.0
+
+## 0.0.136.1  ·  2026-12-09
+
+3 commits, 2026-12-09.
+
+### Bug fixes (1)
+
+- 2026-12-09  shell: fix(updates): check stable against the newest released version, never main for one repository
+
+### Small changes (2)
+
+- 2026-12-09  core: docs(readme): describe stable as releases only and the way back from edge
+- 2026-12-09  core: docs(version): describe releases, the two channels and going back from edge to stable
+
+## 0.0.136.0  ·  2026-12-09
+
+4 commits, 2026-12-09.
+
+### Features (3)
+
+- 2026-12-09  core: feat(version): mark a published version released so the stable channel gets it
+- 2026-12-09  core: feat(update): give stable only released versions and put back your pre-edge settings when you return from edge
+- 2026-12-09  core: feat(version): tag the head of every repository with the published version in one command
+
+### Small changes (1)
+
+- 2026-12-09  core: docs(version): describe switching channels both ways and tagging every repository at once
+
+## 0.0.135.1  ·  2026-12-09
+
+6 commits, 2026-12-09.
+
+### Bug fixes (3)
+
+- 2026-12-09  core: fix(update): keep stable on the published version in every repository and say when edge goes back to it
+- 2026-12-09  shell: fix(i18n): show Clipscape, Showcase and Altscape in the desktop's language instead of English
+- 2026-12-09  shell: fix(fm): show Aequalyn FM's menus, dialogs, messages and status bar in the desktop's language
+
+### Small changes (3)
+
+- 2026-12-09  shell: docs(i18n): note that the plugins' own text types need Tr.maybe like plain Text
+- 2026-12-09  shell: style(i18n): translate the bar, panels, Store, console and keybind texts that name an app, device or count
+- 2026-12-09  shell: style(i18n): translate the Control Center's messages that name a network, snapshot, theme or count
+
+## 0.0.135.0-1  ·  2026-12-09
+
+4 commits, 2026-12-09.
+
+### Small changes (4)
+
+- 2026-12-09  shell: style(i18n): translate the wallpaper modes, search words, bar widget names, panels and root actions that still showed in English
+- 2026-12-09  site: docs(news): announce the desktop, installer and website in Romanian, Dutch, French and Spanish
+- 2026-12-09  site: docs(news): title the 0.0.22 and 0.0.23 posts with their A.B.C.D-N versions, 0.0.112.2 and 0.0.119.1
+- 2026-12-09  site: docs(news): describe the A.B.C.D-N versions in the 0.0.1.0 post and its translations
+
+## 0.0.135.0  ·  2026-12-09
+
+2 commits, 2026-12-09.
+
+### Features (2)
+
+- 2026-12-09  site: feat(i18n): translate the privacy and terms pages into Romanian, Dutch, French and Spanish, with the English text prevailing
+- 2026-12-09  site: feat(i18n): translate the news posts into Romanian, Dutch, French and Spanish
+
+## 0.0.134.0-1  ·  2026-12-09
+
+1 commit, 2026-12-09.
+
+### Small changes (1)
+
+- 2026-12-09  site: style(i18n): put the news byline in its own element so it can be translated
+
+## 0.0.134.0  ·  2026-12-09
+
+14 commits, 2026-12-09.
+
+### Features (10)
+
+- 2026-12-09  site: feat(i18n): translate the last docs pages and their headings in the On this page list into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the docs pages on themes, wallpapers, the repositories, security, the session lock and the sessions
+- 2026-12-09  site: feat(i18n): translate the docs pages for publishing apps, cursors, looks and plugins into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the docs pages from the installer to the plugins into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the first docs pages, from architecture to the installer, into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): pick the site's language from a dropdown list on phones
 - 2026-12-09  shell: feat(about): show the installed version with its channel
 - 2026-12-09  shell: feat(updates): choose the stable or edge channel on the Updates page and check against what that channel gets
 - 2026-12-09  core: feat(update): get the newest published version on the stable channel or main on the edge channel, kept in your settings
 - 2026-12-09  core: feat(version): version every publish as A.B.C.D-N from its commit types, with the history read as the versions it would have shipped as
 
-### Small changes (1)
+### Small changes (4)
 
+- 2026-12-09  site: style(i18n): translate the docs pages' breadcrumb section name
+- 2026-12-09  site: style(i18n): translate the docs pages' source line, previous and next links and the last section titles
+- 2026-12-09  core: docs(version): explain the stable and edge channels and list the unreleased changes
 - 2026-12-09  core: docs(version): write the changelog from the first commit as A.B.C.D-N versions and describe them
 
 ## 0.0.133.1  ·  2026-12-09

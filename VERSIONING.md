@@ -38,7 +38,8 @@ The commit's type alone decides; nothing is judged afterwards. Commits stay one 
 
 ## Example
 
-    0.1.0.0      the first release: everything until then
+    0.0.136.1    the history: every commit until the first publish is a 0.0.x version
+    0.1.0.0      the first release: the code as it is then, nothing new needed
     0.1.0.0+7    seven commits later, not yet published
     0.1.1.0      published: they held a feature
     0.1.1.1      published: only bug fixes since 0.1.1.0
@@ -99,8 +100,8 @@ installed and the channel.
 
 ## History
 
-Before 0.1.0.0 nothing was tagged, so the history is read as the versions it would have
-shipped as, the way a feature release, its patch releases and a revision follow each other:
+Until the first publish nothing is tagged, so every commit made before it is read as the
+versions it would have shipped as, the way a feature release, its patch releases and a revision follow each other:
 
 - a run of `feat` commits is one feature version (C);
 - a run of `fix` / `perf` commits after it is one bug-fix version (D);
@@ -111,8 +112,10 @@ shipped as, the way a feature release, its patch releases and a revision follow 
 - no version spans a pause of more than three hours between two commits: the work was pushed
   in between, so it was a separate update.
 
-That gives `0.0.1.0` to `0.0.133.0`. The latest batch belongs to 0.1.0.0, the first
-release, which starts the 0.1 line; from there on a version is a publish (above).
+The history keeps going on its own: each new commit gets its 0.0.x version until you publish
+the first release with `scripts/version.py publish 0.1.0.0`. That starts the 0.1 line and
+may hold nothing new: it marks the code as it is then. Everything before it stays the 0.0.x
+version it was; from there on a version is a publish (above).
 
 Commits from before the conventional types, or whose type is a scope (`labwc:`,
 `install:`), are read with `scripts/version-history.tsv` (features and bug fixes by what they
