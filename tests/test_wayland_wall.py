@@ -55,6 +55,7 @@ ok(30 in c.layer_surfaces and len(sends) == 3, "its shape is sent with it")
 kb = lambda k: struct.unpack("<I", c.request(30, 4, struct.pack("<I", k))[0][2])[0]
 ok(kb(wall.KB_EXCLUSIVE) == wall.KB_ON_DEMAND and kb(wall.KB_NONE) == wall.KB_NONE, "never an exclusive keyboard")
 ok(struct.unpack("<i", c.request(30, 2, struct.pack("<i", 500))[0][2])[0] == 0, "never reserving space")
+ok(struct.unpack("<i", c.request(30, 2, struct.pack("<i", -1))[0][2])[0] == -1, "it may sit over a bar, reserving nothing")
 ok(struct.unpack("<I", c.request(30, 8, struct.pack("<I", wall.LAYER_OVERLAY))[0][2])[0] == wall.LAYER_TOP, "never moved to overlay")
 r = c.request(30, 1, struct.pack("<I", T | B | L | R))
 ok(r[0] == (30, 1, struct.pack("<I", T | L)) and r[1][0:2] == (30, 0), "anchoring everywhere becomes a corner, with a size")

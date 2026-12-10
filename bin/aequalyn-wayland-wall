@@ -15,7 +15,8 @@ client through to the session's compositor, message for message, except:
   * layer surfaces (bar widgets, quick panels) are offered, held to what a plugin may
     do: never the overlay layer (the approval window and the lock stay above), never an
     exclusive keyboard (no grabbing what you type), never stretched both ways (a strip
-    stays STRIP thin, a panel no bigger than PANEL x PANEL), never reserving space;
+    stays STRIP thin, a panel no bigger than PANEL x PANEL), never reserving space (it
+    may sit over a bar, -1, to fill its slot there);
   * binding anything that was not offered ends the connection.
 
 Buffers and file descriptors pass through untouched: the plugin draws as fast as any
@@ -228,7 +229,9 @@ class Client:
                 self.layer_surfaces[obj][0] = struct.unpack_from("<I", p, 0)[0]
                 return self.reshape(obj)
             elif op == 2:                                     # set_exclusive_zone: never reserve space
-                p = struct.pack("<i", 0)
+                # 0 keeps clear of bars, -1 sits over them (a widget on its slot): neither reserves
+                z = struct.unpack_from("<i", p, 0)[0]
+                p = struct.pack("<i", -1 if z < 0 else 0)
             elif op == 4:                                     # set_keyboard_interactivity: never exclusive
                 k = struct.unpack_from("<I", p, 0)[0]
                 p = struct.pack("<I", KB_ON_DEMAND if k == KB_EXCLUSIVE else k)
