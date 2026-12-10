@@ -2,7 +2,7 @@
 # aequalyn:summary=A walled plugin's only way to the screen: ordinary windows, and bar or panel surfaces that cannot cover, grab or pretend
 """aequalyn-wayland-wall -- a plugin's Wayland connection, with only what a plugin may do.
 
-  aequalyn-wayland-wall SOCKET [--sync-fd FD]
+  aequalyn-wayland-wall SOCKET [--sync-fd FD] [--until-idle]
 
 Listens on SOCKET (bound into a plugin's wall as its Wayland display) and passes each
 client through to the session's compositor, message for message, except:
@@ -19,7 +19,8 @@ client through to the session's compositor, message for message, except:
   * binding anything that was not offered ends the connection.
 
 Buffers and file descriptors pass through untouched: the plugin draws as fast as any
-app. With --sync-fd it ends when that fd hangs up (bwrap holds it while the wall runs).
+app. With --sync-fd it ends when that fd hangs up; with --until-idle, when its last
+client has gone (a plugin host keeps one connection for its whole life).
 """
 import os, select, socket, struct, sys, array
 
@@ -304,6 +305,8 @@ def main(argv):
         return 0
     path = argv[0]
     sync_fd = int(argv[argv.index("--sync-fd") + 1]) if "--sync-fd" in argv else None
+    until_idle = "--until-idle" in argv
+    served = False
     allowed = allowed_by_compositor()
     if allowed is None:
         allowed = set(SAFE)
@@ -339,6 +342,7 @@ def main(argv):
                     continue
                 clients[c.down] = c
                 clients[c.up] = c
+                served = True
                 continue
             c = clients.get(s)
             if c is None:
@@ -351,6 +355,12 @@ def main(argv):
                 c.close()
                 clients.pop(c.down, None)
                 clients.pop(c.up, None)
+                if until_idle and served and not clients:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+                    return 0
 
 
 if __name__ == "__main__":
