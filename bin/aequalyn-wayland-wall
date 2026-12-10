@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+# aequalyn:summary=A walled plugin's only way to the screen: ordinary windows, and bar or panel surfaces that cannot cover, grab or pretend
+"""aequalyn-wayland-wall -- a plugin's Wayland connection, with only what a plugin may do.
+
+  aequalyn-wayland-wall SOCKET [--sync-fd FD]
+
+Listens on SOCKET (bound into a plugin's wall as its Wayland display) and passes each
+client through to the session's compositor, message for message, except:
+
+  * features the compositor hides from sandboxed apps (security-context-v1: screen
+    capture, typing and clicking for you, clipboard managers, the session lock, other
+    apps' windows, gamma, outputs...) are not offered: the list is asked of the
+    compositor itself, so it is right for Hyprland, niri and labwc alike. A compositor
+    without security contexts gets the same list, written here;
+  * layer surfaces (bar widgets, quick panels) are offered, held to what a plugin may
+    do: never the overlay layer (the approval window and the lock stay above), never an
+    exclusive keyboard (no grabbing what you type), never stretched both ways (a strip
+    stays STRIP thin, a panel no bigger than PANEL x PANEL), never reserving space;
+  * binding anything that was not offered ends the connection.
+
+Buffers and file descriptors pass through untouched: the plugin draws as fast as any
+app. With --sync-fd it ends when that fd hangs up (bwrap holds it while the wall runs).
+"""
+import os, select, socket, struct, sys, array
+
+# a layer surface stretches along one direction at most (a strip, a side bar), and then
+# stays thin; one that does not stretch is a panel, no bigger than PANEL x PANEL
+STRIP, PANEL, DEFAULT_W, DEFAULT_H = 160, 900, 400, 300
+# what a compositor without security contexts would hide (Hyprland 0.57's list)
+FALLBACK_HIDDEN = {
+    "ext_data_control_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",
+    "ext_foreign_toplevel_list_v1", "ext_image_copy_capture_manager_v1",
+    "ext_output_image_capture_source_manager_v1", "ext_session_lock_manager_v1", "ext_workspace_manager_v1",
+    "hyprland_ctm_control_manager_v1", "hyprland_focus_grab_manager_v1", "hyprland_global_shortcuts_manager_v1",
+    "hyprland_input_capture_manager_v1", "hyprland_lock_notifier_v1", "hyprland_toplevel_export_manager_v1",
+    "hyprland_toplevel_mapping_manager_v1", "hyprland_workspace_image_capture_source_manager_v1",
+    "vicinae_hotkey_manager_v1", "wp_drm_lease_device_v1", "wp_pointer_warp_v1",
+    "wp_security_context_manager_v1", "xwayland_shell_v1", "xx_hotkey_manager_v1",
+    "zwlr_data_control_manager_v1", "zwlr_foreign_toplevel_manager_v1", "zwlr_gamma_control_manager_v1",
+    "zwlr_output_manager_v1", "zwlr_output_power_manager_v1", "zwlr_screencopy_manager_v1",
+    "zwlr_virtual_pointer_manager_v1", "zwp_input_method_manager_v2", "zwp_virtual_keyboard_manager_v1",
+    "zwlr_export_dmabuf_manager_v1", "zwp_input_inhibit_manager_v1", "zwp_keyboard_shortcuts_inhibit_manager_v1",
+}
+# what a plugin gets back that the compositor hides from sandboxed apps: harmless facts
+# about screens, and the layer shell this program holds to its rules
+GRANTED = {"zwlr_layer_shell_v1", "zxdg_output_manager_v1", "wp_content_type_manager_v1"}
+LAYER_TOP, LAYER_OVERLAY = 2, 3
+KB_NONE, KB_EXCLUSIVE, KB_ON_DEMAND = 0, 1, 2
+A_TOP, A_BOTTOM, A_LEFT, A_RIGHT = 1, 2, 4, 8
+
+
+def log(msg):
+    print(f"wayland-wall: {msg}", file=sys.stderr, flush=True)
+
+
+def upstream_path():
+    d = os.environ.get("WAYLAND_DISPLAY", "wayland-0")
+    return d if d.startswith("/") else os.path.join(os.environ["XDG_RUNTIME_DIR"], d)
+
+
+def wstr(s):
+    b = s.encode() + b"\0"
+    return struct.pack("<I", len(b)) + b + b"\0" * ((4 - len(b) % 4) % 4)
+
+
+def rstr(p, off):
+    n = struct.unpack_from("<I", p, off)[0]
+    return p[off + 4: off + 4 + max(0, n - 1)].decode(errors="replace"), off + 4 + n + ((4 - n % 4) % 4)
+
+
+def msg(obj, op, payload=b""):
+    return struct.pack("<II", obj, ((8 + len(payload)) << 16) | op) + payload
+
+
+def recv_all(sock, timeout):
+    """Messages from a short exchange: (obj, opcode, payload) until quiet."""
+    sock.settimeout(timeout)
+    buf = b""
+    try:
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    except socket.timeout:
+        pass
+    out = []
+    while len(buf) >= 8:
+        obj, so = struct.unpack_from("<II", buf, 0)
+        size = so >> 16
+        if size < 8 or len(buf) < size:
+            break
+        out.append((obj, so & 0xFFFF, buf[8:size]))
+        buf = buf[size:]
+    return out
+
+
+def globals_on(sock):
+    sock.sendall(msg(1, 1, struct.pack("<I", 2)) + msg(1, 0, struct.pack("<I", 3)))   # get_registry, sync
+    out = {}
+    for obj, op, p in recv_all(sock, 1.0):
+        if obj == 2 and op == 0:
+            name = struct.unpack_from("<I", p, 0)[0]
+            iface, _ = rstr(p, 4)
+            out[iface] = name
+    return out
+
+
+def hidden_by_compositor():
+    """Ask the compositor which globals it keeps from sandboxed apps (security-context-v1)."""
+    try:
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.connect(upstream_path())
+        full = globals_on(c)
+        if "wp_security_context_manager_v1" not in full:
+            c.close()
+            return None
+        mgr = 4
+        c.sendall(msg(2, 0, struct.pack("<I", full["wp_security_context_manager_v1"])
+                      + wstr("wp_security_context_manager_v1") + struct.pack("<II", 1, mgr)))   # bind
+        import tempfile
+        tmpd = tempfile.mkdtemp(prefix="aequalyn-wlprobe-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+        path = os.path.join(tmpd, "probe")
+        ls = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ls.bind(path)
+        ls.listen(1)
+        rfd, wfd = os.pipe()
+        ctx = 5
+        c.sendmsg([msg(mgr, 1, struct.pack("<I", ctx))],                                    # create_listener
+                  [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [ls.fileno(), rfd]))])
+        c.sendall(msg(ctx, 1, wstr("org.aequalyn.wall")) + msg(ctx, 4))                    # engine, commit
+        recv_all(c, 0.3)
+        p = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        p.connect(path)
+        sandboxed = globals_on(p)
+        p.close()
+        os.close(rfd)
+        os.close(wfd)
+        ls.close()
+        c.close()
+        os.unlink(path)
+        os.rmdir(tmpd)
+        return set(full) - set(sandboxed)
+    except OSError as e:
+        log(f"could not ask the compositor ({e}); using the built-in list")
+        return None
+
+
+class Client:
+    """One plugin connection: its socket, the compositor's, and what it has bound."""
+
+    def __init__(self, down, hidden):
+        self.down = down
+        self.up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.up.connect(upstream_path())
+        self.hidden = hidden
+        self.registries = set()
+        self.offered = {}          # global name -> interface, as offered to the plugin
+        self.layer_shells = set()
+        self.layer_surfaces = {}     # id -> [anchor, width, height] as the plugin asked
+        self.buf = {self.down: b"", self.up: b""}
+        self.fds = {self.down: [], self.up: []}
+
+    def close(self):
+        for s in (self.down, self.up):
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    @staticmethod
+    def shape(a, w, h):
+        """What a layer surface may be: (anchor, width, height)."""
+        if a & A_TOP and a & A_BOTTOM and a & A_LEFT and a & A_RIGHT:
+            a &= ~(A_BOTTOM | A_RIGHT)                          # never stretched both ways
+        wide = bool(a & A_LEFT and a & A_RIGHT)
+        tall = bool(a & A_TOP and a & A_BOTTOM)
+        if wide:
+            w, h = 0, min(h or STRIP, STRIP)
+        elif tall:
+            w, h = min(w or STRIP, STRIP), 0
+        else:
+            w, h = min(w or DEFAULT_W, PANEL), min(h or DEFAULT_H, PANEL)
+        return a, w, h
+
+    def reshape(self, sid):
+        a, w, h = self.shape(*self.layer_surfaces[sid])
+        return [(sid, 1, struct.pack("<I", a)), (sid, 0, struct.pack("<II", w, h))]
+
+    # ---- the plugin's requests -------------------------------------------------
+    def request(self, obj, op, p):
+        """The requests to send on, as [(obj, op, payload)], or None to end the connection."""
+        out = self.request_one(obj, op, p)
+        if out is None or isinstance(out, list):
+            return out
+        return [(obj, op, out)]
+
+    def request_one(self, obj, op, p):
+        if obj == 1 and op == 1:                              # wl_display.get_registry
+            self.registries.add(struct.unpack_from("<I", p, 0)[0])
+        elif obj in self.registries and op == 0:              # wl_registry.bind
+            name = struct.unpack_from("<I", p, 0)[0]
+            iface, off = rstr(p, 4)
+            if self.offered.get(name) != iface:
+                log(f"refused: the plugin bound {iface!r}, which it was not offered")
+                return None
+            new_id = struct.unpack_from("<I", p, off + 4)[0]
+            if iface == "zwlr_layer_shell_v1":
+                self.layer_shells.add(new_id)
+        elif obj in self.layer_shells and op == 0:            # get_layer_surface(id, surface, output, layer, ns)
+            sid, surf, out, layer = struct.unpack_from("<IIII", p, 0)
+            self.layer_surfaces[sid] = [0, 0, 0]
+            if layer >= LAYER_OVERLAY:
+                p = p[:12] + struct.pack("<I", LAYER_TOP) + p[16:]
+            # its starting shape goes with it: unanchored and unsized, a panel
+            return [(obj, op, p)] + self.reshape(sid)
+        elif obj in self.layer_surfaces:
+            if op == 0:                                       # set_size
+                self.layer_surfaces[obj][1:] = list(struct.unpack_from("<II", p, 0))
+                return self.reshape(obj)
+            elif op == 1:                                     # set_anchor
+                self.layer_surfaces[obj][0] = struct.unpack_from("<I", p, 0)[0]
+                return self.reshape(obj)
+            elif op == 2:                                     # set_exclusive_zone: never reserve space
+                p = struct.pack("<i", 0)
+            elif op == 4:                                     # set_keyboard_interactivity: never exclusive
+                k = struct.unpack_from("<I", p, 0)[0]
+                p = struct.pack("<I", KB_ON_DEMAND if k == KB_EXCLUSIVE else k)
+            elif op == 8:                                     # set_layer: never overlay
+                layer = struct.unpack_from("<I", p, 0)[0]
+                p = struct.pack("<I", min(layer, LAYER_TOP))
+        return p
+
+    # ---- the compositor's events -----------------------------------------------
+    def event(self, obj, op, p):
+        """The event to pass on, or None to drop it."""
+        if obj in self.registries and op == 0:                # wl_registry.global
+            name = struct.unpack_from("<I", p, 0)[0]
+            iface, _ = rstr(p, 4)
+            if iface in self.hidden and iface not in GRANTED:
+                return None
+            self.offered[name] = iface
+        elif obj == 1 and op == 1:                            # wl_display.delete_id
+            gone = struct.unpack_from("<I", p, 0)[0]
+            self.layer_surfaces.pop(gone, None)
+            self.layer_shells.discard(gone)
+            self.registries.discard(gone)
+        return p
+
+    def pump(self, src):
+        dst = self.up if src is self.down else self.down
+        data, anc, _, _ = src.recvmsg(65536, socket.CMSG_LEN(253 * 4))
+        if not data:
+            return False
+        for level, kind, raw in anc:
+            if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                fds = array.array("i")
+                fds.frombytes(raw[: len(raw) - (len(raw) % fds.itemsize)])
+                self.fds[src].extend(fds)
+        self.buf[src] += data
+        out = b""
+        buf = self.buf[src]
+        while len(buf) >= 8:
+            obj, so = struct.unpack_from("<II", buf, 0)
+            size, op = so >> 16, so & 0xFFFF
+            if size < 8:
+                return False
+            if len(buf) < size:
+                break
+            payload = buf[8:size]
+            buf = buf[size:]
+            if src is self.down:
+                sends = self.request(obj, op, payload)
+                if sends is None:
+                    return False                               # a forbidden request: the connection ends
+            else:
+                payload = self.event(obj, op, payload)
+                if payload is None:
+                    continue                                   # a hidden global: not shown
+                sends = [(obj, op, payload)]
+            for o, c, pl in sends:
+                out += msg(o, c, pl)
+        self.buf[src] = buf
+        # descriptors travel with the bytes they came with: libwayland matches them up in order
+        fds, self.fds[src] = self.fds[src], []
+        if out or fds:
+            if fds:
+                dst.sendmsg([out], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds))])
+                for fd in fds:
+                    os.close(fd)
+            else:
+                dst.sendall(out)
+        return True
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    path = argv[0]
+    sync_fd = int(argv[argv.index("--sync-fd") + 1]) if "--sync-fd" in argv else None
+    hidden = hidden_by_compositor()
+    if hidden is None:
+        hidden = FALLBACK_HIDDEN
+        log("the compositor has no security contexts: hiding the built-in list")
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    os.chmod(path, 0o600)
+    listener.listen(8)
+    print("ready", flush=True)
+    clients = {}
+    while True:
+        watch = [listener] + [s for c in set(clients.values()) for s in (c.down, c.up)]
+        if sync_fd is not None:
+            watch.append(sync_fd)
+        ready, _, _ = select.select(watch, [], [])
+        for s in ready:
+            if s is sync_fd:
+                if not os.read(sync_fd, 1):
+                    return 0                                   # the wall is gone
+                continue
+            if s is listener:
+                down, _ = listener.accept()
+                try:
+                    c = Client(down, hidden)
+                except OSError as e:
+                    log(f"cannot reach the compositor: {e}")
+                    down.close()
+                    continue
+                clients[c.down] = c
+                clients[c.up] = c
+                continue
+            c = clients.get(s)
+            if c is None:
+                continue
+            try:
+                alive = c.pump(s)
+            except OSError:
+                alive = False
+            if not alive:
+                c.close()
+                clients.pop(c.down, None)
+                clients.pop(c.up, None)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)
