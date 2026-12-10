@@ -2,9 +2,50 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.138.1  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Bug fixes (1)
+
+- 2026-12-10  market: fix(check): ask for a code review of every plugin
+
+### Small changes (1)
+
+- 2026-12-10  market: docs(guidelines): say that every plugin is read and its powers shown
+
+## 0.0.138.0-1  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Small changes (3)
+
+- 2026-12-10  core: docs(security): note that community plugins run as you and what the Store shows
+- 2026-12-10  shell: docs(store): describe the plugin permissions sheet
+- 2026-12-10  shell: style(i18n): translate the Store's plugin permissions sheet
+
+## 0.0.138.0  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Features (2)
+
+- 2026-12-10  shell: feat(store): show what a plugin can do before installing it
+- 2026-12-10  core: feat(store): list what a plugin can do, read from its code
+
+## 0.0.137.3-1  ·  2026-12-09
+
+3 commits, 2026-12-09.
+
+### Small changes (3)
+
+- 2026-12-09  core: docs(version): add the approval window fixes to CHANGELOG.md under 0.0.137.3
+- 2026-12-09  shell: docs(watchdog): note that the approval window takes the keyboard from open panels
+- 2026-12-09  shell: style(i18n): translate the approval window's title and its countdown
+
 ## 0.0.137.3  ·  2026-12-09
 
-6 commits, 2026-12-09.
+4 commits, 2026-12-09.
 
 ### Bug fixes (3)
 
@@ -12,10 +53,8 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  core: fix(session): export the shell's config path so bar buttons open their panels on labwc
 - 2026-12-09  shell: fix(watchdog): give the shell its config path so its qs ipc calls reach it on labwc
 
-### Small changes (3)
+### Small changes (1)
 
-- 2026-12-09  shell: docs(watchdog): note that the approval window takes the keyboard from open panels
-- 2026-12-09  shell: style(i18n): translate the approval window's title and its countdown
 - 2026-12-09  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.137.3
 
 ## 0.0.137.2-1  ·  2026-12-09
