@@ -2,9 +2,30 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.150.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  shell: style(i18n): translate the panel part opacities
+
+## 0.0.150.0  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Features (2)
+
+- 2026-12-10  shell: feat(clipboard): give the clipboard the panel look
+- 2026-12-10  shell: feat(panels): set the surface, lines and ornament opacity of panels
+
+### Small changes (1)
+
+- 2026-12-10  shell: style(surfaces): scatter fewer terrazzo chips
+
 ## 0.0.149.1  ·  2026-12-10
 
-6 commits, 2026-12-10.
+7 commits, 2026-12-10.
 
 ### Bug fixes (4)
 
@@ -13,8 +34,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: fix(panels): widen panels to clear ornaments that sit inside each end
 - 2026-12-10  shell: fix(launcher): keep the install buttons' words inside them in every language
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 
