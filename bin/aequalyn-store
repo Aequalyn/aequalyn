@@ -137,6 +137,52 @@ POWERS = [
 ]
 
 
+# The same places aequalyn-watchdog never hands a walled plugin (HOME_NEVER there): keep both lists alike
+NEEDS_NEVER = (".ssh", ".gnupg", ".pki", ".password-store", ".local/share/keyrings", ".aws", ".kube",
+               ".docker", ".netrc", ".mozilla", ".config/google-chrome", ".config/chromium",
+               ".config/BraveSoftware", ".config/vivaldi", ".config/microsoft-edge", ".librewolf",
+               ".config/aequalyn", ".config/quickshell", ".config/quickshell-niri", ".config/quickshell-labwc",
+               ".local/share/aequalyn", ".local/state", ".config/hypr", ".config/niri", ".config/labwc",
+               ".config/systemd", ".config/autostart", ".config/environment.d", ".local/bin", ".config/gh",
+               ".config/glab-cli", ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".config/fish")
+
+
+def clean_needs(raw):
+    """A background plugin's declared needs, checked: {"network", "notify", "files": [{"path", "write"}]}.
+    Its own process gets these and nothing more (the watchdog's wall)."""
+    if raw is None:
+        return {"network": False, "notify": False, "files": []}
+    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files"}:
+        raise Fail("plugin.json: needs takes network, notify and files only")
+    for k in ("network", "notify"):
+        if k in raw and not isinstance(raw[k], bool):
+            raise Fail(f"plugin.json: needs.{k} is true or false")
+    files = raw.get("files", [])
+    if not isinstance(files, list) or len(files) > 16:
+        raise Fail("plugin.json: needs.files is a list of at most 16 places")
+    out = []
+    for item in files:
+        m = re.match(r"^~/([^:]+?)(?::(read|write))?$", str(item))
+        rel = os.path.normpath(m.group(1)) if m else ""
+        if not m or rel in (".", "") or rel.startswith("..") or rel.startswith("/"):
+            raise Fail(f"plugin.json: needs.files: '{item}' must be ~/path, ~/path:read or ~/path:write, inside the home")
+        if any(rel == n or rel.startswith(n + "/") or n.startswith(rel + "/") for n in NEEDS_NEVER):
+            raise Fail(f"plugin.json: needs.files: '{item}' is a place no plugin is given (keys, logins, browsers, Aequalyn, the session)")
+        out.append({"path": "~/" + rel, "write": m.group(2) == "write"})
+    return {"network": raw.get("network") is True, "notify": raw.get("notify") is True, "files": out}
+
+
+def say_needs(needs):
+    step("What its wall lets through (its own process sees nothing else)")
+    say("   The internet" if needs["network"] else "   No internet")
+    if needs["notify"]:
+        say("   Notifications")
+    for f in needs["files"]:
+        say(f"   {f['path']}, {'to read and change' if f['write'] else 'to read'}")
+    if not needs["files"]:
+        say("   None of your files, only its own folder")
+
+
 def read_powers(files, man):
     """What the plugin can do, in the order of POWERS, plus where it runs and its root actions."""
     found, text = [], "\n".join(f.read_text(errors="replace") for f in files)
@@ -147,7 +193,7 @@ def read_powers(files, man):
     if any(f.suffix not in (".qml", ".js", ".mjs") for f in files) and not any(p["key"] == "programs" for p in found):
         found.insert(0, {"key": "programs", "text": "Starts programs"})
     runs = "own" if man.get("group") == "background" else "shell"
-    return {"runs": runs, "powers": found,
+    return {"runs": runs, "powers": found, "needs": clean_needs(man.get("needs")) if runs == "own" else None,
             "root": [a["label"] for a in clean_root_actions(man.get("needsRoot"), "plugin.json")]}
 
 
@@ -158,7 +204,11 @@ def say_powers(pw):
         say(f"   {p['text']}")
     if not pw["powers"]:
         say("   Nothing more than show itself")
-    say("   Like every plugin it runs as you: it can do anything you can, whatever this list says.")
+    if pw["runs"] == "own":
+        say("   Behind a wall: its own process reaches only what it declares (below).")
+        say_needs(pw["needs"])
+    else:
+        say("   Like every plugin in the shell it runs as you: it can do anything you can, whatever this list says.")
 
 
 IMAGE_MAGIC = [b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"GIF8"]
@@ -480,6 +530,8 @@ def check_plugin(root, src, market):
     no_escapes(root)
     scan_code(qml + helpers, root, ident)
     qmllint(qml, root)
+    if man.get("needs") is not None and man.get("group") != "background":
+        raise Fail("plugin.json: needs is for background plugins, the ones behind a wall; this one runs in the shell")
     pw = read_powers(qml + sorted(root.rglob("*.js")) + helpers, man)
     say("")
     say_powers(pw)

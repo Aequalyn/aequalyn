@@ -162,5 +162,26 @@ with tempfile.TemporaryDirectory() as tmp:
     ok("What it can do" in r.stdout and "it runs as you" in r.stdout, "the check says it too: " + r.stdout[-200:])
     ok(powers(tmp / "nowhere").get("ok") is None, "no plugin there: no answer")
 
+    # a background plugin's declared needs: what its wall lets through
+    def with_needs(name, group, needs):
+        d = plugin(name, group, "    Timer { interval: 1000 }")
+        m = json.loads((d / "plugin.json").read_text())
+        m["needs"] = needs
+        (d / "plugin.json").write_text(json.dumps(m))
+        return d
+    p = powers(with_needs("walled", "background", {"network": True, "files": ["~/Music", "~/Notes:write"]}))
+    ok(p.get("needs") == {"network": True, "notify": False,
+                          "files": [{"path": "~/Music", "write": False}, {"path": "~/Notes", "write": True}]},
+       f"declared needs, checked and reported: {p.get('needs')}")
+    ok(powers(plugin("bare", "background", "    Timer { interval: 1000 }")).get("needs") ==
+       {"network": False, "notify": False, "files": []}, "nothing declared: nothing let through")
+    for name, needs in (("keys", {"files": ["~/.ssh:read"]}), ("parent", {"files": ["~/.config:read"]}),
+                        ("out", {"files": ["~/../x"]}), ("abs", {"files": ["/etc"]}), ("odd", {"camera": True}),
+                        ("word", {"network": "yes"})):
+        p = powers(with_needs(name, "background", needs))
+        ok(p.get("ok") is None and "needs" in p.get("error", ""), f"{name}: refused, {p}")
+    p = powers(with_needs("inshell", "screen", {"network": True}))
+    ok(p.get("ok") is None and "background" in p.get("error", ""), f"needs on a plugin in the shell: refused, {p}")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
