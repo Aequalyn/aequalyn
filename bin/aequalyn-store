@@ -5,6 +5,10 @@
   aequalyn-store check   <kind> <git-url|dir> [--at <commit>] [--market]
   aequalyn-store install <kind> <git-url|dir> [--at <commit>] [--enable]
   aequalyn-store update  <kind> <id>
+  aequalyn-store powers  plugin <git-url|dir> [--at <commit>]
+                                          what a plugin can do, read from its code, as JSON
+                                          (the check's report goes to stderr)
+  aequalyn-store powers-market <id>       the same for a catalog plugin, at its approved commit
   aequalyn-store remove  <kind> <id>
   aequalyn-store list    [<kind>] [--json]
   aequalyn-store update-all              update what outdated finds newer, keep the rest
@@ -100,6 +104,63 @@ BANNED = [
     (r"[A-Za-z0-9+/=]{200,}", "a long base64 blob"),
     (r"(\\x[0-9a-fA-F]{2}){20,}", "a long hex blob"),
 ]
+# What a plugin can do, read from its code and shown before it is installed. A guide, not a
+# guarantee: code can hide what it does, so the Store also says, always, that a plugin runs
+# with the user's own permissions. (key, what the Store says, patterns)
+POWERS = [
+    ("files", "Reads or changes your files",
+     [r"\bFileView\b", r"Quickshell\.env\(\s*\"HOME\"", r"\bStandardPaths\b", r"\$\{?HOME\b",
+      r"os\.path\.expanduser|Path\.home\(\)|\bopen\([^)]*[\"'][wa]"]),
+    ("programs", "Starts programs",
+     [r"\bProcess\s*\{", r"\bexecDetached\b", r"\bQt\.openUrlExternally\b", r"\bsubprocess\b|\bos\.(system|exec)"]),
+    ("anyProgram", "Starts programs it picks while running, not only fixed ones",
+     [r"\bcommand\s*[:=]\s*(?!\[\s*\")[^\s\]]", r"\bexecDetached\(\s*(?!\[\s*\")",
+      r"(\bcommand\s*[:=]|\bexecDetached\()\s*\[\s*(\"[^\"]*\"\s*\+|[A-Za-z_])",
+      r"\[\s*\"(sh|bash|zsh|python3?)\"\s*,\s*\"-c\"", r"\beval\s+\"?\$"]),
+    ("internet", "Uses the internet",
+     [r"\b(https?|wss?)://(?!(127\.0\.0\.1|localhost|\[::1\])[:/\"])", r"\bWebSocket\b",
+      r"\b(urllib|requests|http\.client|aiohttp)\b",
+      r"\b(gh|glab)\s+api\b", r"\b(curl|wget|ncat|socat|ssh|scp|rsync)\b", r"\bgit\s+(clone|fetch|pull|push|ls-remote)\b"]),
+    ("logins", "Uses your saved logins (GitHub, GitLab, keyring, SSH keys)",
+     [r"\b(gh|glab)\s+(api|auth)\b", r"\bsecret-tool\s+\w", r"\bgpg2?\s+-", r"(^|[\s\"'(])ssh\s+-?\w"]),
+    ("localNet", "Talks to servers on this computer",
+     [r"\b(https?|wss?)://(127\.0\.0\.1|localhost|\[::1\])[:/\"]"]),
+    ("code", "Builds code from text while running",
+     [r"\bQt\.createQmlObject\b", r"\bQt\.createComponent\(\s*(?![\"'])", r"\b(exec|eval)\(\s*(?![\"'])"]),
+    ("clipboard", "Reads or changes the clipboard", [r"\bwl-(paste|copy)\b", r"\bcliphist\b"]),
+    ("screen", "Takes screenshots or records the screen",
+     [r"\b(grim|wf-recorder|wl-screenrec|slurp)\b", r"\bScreencopyView\b"]),
+    ("input", "Types or clicks for you", [r"\b(wtype|ydotool|dotool)\b"]),
+    ("hidden", "Builds words out of tiny pieces, a way to hide what it does from this list",
+     [r"[\"'][A-Za-z.:/]{1,4}[\"']\s*\+\s*[\"'][A-Za-z.:/]{1,4}[\"']"]),
+    ("windows", "Controls windows and the desktop", [r"\bhyprctl\b", r"\bniri\s+msg\b", r"\bHyprland\.dispatch\b"]),
+]
+
+
+def read_powers(files, man):
+    """What the plugin can do, in the order of POWERS, plus where it runs and its root actions."""
+    found, text = [], "\n".join(f.read_text(errors="replace") for f in files)
+    for key, what, pats in POWERS:
+        if any(re.search(p, text) for p in pats):
+            found.append({"key": key, "text": what})
+    # its own scripts are programs it starts, even when the QML names them by a variable
+    if any(f.suffix not in (".qml", ".js", ".mjs") for f in files) and not any(p["key"] == "programs" for p in found):
+        found.insert(0, {"key": "programs", "text": "Starts programs"})
+    runs = "own" if man.get("group") == "background" else "shell"
+    return {"runs": runs, "powers": found,
+            "root": [a["label"] for a in clean_root_actions(man.get("needsRoot"), "plugin.json")]}
+
+
+def say_powers(pw):
+    step("What it can do, read from its code")
+    say("   Runs in its own process" if pw["runs"] == "own" else "   Runs inside the shell")
+    for p in pw["powers"]:
+        say(f"   {p['text']}")
+    if not pw["powers"]:
+        say("   Nothing more than show itself")
+    say("   Like every plugin it runs as you: it can do anything you can, whatever this list says.")
+
+
 IMAGE_MAGIC = [b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"GIF8"]
 VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -111,8 +172,12 @@ class Fail(Exception):
     pass
 
 
+# `powers` answers in JSON on stdout: the check's report goes to stderr then
+REPORT_TO_STDERR = False
+
+
 def say(msg):
-    print(msg, flush=True)
+    print(msg, flush=True, file=sys.stderr if REPORT_TO_STDERR else sys.stdout)
 
 
 def step(msg):
@@ -415,6 +480,9 @@ def check_plugin(root, src, market):
     no_escapes(root)
     scan_code(qml + helpers, root, ident)
     qmllint(qml, root)
+    pw = read_powers(qml + sorted(root.rglob("*.js")) + helpers, man)
+    say("")
+    say_powers(pw)
     # what it wants root for, checked and said out loud BEFORE anything is
     # installed: the actions must be declared here (the command pinned in
     # the manifest), because the watchdog's gate runs nothing else -- a
@@ -428,7 +496,8 @@ def check_plugin(root, src, market):
             say(f"   {a['label']}  \u2014  {' '.join(a['command'])}")
         say("   Nothing runs as root until you approve it in the window that opens,")
         say("   and the commands above are the only ones it can ever be.")
-    return ident, {"label": man["label"], "version": man["version"], "repo": man.get("repo", src)}
+    return ident, {"label": man["label"], "version": man["version"], "repo": man.get("repo", src),
+                   "runs": pw["runs"], "powers": [p["key"] for p in pw["powers"]]}
 
 
 def check_theme(root, src, market):
@@ -599,6 +668,35 @@ def do_check(kind, src, at, market):
         ident, meta = CHECKS[kind](root, src, market)
         say(f"OK  {kind} '{ident}' passes every check" + (f" at {commit[:12]}" if commit else ""))
         return ident
+
+
+def do_powers(kind, src, at):
+    """The check, its report on stderr, and what the plugin can do as JSON on stdout:
+    what the Store shows before it installs one."""
+    global REPORT_TO_STDERR
+    if kind != "plugin":
+        raise Fail("only a plugin runs code: powers is for plugins")
+    REPORT_TO_STDERR = True
+    with tempfile.TemporaryDirectory(prefix="aequalyn-store-") as tmp:
+        root, commit = fetch(src, at, tmp)
+        ident, meta = CHECKS[kind](root, src, False)
+        man = json_file(root / "plugin.json", "plugin.json")
+        files = sorted(root.rglob("*.qml")) + sorted(root.rglob("*.js")) + sorted(
+            p for p in root.rglob("*") if p.is_file() and p.suffix not in (".qml", ".js", ".md", ".json")
+            and (p.suffix in (".mjs", ".sh", ".py") or p.parent.name == "bin" or p.read_bytes()[:2] == b"#!"))
+        print(json.dumps(dict(read_powers(files, man), ok=True, id=ident, label=meta["label"],
+                              commit=commit or at or "")), flush=True)
+
+
+def market_source(ident):
+    """A catalog item's repo and approved commit: what install-market would install."""
+    kind, _, name = ident.rpartition(":")
+    it = next((i for i in market_items() if i.get("id") == name and kind in ("", i.get("kind"))), None)
+    if not it:
+        raise Fail(f"'{ident}' is not in the catalog")
+    if not re.match(r"^[0-9a-f]{40}$", str(it.get("commit", ""))):
+        raise Fail(f"the catalog has no pinned commit for '{ident}'")
+    return it["kind"], it["repo"], it["commit"]
 
 
 def make_thumbs(paths):
@@ -2107,6 +2205,16 @@ def main(argv):
         return 0
     if cmd == "market":
         do_market("--json" in switches)
+        return 0
+    if cmd == "powers":
+        if len(args) != 3:
+            raise Fail("usage: powers <kind> <git-url|dir> [--at <commit>]")
+        do_powers(args[1], args[2], flags.get("--at"))
+        return 0
+    if cmd == "powers-market":
+        if len(args) != 2:
+            raise Fail("usage: powers-market <id>")
+        do_powers(*market_source(args[1]))
         return 0
     if cmd == "install-market":
         if len(args) != 2:

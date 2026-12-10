@@ -118,5 +118,49 @@ with tempfile.TemporaryDirectory() as tmp:
     for name, (_, _, _, want) in cases.items():
         ok(listed.get(name, "missing") == want, f"themes list {name}: {listed.get(name, 'missing')} != {want}")
 
+# what a plugin can do, read from its code and said before it is installed
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+
+    def plugin(name, group, qml, extra=None):
+        d = tmp / name
+        d.mkdir()
+        (d / "plugin.json").write_text(json.dumps({"id": name, "label": name, "version": "1.0.0", "entry": "Main.qml",
+                                                   "group": group, "about": "a test", "icon": "x", "keys": [name],
+                                                   "repo": "https://github.com/someone/" + name}))
+        (d / "Main.qml").write_text("import QtQuick\nimport Quickshell\nimport Quickshell.Io\nItem {\n" + qml + "\n}\n")
+        for rel, text in (extra or {}).items():
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text(text)
+        return d
+
+    def powers(d):
+        r = subprocess.run([sys.executable, str(STORE), "powers", "plugin", str(d)], capture_output=True, text=True,
+                           timeout=120, env=dict(os.environ, HOME=str(tmp)))
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"error": (r.stdout + r.stderr)[-200:]}
+
+    keys = lambda p: [x["key"] for x in p.get("powers", [])]
+    p = powers(plugin("plain", "screen", "    Text { text: \"hi\" }"))
+    ok(p.get("ok") and p["runs"] == "shell" and keys(p) == [], f"a plugin that only shows itself: {p}")
+    p = powers(plugin("quiet", "background", "    Timer { interval: 1000 }"))
+    ok(p.get("runs") == "own", f"a background plugin runs in its own process: {p}")
+    p = powers(plugin("hider", "screen",
+                      '    FileView { id: f; path: Quickshell.env("HOME") + "/.ss" + "h/x" }\n'
+                      '    function go() { Quickshell.execDetached(["s" + "h", "-c", "true"]) }'))
+    ok(keys(p) == ["files", "programs", "anyProgram", "hidden"], f"a plugin hiding what it does is caught at it: {keys(p)}")
+    p = powers(plugin("net", "screen", "    Process { command: [\"notify-send\", \"hi\"] }",
+                      {"bin/who.sh": "#!/bin/sh\ngh api user\n",
+                       "bin/ask.py": "#!/usr/bin/env python3\nimport urllib.request\nurllib.request.urlopen('http://127.0.0.1:8080/')\n"}))
+    ok(keys(p) == ["programs", "internet", "logins", "localNet"], f"its own scripts count, and what they reach: {keys(p)}")
+    deny = '    readonly property var never: ["/.ssh/", "/.gnupg/", ".netrc", "keyring"]'
+    ok("logins" not in keys(powers(plugin("careful", "screen", deny))), "a list of places it refuses is not a login it uses")
+    r = subprocess.run([sys.executable, str(STORE), "check", "plugin", str(tmp / "hider")], capture_output=True,
+                       text=True, timeout=120, env=dict(os.environ, HOME=str(tmp)))
+    ok("What it can do" in r.stdout and "it runs as you" in r.stdout, "the check says it too: " + r.stdout[-200:])
+    ok(powers(tmp / "nowhere").get("ok") is None, "no plugin there: no answer")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
