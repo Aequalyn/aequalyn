@@ -2,12 +2,76 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.140.0-1  ·  2026-12-10
+## 0.0.142.1  ·  2026-12-10
 
 4 commits, 2026-12-10.
 
-### Small changes (4)
+### Bug fixes (3)
 
+- 2026-12-10  installer: fix(install): check the computer name, username and keymap in the wizard
+- 2026-12-10  installer: fix(apply): check the install values before using them
+- 2026-12-10  installer: fix(apply): read the hardware detection without eval
+
+### Small changes (1)
+
+- 2026-12-10  installer: docs(security): mark the eval and field findings fixed
+
+## 0.0.142.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  core: docs(security): describe the firewall
+
+## 0.0.142.0  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Features (1)
+
+- 2026-12-10  installer: feat(apply): turn the firewall on in new installs
+
+## 0.0.141.1  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Bug fixes (1)
+
+- 2026-12-10  shell: fix(settings): keep the firewall on when an app is toggled before any choice
+
+### Small changes (1)
+
+- 2026-12-10  pkgs: build(lists): add nftables for the firewall
+
+## 0.0.141.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  shell: style(i18n): translate the Firewall page
+
+## 0.0.141.0  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Features (2)
+
+- 2026-12-10  shell: feat(settings): add a Firewall page to the Control Center
+- 2026-12-10  core: feat(firewall): block incoming connections except replies and allowed local apps
+
+### Small changes (1)
+
+- 2026-12-10  shell: chore(cc): add the update channel to the settings search index
+
+## 0.0.140.0-1  ·  2026-12-10
+
+5 commits, 2026-12-10.
+
+### Small changes (5)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.140.0-1
 - 2026-12-10  market: docs(guidelines): describe split plugins and full access
 - 2026-12-10  core: docs(security): describe split plugins and the full-access yes
 - 2026-12-10  shell: docs(plugins): describe split plugins, KitChannel and full access
