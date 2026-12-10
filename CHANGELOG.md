@@ -2,9 +2,31 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.142.1  ·  2026-12-10
+## 0.0.143.1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Bug fixes (1)
+
+- 2026-12-10  core: fix(wall): let a plugin's surface sit over a bar without reserving space
+
+## 0.0.143.0  ·  2026-12-10
 
 4 commits, 2026-12-10.
+
+### Features (3)
+
+- 2026-12-10  shell: feat(watchdog): give walled plugins their gatekeeper as their only display
+- 2026-12-10  core: feat(wall): let the gatekeeper end when its plugin has gone
+- 2026-12-10  core: feat(wall): add a Wayland gatekeeper that holds plugins to safe surfaces
+
+### Bug fixes (1)
+
+- 2026-12-10  core: fix(wall): offer plugins only an allow list of safe Wayland features
+
+## 0.0.142.1  ·  2026-12-10
+
+5 commits, 2026-12-10.
 
 ### Bug fixes (3)
 
@@ -12,8 +34,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  installer: fix(apply): check the install values before using them
 - 2026-12-10  installer: fix(apply): read the hardware detection without eval
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.142.1
 - 2026-12-10  installer: docs(security): mark the eval and field findings fixed
 
 ## 0.0.142.0-1  ·  2026-12-10
