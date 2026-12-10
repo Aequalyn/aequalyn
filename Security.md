@@ -76,7 +76,7 @@ sudo-capable user. This is acceptable only with LUKS plus a boot password.
 
 ### Unverified update path can overwrite system code
 
-**Status: open.** Next: signed commits or tags, checked by `aequalyn-update` before anything is installed.
+**Status: open** (deferred by the maintainer, 2026-12-10). Next: signed commits or tags, checked by `aequalyn-update` before anything is installed, against a key installed with Aequalyn.
 
 `aequalyn-update` runs `git fetch`/`reset --hard` from GitHub, then
 `sudo cp -a "$AQ_ROOT/bin/." /usr/local/bin/`. There is no signature, hash, or
@@ -175,6 +175,21 @@ from Hyprland, so impact is low, but the value should be escaped or validated.
 `kwriteconfig6 ... '...'` shell commands. Colors are expected to be hex, but
 there is no validation. A malformed theme could break out of the quoted
 argument. Sanitize to `^#[0-9A-Fa-f]{6}$`.
+
+### Any program can capture the screen or add a keyboard
+
+Hyprland lets every Wayland client use screencopy and the virtual-keyboard
+protocol unless `ecosystem.enforce_permissions` is on with `hl.permission`
+rules. A walled plugin keeps the Wayland socket, so this reaches inside the wall
+too (and its rules go by program path: plugin hosts run the same `quickshell` as
+the shell, and `/usr/bin/grim` is visible inside the wall).
+
+**Status: open.** Tried on Hyprland 0.57.2 (Lua config): `hl.permission` accepts
+the rules, but neither an allow nor a deny for an exact program path was applied
+to screencopy -- every client got the "ask" dialog, so enforcing would prompt for
+screenshots, the lock screen, screen sharing and the shell's previews each time.
+Not shipped. Next: retest on a newer Hyprland; for the wall, a filtered Wayland
+socket (wp-security-context-v1) instead of the real one.
 
 ### Clipboard history trust
 
