@@ -2,16 +2,43 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.139.0-1  ·  2026-12-10
+
+4 commits, 2026-12-10.
+
+### Small changes (4)
+
+- 2026-12-10  market: docs(guidelines): describe needs and the wall for background plugins
+- 2026-12-10  core: docs(security): describe the wall around Store plugins
+- 2026-12-10  shell: docs(watchdog): describe the plugin wall and its needs
+- 2026-12-10  shell: style(i18n): translate the plugin wall's lines in the Store
+
+## 0.0.139.0  ·  2026-12-10
+
+5 commits, 2026-12-10.
+
+### Features (4)
+
+- 2026-12-10  shell: feat(store): show what a walled plugin's wall lets through
+- 2026-12-10  core: feat(store): check and report a walled plugin's declared needs
+- 2026-12-10  shell: feat(watchdog): add a seccomp filter to the plugin wall
+- 2026-12-10  shell: feat(watchdog): wall Store plugins in with bubblewrap
+
+### Small changes (1)
+
+- 2026-12-10  pkgs: build(lists): add bubblewrap and xdg-dbus-proxy for the plugin wall
+
 ## 0.0.138.1  ·  2026-12-10
 
-2 commits, 2026-12-10.
+3 commits, 2026-12-10.
 
 ### Bug fixes (1)
 
 - 2026-12-10  market: fix(check): ask for a code review of every plugin
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.138.1
 - 2026-12-10  market: docs(guidelines): say that every plugin is read and its powers shown
 
 ## 0.0.138.0-1  ·  2026-12-10
