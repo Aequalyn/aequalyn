@@ -2,9 +2,45 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.140.0-1  ·  2026-12-10
+
+4 commits, 2026-12-10.
+
+### Small changes (4)
+
+- 2026-12-10  market: docs(guidelines): describe split plugins and full access
+- 2026-12-10  core: docs(security): describe split plugins and the full-access yes
+- 2026-12-10  shell: docs(plugins): describe split plugins, KitChannel and full access
+- 2026-12-10  shell: style(i18n): translate the full-access and split lines in the Store
+
+## 0.0.140.0  ·  2026-12-10
+
+5 commits, 2026-12-10.
+
+### Features (4)
+
+- 2026-12-10  shell: feat(store): ask for a clear yes before installing a full-access plugin
+- 2026-12-10  core: feat(store): check a split plugin's display half and report its worker
+- 2026-12-10  shell: feat(kit): add KitChannel for a split plugin's two halves
+- 2026-12-10  shell: feat(watchdog): run a split plugin's worker behind the wall
+
+### Bug fixes (1)
+
+- 2026-12-10  shell: fix(kit): accept only plain ids and file names in KitStore and KitChannel
+
+## 0.0.139.1-1  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Small changes (3)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.139.1
+- 2026-12-10  core: docs(security): record the screen-capture permissions finding
+- 2026-12-10  core: docs(security): give every finding its status
+
 ## 0.0.139.1  ·  2026-12-10
 
-8 commits, 2026-12-10.
+6 commits, 2026-12-10.
 
 ### Bug fixes (5)
 
@@ -14,10 +50,8 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: fix(dpms): refuse monitor names that could inject Lua
 - 2026-12-10  core: fix(themes): refuse theme ids that leave the themes folder
 
-### Small changes (3)
+### Small changes (1)
 
-- 2026-12-10  core: docs(security): record the screen-capture permissions finding
-- 2026-12-10  core: docs(security): give every finding its status
 - 2026-12-10  installer: docs(security): mark the password and setup.sh findings fixed
 
 ## 0.0.139.0-1  ·  2026-12-10
