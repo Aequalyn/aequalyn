@@ -2,14 +2,34 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.149.1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Bug fixes (1)
+
+- 2026-12-10  shell: fix(launcher): keep the install buttons' words inside them in every language
+
+## 0.0.149.0  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Features (1)
+
+- 2026-12-10  shell: feat(panels): give the launcher and programs menu the panel look
+
 ## 0.0.148.1  ·  2026-12-10
 
-2 commits, 2026-12-10.
+3 commits, 2026-12-10.
 
 ### Bug fixes (2)
 
 - 2026-12-10  shell: fix(style): draw panel ends whole and narrowed, as their pictures show them
 - 2026-12-10  shell: fix(panels): widen panels by their ends so the content always fits inside
+
+### Small changes (1)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.148.1
 
 ## 0.0.148.0-1  ·  2026-12-10
 
