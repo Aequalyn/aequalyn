@@ -17,6 +17,8 @@ client through to the session's compositor, message for message, except:
     exclusive keyboard (no grabbing what you type), never stretched both ways (a strip
     stays STRIP thin, a panel no bigger than PANEL x PANEL), never reserving space (it
     may sit over a bar, -1, to fill its slot there);
+  * popups are no bigger than a panel, and its windows never go fullscreen (a window
+    can be maximised, but cannot pass for a full-screen prompt);
   * binding anything that was not offered ends the connection.
 
 Buffers and file descriptors pass through untouched: the plugin draws as fast as any
@@ -165,6 +167,7 @@ class Client:
         self.offered = {}          # global name -> interface, as offered to the plugin
         self.layer_shells = set()
         self.layer_surfaces = {}     # id -> [anchor, width, height] as the plugin asked
+        self.wm_bases, self.positioners, self.xdg_surfaces, self.toplevels = set(), set(), set(), set()
         self.buf = {self.down: b"", self.up: b""}
         self.fds = {self.down: [], self.up: []}
 
@@ -214,6 +217,8 @@ class Client:
             new_id = struct.unpack_from("<I", p, off + 4)[0]
             if iface == "zwlr_layer_shell_v1":
                 self.layer_shells.add(new_id)
+            elif iface == "xdg_wm_base":
+                self.wm_bases.add(new_id)
         elif obj in self.layer_shells and op == 0:            # get_layer_surface(id, surface, output, layer, ns)
             sid, surf, out, layer = struct.unpack_from("<IIII", p, 0)
             self.layer_surfaces[sid] = [0, 0, 0]
@@ -221,6 +226,18 @@ class Client:
                 p = p[:12] + struct.pack("<I", LAYER_TOP) + p[16:]
             # its starting shape goes with it: unanchored and unsized, a panel
             return [(obj, op, p)] + self.reshape(sid)
+        elif obj in self.wm_bases:
+            if op == 1:                                       # create_positioner
+                self.positioners.add(struct.unpack_from("<I", p, 0)[0])
+            elif op == 2:                                     # get_xdg_surface
+                self.xdg_surfaces.add(struct.unpack_from("<I", p, 0)[0])
+        elif obj in self.xdg_surfaces and op == 1:            # get_toplevel
+            self.toplevels.add(struct.unpack_from("<I", p, 0)[0])
+        elif obj in self.positioners and op == 1:             # set_size: a popup is a panel at most
+            w, h = struct.unpack_from("<ii", p, 0)
+            p = struct.pack("<ii", max(1, min(w, PANEL)), max(1, min(h, PANEL)))
+        elif obj in self.toplevels and op == 11:              # set_fullscreen: never (no fake full-screen prompts)
+            return []
         elif obj in self.layer_surfaces:
             if op == 0:                                       # set_size
                 self.layer_surfaces[obj][1:] = list(struct.unpack_from("<II", p, 0))
@@ -252,6 +269,8 @@ class Client:
         elif obj == 1 and op == 1:                            # wl_display.delete_id
             gone = struct.unpack_from("<I", p, 0)[0]
             self.layer_surfaces.pop(gone, None)
+            for ids in (self.wm_bases, self.positioners, self.xdg_surfaces, self.toplevels):
+                ids.discard(gone)
             self.layer_shells.discard(gone)
             self.registries.discard(gone)
         return p

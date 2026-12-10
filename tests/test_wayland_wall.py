@@ -23,6 +23,7 @@ def client(allowed=None):
     c.allowed = (set(wall.SAFE) - wall.NEVER) | wall.GRANTED if allowed is None else allowed
     c.registries, c.offered = {2}, {}
     c.layer_shells, c.layer_surfaces = set(), {}
+    c.wm_bases, c.positioners, c.xdg_surfaces, c.toplevels = set(), set(), set(), set()
     return c
 
 
@@ -60,6 +61,18 @@ ok(struct.unpack("<I", c.request(30, 8, struct.pack("<I", wall.LAYER_OVERLAY))[0
 r = c.request(30, 1, struct.pack("<I", T | B | L | R))
 ok(r[0] == (30, 1, struct.pack("<I", T | L)) and r[1][0:2] == (30, 0), "anchoring everywhere becomes a corner, with a size")
 ok(c.event(1, 1, struct.pack("<I", 30)) is not None and 30 not in c.layer_surfaces, "a deleted surface is forgotten")
+
+# popups and windows
+c = client()
+c.event(2, 0, glob(11, "xdg_wm_base"))
+c.request(2, 0, bind(11, "xdg_wm_base", 40))
+c.request(40, 1, struct.pack("<I", 41))                              # a positioner
+ok(struct.unpack("<ii", c.request(41, 1, struct.pack("<ii", 5000, 4000))[0][2]) == (wall.PANEL, wall.PANEL),
+   "a popup is no bigger than a panel")
+c.request(40, 2, struct.pack("<II", 42, 10))                         # an xdg_surface
+c.request(42, 1, struct.pack("<I", 43))                              # its toplevel
+ok(c.request(43, 11, struct.pack("<I", 0)) == [], "a plugin window never goes fullscreen")
+ok(c.request(43, 9, b"") == [(43, 9, b"")], "it may still be maximised")
 
 print(f"wayland wall: {fails} failures")
 sys.exit(1 if fails else 0)
