@@ -33,6 +33,27 @@ between samples), and same-user code can do anything the user can -- this
 is explicit, audited consent, not a hard sandbox. A hard wall would need
 bubblewrap/seccomp around every plugin process.
 
+### Community plugins can read and change the home folder (open)
+
+A Store plugin runs as the user. "screen" and "key" plugins are loaded inside the
+shell's own process; "background" ones run in a separate process with a memory
+budget, still as the user, with no file or network limit. Either can read
+`~/.ssh`, browser profiles and documents, reach the network, and write itself
+into start-up configs. The check (`scan_code`) is a list of text patterns:
+code built from pieces gets past it.
+
+Mitigation now in the tree (step A, disclosure): `aequalyn-store check` and
+`aequalyn-store powers` read what a plugin can do from its code -- files,
+programs (fixed or picked while running), the internet, servers on this
+computer, saved logins, code built from text, clipboard, screen, input,
+windows -- and flag words glued out of tiny pieces as hiding. The Store shows
+that list before it installs a plugin, always with the plain warning that it
+runs as the user whatever the list says. The list is a guide, not a wall.
+
+The wall (next): bubblewrap + Landlock + seccomp around each plugin's own
+process, limited to what its manifest declares; then visible plugins split
+into a display half in the shell and a sandboxed half that does the work.
+
 ### Installed system autologins into the desktop
 
 `/etc/sddm.conf.d/aequalyn-autologin.conf` logs the installed user in with no

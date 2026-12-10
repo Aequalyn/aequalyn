@@ -14,7 +14,9 @@ metadata `PluginInfo.js`, manager `PluginManager.qml`, sandbox via
 ## Install / uninstall (core helpers)
 
 - `bin/aequalyn-store` (and the Store plugin) drives install/update/remove.
-- Pipeline: clone at the reviewed commit → check files → `qmllint` → install → `qs ipc call plugins rescan`.
+- Pipeline: clone at the reviewed commit → check files → `qmllint` → what it can do → install → `qs ipc call plugins rescan`.
+- `aequalyn-store powers plugin <src>` / `powers-market <id>`: what a plugin can do, read from its code, as JSON;
+  the Store shows it before installing, with the warning that a plugin runs as you (see `Security.md`).
 - A Market item is updated only to the commit its catalog carries, never to the repo's head.
 - `aequalyn-settings` persists `enabledPlugins` in `~/.config/aequalyn/settings.json`.
 
