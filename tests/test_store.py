@@ -65,10 +65,11 @@ with tempfile.TemporaryDirectory() as tmp:
         r = store(*args)
         ok(r.returncode != 0 and "Traceback" not in r.stderr, "refused, not crashed: " + " ".join(args))
 
-# a plugin's place on the bar: a .qml file beside plugin.json, or none
+# a plugin's place on the bar: a .qml file beside plugin.json, or none (a background
+# plugin's is boxed: drawn from behind its wall)
 with tempfile.TemporaryDirectory() as tmp:
     for name, widget, good in (("none", None, True), ("there", "BarWidget.qml", True), ("gone", "Other.qml", False),
-                               ("out", "../BarWidget.qml", False), ("odd", 5, False), ("behind", "BarWidget.qml", False)):
+                               ("out", "../BarWidget.qml", False), ("odd", 5, False), ("behind", "BarWidget.qml", True)):
         d = pathlib.Path(tmp) / name
         d.mkdir()
         man = {"id": "try-me", "label": "Try", "entry": "Try.qml", "icon": "x", "group": "background" if name == "behind" else "screen", "keys": "", "about": "a",
@@ -217,6 +218,21 @@ with tempfile.TemporaryDirectory() as tmp:
                      ("wpath", {"worker": "../x.qml", "worker_qml": work}), ("wentry", {"worker": "Main.qml"})):
         p = powers(split(name, "    Text { text: \"hi\" }", **kw))
         ok(p.get("ok") is None and "worker" in p.get("error", ""), f"{name}: a bad worker is refused: {p}")
+    # a boxed widget: a background plugin's widget, drawn from behind its wall over a bar slot
+    def boxed(name, slot):
+        d = plugin(name, "background", "    Timer { interval: 1000 }")
+        (d / "Widget.qml").write_text("import QtQuick\nItem {\n    required property var bar\n}\n")
+        m = json.loads((d / "plugin.json").read_text())
+        m["widget"] = "Widget.qml"
+        if slot is not None:
+            m["slot"] = slot
+        (d / "plugin.json").write_text(json.dumps(m))
+        return d
+    ok(powers(boxed("boxok", {"width": 96})).get("runs") == "own", "a background plugin may have a boxed widget")
+    ok(powers(boxed("boxdefault", None)).get("ok") is True, "its slot width has a default")
+    for name, slot in (("boxwide", {"width": 900}), ("boxword", {"width": "big"}), ("boxbool", {"width": True})):
+        p = powers(boxed(name, slot))
+        ok(p.get("ok") is None and "slot" in p.get("error", ""), f"{name}: a bad slot is refused: {p}")
     p = powers(with_needs("inshell", "screen", {"network": True}))
     ok(p.get("ok") is None and "background" in p.get("error", ""), f"needs on a plugin in the shell: refused, {p}")
 

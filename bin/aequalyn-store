@@ -573,8 +573,12 @@ def check_plugin(root, src, market):
     widget = man.get("widget", "")
     if widget and not (isinstance(widget, str) and re.match(r"^[A-Za-z0-9_-]+\.qml$", widget) and (root / widget).is_file()):
         raise Fail("plugin.json: widget must name a .qml file beside plugin.json (its place on the bar)")
-    if widget and man.get("group") not in ("screen", "key"):
-        raise Fail("plugin.json: a background plugin runs in its sandbox and has no widget")
+    if widget and man.get("group") == "background":
+        # boxed: its walled process draws the widget over a slot the bar keeps for it
+        slot = man.get("slot", {"width": 32})
+        sw = slot.get("width") if isinstance(slot, dict) else None
+        if not (isinstance(sw, int) and not isinstance(sw, bool) and 16 <= sw <= 400):
+            raise Fail('plugin.json: slot is {"width": 16 to 400}, the room its widget gets on the bar')
     worker = man.get("worker")
     if worker is not None:
         if man.get("group") not in ("screen", "key"):
