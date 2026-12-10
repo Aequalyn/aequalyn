@@ -7,11 +7,11 @@
 Listens on SOCKET (bound into a plugin's wall as its Wayland display) and passes each
 client through to the session's compositor, message for message, except:
 
-  * features the compositor hides from sandboxed apps (security-context-v1: screen
-    capture, typing and clicking for you, clipboard managers, the session lock, other
-    apps' windows, gamma, outputs...) are not offered: the list is asked of the
-    compositor itself, so it is right for Hyprland, niri and labwc alike. A compositor
-    without security contexts gets the same list, written here;
+  * only what the compositor offers sandboxed apps is offered (security-context-v1, so
+    it is right for Hyprland, niri and labwc alike): screen capture, typing and clicking
+    for you, clipboard managers, the session lock, other apps' windows, gamma, outputs
+    are not. A compositor without security contexts gets SAFE, a fixed allow list, and
+    shortcut inhibiting is never offered (NEVER);
   * layer surfaces (bar widgets, quick panels) are offered, held to what a plugin may
     do: never the overlay layer (the approval window and the lock stay above), never an
     exclusive keyboard (no grabbing what you type), never stretched both ways (a strip
@@ -26,21 +26,23 @@ import os, select, socket, struct, sys, array
 # a layer surface stretches along one direction at most (a strip, a side bar), and then
 # stays thin; one that does not stretch is a panel, no bigger than PANEL x PANEL
 STRIP, PANEL, DEFAULT_W, DEFAULT_H = 160, 900, 400, 300
-# what a compositor without security contexts would hide (Hyprland 0.57's list)
-FALLBACK_HIDDEN = {
-    "ext_data_control_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",
-    "ext_foreign_toplevel_list_v1", "ext_image_copy_capture_manager_v1",
-    "ext_output_image_capture_source_manager_v1", "ext_session_lock_manager_v1", "ext_workspace_manager_v1",
-    "hyprland_ctm_control_manager_v1", "hyprland_focus_grab_manager_v1", "hyprland_global_shortcuts_manager_v1",
-    "hyprland_input_capture_manager_v1", "hyprland_lock_notifier_v1", "hyprland_toplevel_export_manager_v1",
-    "hyprland_toplevel_mapping_manager_v1", "hyprland_workspace_image_capture_source_manager_v1",
-    "vicinae_hotkey_manager_v1", "wp_drm_lease_device_v1", "wp_pointer_warp_v1",
-    "wp_security_context_manager_v1", "xwayland_shell_v1", "xx_hotkey_manager_v1",
-    "zwlr_data_control_manager_v1", "zwlr_foreign_toplevel_manager_v1", "zwlr_gamma_control_manager_v1",
-    "zwlr_output_manager_v1", "zwlr_output_power_manager_v1", "zwlr_screencopy_manager_v1",
-    "zwlr_virtual_pointer_manager_v1", "zwp_input_method_manager_v2", "zwp_virtual_keyboard_manager_v1",
-    "zwlr_export_dmabuf_manager_v1", "zwp_input_inhibit_manager_v1", "zwp_keyboard_shortcuts_inhibit_manager_v1",
+# what a plugin may use when the compositor has no security contexts to ask: the
+# features Hyprland itself allows sandboxed apps (windows, input, buffers, scaling)
+SAFE = {
+    "ext_background_effect_manager_v1", "ext_idle_notifier_v1", "hyprland_surface_manager_v1",
+    "org_kde_kwin_server_decoration_manager", "wl_compositor", "wl_data_device_manager", "wl_drm", "wl_output",
+    "wl_seat", "wl_shm", "wl_subcompositor", "wp_alpha_modifier_v1", "wp_color_manager_v1",
+    "wp_commit_timing_manager_v1", "wp_cursor_shape_manager_v1", "wp_fifo_manager_v1",
+    "wp_fractional_scale_manager_v1", "wp_linux_drm_syncobj_manager_v1", "wp_presentation",
+    "wp_single_pixel_buffer_manager_v1", "wp_tearing_control_manager_v1", "wp_viewporter", "xdg_activation_v1",
+    "xdg_system_bell_v1", "xdg_toplevel_tag_manager_v1", "xdg_wm_base", "xdg_wm_dialog_v1",
+    "zwp_idle_inhibit_manager_v1", "zwp_linux_dmabuf_v1", "zwp_pointer_constraints_v1", "zwp_pointer_gestures_v1",
+    "zwp_primary_selection_device_manager_v1", "zwp_relative_pointer_manager_v1", "zwp_tablet_manager_v2",
+    "zwp_text_input_manager_v1", "zwp_text_input_manager_v3", "zxdg_decoration_manager_v1",
+    "zxdg_exporter_v2", "zxdg_importer_v2",
 }
+# never, whatever the compositor allows: a focused plugin window must not switch off your shortcuts
+NEVER = {"zwp_keyboard_shortcuts_inhibit_manager_v1"}
 # what a plugin gets back that the compositor hides from sandboxed apps: harmless facts
 # about screens, and the layer shell this program holds to its rules
 GRANTED = {"zwlr_layer_shell_v1", "zxdg_output_manager_v1", "wp_content_type_manager_v1"}
@@ -72,33 +74,35 @@ def msg(obj, op, payload=b""):
     return struct.pack("<II", obj, ((8 + len(payload)) << 16) | op) + payload
 
 
-def recv_all(sock, timeout):
-    """Messages from a short exchange: (obj, opcode, payload) until quiet."""
+def recv_all(sock, timeout, until=None):
+    """Messages from a short exchange, (obj, opcode, payload): until an event on object
+    `until` arrives (a sync's reply), or until quiet."""
     sock.settimeout(timeout)
-    buf = b""
+    buf, out = b"", []
     try:
         while True:
             chunk = sock.recv(65536)
             if not chunk:
                 break
             buf += chunk
+            while len(buf) >= 8:
+                obj, so = struct.unpack_from("<II", buf, 0)
+                size = so >> 16
+                if size < 8 or len(buf) < size:
+                    break
+                out.append((obj, so & 0xFFFF, buf[8:size]))
+                buf = buf[size:]
+            if until is not None and any(o == until for o, _, _ in out):
+                break
     except socket.timeout:
         pass
-    out = []
-    while len(buf) >= 8:
-        obj, so = struct.unpack_from("<II", buf, 0)
-        size = so >> 16
-        if size < 8 or len(buf) < size:
-            break
-        out.append((obj, so & 0xFFFF, buf[8:size]))
-        buf = buf[size:]
     return out
 
 
 def globals_on(sock):
     sock.sendall(msg(1, 1, struct.pack("<I", 2)) + msg(1, 0, struct.pack("<I", 3)))   # get_registry, sync
     out = {}
-    for obj, op, p in recv_all(sock, 1.0):
+    for obj, op, p in recv_all(sock, 2.0, until=3):
         if obj == 2 and op == 0:
             name = struct.unpack_from("<I", p, 0)[0]
             iface, _ = rstr(p, 4)
@@ -106,8 +110,8 @@ def globals_on(sock):
     return out
 
 
-def hidden_by_compositor():
-    """Ask the compositor which globals it keeps from sandboxed apps (security-context-v1)."""
+def allowed_by_compositor():
+    """Ask the compositor which globals it offers sandboxed apps (security-context-v1)."""
     try:
         c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         c.connect(upstream_path())
@@ -128,8 +132,9 @@ def hidden_by_compositor():
         ctx = 5
         c.sendmsg([msg(mgr, 1, struct.pack("<I", ctx))],                                    # create_listener
                   [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [ls.fileno(), rfd]))])
-        c.sendall(msg(ctx, 1, wstr("org.aequalyn.wall")) + msg(ctx, 4))                    # engine, commit
-        recv_all(c, 0.3)
+        c.sendall(msg(ctx, 1, wstr("org.aequalyn.wall")) + msg(ctx, 4)                     # engine, commit
+                  + msg(1, 0, struct.pack("<I", 6)))                                        # sync -> 6
+        recv_all(c, 2.0, until=6)
         p = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         p.connect(path)
         sandboxed = globals_on(p)
@@ -140,7 +145,7 @@ def hidden_by_compositor():
         c.close()
         os.unlink(path)
         os.rmdir(tmpd)
-        return set(full) - set(sandboxed)
+        return set(sandboxed)
     except OSError as e:
         log(f"could not ask the compositor ({e}); using the built-in list")
         return None
@@ -149,11 +154,11 @@ def hidden_by_compositor():
 class Client:
     """One plugin connection: its socket, the compositor's, and what it has bound."""
 
-    def __init__(self, down, hidden):
+    def __init__(self, down, allowed):
         self.down = down
         self.up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.up.connect(upstream_path())
-        self.hidden = hidden
+        self.allowed = allowed
         self.registries = set()
         self.offered = {}          # global name -> interface, as offered to the plugin
         self.layer_shells = set()
@@ -237,7 +242,7 @@ class Client:
         if obj in self.registries and op == 0:                # wl_registry.global
             name = struct.unpack_from("<I", p, 0)[0]
             iface, _ = rstr(p, 4)
-            if iface in self.hidden and iface not in GRANTED:
+            if iface not in self.allowed:
                 return None
             self.offered[name] = iface
         elif obj == 1 and op == 1:                            # wl_display.delete_id
@@ -299,10 +304,11 @@ def main(argv):
         return 0
     path = argv[0]
     sync_fd = int(argv[argv.index("--sync-fd") + 1]) if "--sync-fd" in argv else None
-    hidden = hidden_by_compositor()
-    if hidden is None:
-        hidden = FALLBACK_HIDDEN
-        log("the compositor has no security contexts: hiding the built-in list")
+    allowed = allowed_by_compositor()
+    if allowed is None:
+        allowed = set(SAFE)
+        log("the compositor has no security contexts: offering the built-in safe list")
+    allowed = (allowed - NEVER) | GRANTED
     try:
         os.unlink(path)
     except OSError:
@@ -326,7 +332,7 @@ def main(argv):
             if s is listener:
                 down, _ = listener.accept()
                 try:
-                    c = Client(down, hidden)
+                    c = Client(down, allowed)
                 except OSError as e:
                     log(f"cannot reach the compositor: {e}")
                     down.close()

@@ -18,9 +18,10 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def client(hidden=("zwlr_screencopy_manager_v1", "zwp_virtual_keyboard_manager_v1", "zwlr_layer_shell_v1")):
+def client(allowed=None):
     c = wall.Client.__new__(wall.Client)
-    c.hidden, c.registries, c.offered = set(hidden), {2}, {}
+    c.allowed = (set(wall.SAFE) - wall.NEVER) | wall.GRANTED if allowed is None else allowed
+    c.registries, c.offered = {2}, {}
     c.layer_shells, c.layer_surfaces = set(), {}
     return c
 
@@ -42,6 +43,8 @@ ok(c.event(2, 0, glob(5, "zwlr_screencopy_manager_v1")) is None, "screen capture
 ok(c.event(2, 0, glob(6, "zwp_virtual_keyboard_manager_v1")) is None, "typing for you is not offered")
 ok(c.event(2, 0, glob(7, "zwlr_layer_shell_v1")) is not None, "layer shell is offered, under the rules")
 ok(c.event(2, 0, glob(8, "xdg_wm_base")) is not None, "ordinary windows are offered")
+ok(c.event(2, 0, glob(9, "zwp_keyboard_shortcuts_inhibit_manager_v1")) is None, "never switching off your shortcuts")
+ok(c.event(2, 0, glob(10, "some_new_capture_v1")) is None, "something unknown is not offered")
 bind = lambda name, iface, new: struct.pack("<I", name) + wall.wstr(iface) + struct.pack("<II", 1, new)
 ok(c.request(2, 0, bind(5, "zwlr_screencopy_manager_v1", 20)) is None, "binding a hidden global ends the connection")
 ok(c.request(2, 0, bind(8, "zwlr_layer_shell_v1", 21)) is None, "binding with a name that was not that global ends it")
