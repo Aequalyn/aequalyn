@@ -2,12 +2,23 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.146.1  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Bug fixes (3)
+
+- 2026-12-10  shell: fix(bar): send boxed widgets new colours whenever the theme's change
+- 2026-12-10  shell: fix(host): keep clicks on boxed widgets and size their slots to them
+- 2026-12-10  shell: fix(bar): hide a boxed widget while its slot moves or is scrolled out of view
+
 ## 0.0.146.0-1  ·  2026-12-10
 
-1 commit, 2026-12-10.
+2 commits, 2026-12-10.
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.0-1
 - 2026-12-10  market: docs(guidelines): say full-access plugins are no longer taken and the theme is a choice
 
 ## 0.0.146.0  ·  2026-12-10
