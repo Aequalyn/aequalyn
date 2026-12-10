@@ -185,6 +185,21 @@ from Hyprland, so impact is low, but the value should be escaped or validated.
 there is no validation. A malformed theme could break out of the quoted
 argument. Sanitize to `^#[0-9A-Fa-f]{6}$`.
 
+### Nothing filtered incoming connections
+
+nftables was installed but off: any service a program opened (a dev server, a game
+host, a file share) could be reached by everyone on the same network, café Wi-Fi
+included.
+
+**Status: fixed** (`34a51d6`, shell `54b53bb`, installer `17a511c`). `aequalyn-firewall`
+loads Aequalyn's own table, `inet aequalyn`: incoming connections are dropped, but for
+replies, loopback, ICMP, DHCPv6 and the bridges of VMs and containers; the installed
+apps that need it (mDNS, LocalSend, Steam, KDE Connect) are let in from private and
+link-local addresses only. Forwarding is left alone (Docker, Podman, VMs, Waydroid), and
+turning it off never stops `nftables.service` (its stop flushes every table). New
+installs have it on; existing ones turn it on in Control Center -> System -> Firewall,
+through the approval window. An nftables set up by hand is left as it is.
+
 ### Any program can capture the screen or add a keyboard
 
 Hyprland lets every Wayland client use screencopy and the virtual-keyboard
