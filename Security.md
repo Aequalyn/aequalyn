@@ -208,7 +208,16 @@ rules. A walled plugin keeps the Wayland socket, so this reaches inside the wall
 too (and its rules go by program path: plugin hosts run the same `quickshell` as
 the shell, and `/usr/bin/grim` is visible inside the wall).
 
-**Status: open.** Tried on Hyprland 0.57.2 (Lua config): `hl.permission` accepts
+**Status: fixed for plugins** (`5eebf9a`, `d48b046`, shell `c531839`). Every walled
+plugin's only Wayland connection is its gatekeeper, `aequalyn-wayland-wall`: it offers
+only what the compositor offers sandboxed apps (asked through security-context-v1, a
+fixed allow list otherwise) -- no screen capture, typing or clicking for you, clipboard
+managers, lock, other apps' windows -- and layer shell held to rules (top layer at most,
+no exclusive keyboard, never stretched both ways, never reserving space). Tested live: a
+full-screen overlay asking for the keyboard became a 400x300 panel; screen capture got
+nothing. Still open for other apps (below).
+
+Other apps: tried on Hyprland 0.57.2 (Lua config): `hl.permission` accepts
 the rules, but neither an allow nor a deny for an exact program path was applied
 to screencopy -- every client got the "ask" dialog, so enforcing would prompt for
 screenshots, the lock screen, screen sharing and the shell's previews each time.
