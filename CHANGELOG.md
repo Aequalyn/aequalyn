@@ -2,27 +2,38 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.143.1  ·  2026-12-10
+## 0.0.143.0-1  ·  2026-12-10
 
-1 commit, 2026-12-10.
+3 commits, 2026-12-10.
 
-### Bug fixes (1)
+### Small changes (3)
 
-- 2026-12-10  core: fix(wall): let a plugin's surface sit over a bar without reserving space
+- 2026-12-10  market: docs(guidelines): describe boxed plugins as the recommended way
+- 2026-12-10  core: docs(security): mark the Wayland gap closed for plugins
+- 2026-12-10  shell: docs(plugins): describe boxed widgets, quick panels and keybinds
 
 ## 0.0.143.0  ·  2026-12-10
 
-4 commits, 2026-12-10.
+10 commits, 2026-12-10.
 
-### Features (3)
+### Features (7)
 
+- 2026-12-10  shell: feat(watchdog): let keybinds and widgets call a walled plugin's functions
+- 2026-12-10  shell: feat(kit): add KitBoxPanel, a quick panel under a boxed plugin's slot
+- 2026-12-10  core: feat(store): let a background plugin have a boxed bar widget
+- 2026-12-10  shell: feat(bar): keep bar slots for boxed plugin widgets drawn from their walls
 - 2026-12-10  shell: feat(watchdog): give walled plugins their gatekeeper as their only display
 - 2026-12-10  core: feat(wall): let the gatekeeper end when its plugin has gone
 - 2026-12-10  core: feat(wall): add a Wayland gatekeeper that holds plugins to safe surfaces
 
-### Bug fixes (1)
+### Bug fixes (2)
 
+- 2026-12-10  core: fix(wall): let a plugin's surface sit over a bar without reserving space
 - 2026-12-10  core: fix(wall): offer plugins only an allow list of safe Wayland features
+
+### Small changes (1)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.143.1
 
 ## 0.0.142.1  ·  2026-12-10
 
