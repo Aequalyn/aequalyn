@@ -13,6 +13,11 @@ case "$state" in
     on|off) ;;
     *) echo "usage: aequalyn-dpms on|off [MONITOR]" >&2; exit 2 ;;
 esac
+# the name goes into a Lua expression: an output name only (eDP-1, HDMI-A-1, desc:...), no quotes
+if [[ -n "$monitor" && ! "$monitor" =~ ^[A-Za-z0-9._:\ -]{1,96}$ ]]; then
+    echo "aequalyn-dpms: not a monitor name: $monitor" >&2
+    exit 2
+fi
 
 # niri powers all monitors together. Its per-output "off" removes the output,
 # which Qt's Wayland client does not survive, so MONITOR is ignored there.
