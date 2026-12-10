@@ -38,6 +38,8 @@ THEME_DIRS=(/usr/share/aequalyn/themes "$DATA/aequalyn/themes" "$USER_DIR")
 MEDIA_RE='.*\.(jpe?g|png|webp|bmp|gif|mp4|webm|mkv|mov)$'
 
 die() { printf 'aequalyn-themes: %s\n' "$*" >&2; exit 1; }
+# a theme id is one folder name: never a path, never . or .. (remove runs rm -rf on it)
+valid_id() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$ ]]; }
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
 # theme_dirs -> "id<TAB>dir" lines, later roots override earlier ones
@@ -213,12 +215,14 @@ cmd_install() {
     if [[ -d "$src" ]]; then
         name=$(basename "$(cd "$src" && pwd)")
         name=${name%-theme}
+        valid_id "$name" || die "not a theme name: $name"
         dest="$USER_DIR/$name"
         [[ -e "$dest" ]] && die "already installed: $name"
         cp -r "$src" "$dest"
     else
         name=$(basename "$src" .git)
         name=${name%-theme}
+        valid_id "$name" || die "not a theme name: $name"
         dest="$USER_DIR/$name"
         [[ -e "$dest" ]] && die "already installed: $name"
         git clone -q --depth 1 "$src" "$dest" || die "clone failed: $src"
@@ -239,7 +243,8 @@ cmd_install() {
 
 cmd_remove() {
     local id=${1:-}
-    [[ -n "$id" && -d "$USER_DIR/$id" ]] || die "not a user theme: $id"
+    valid_id "$id" || die "not a theme id: $id"
+    [[ -d "$USER_DIR/$id" && ! -L "$USER_DIR/$id" ]] || die "not a user theme: $id"
     [[ "$(cmd_current)" == "$id" ]] && cmd_clear
     rm -rf "${USER_DIR:?}/$id"
     command -v aequalyn-qs-ipc >/dev/null 2>&1 && aequalyn-qs-ipc call theme reload >/dev/null 2>&1 || true
