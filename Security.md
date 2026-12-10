@@ -67,12 +67,16 @@ remains, so a plugin can use what the compositor offers every client.
 
 ### Installed system autologins into the desktop
 
+**Status: mitigated.** On a disk that is not encrypted the session locks itself at once (`aequalyn-session-start`); with LUKS the passphrase is the login.
+
 `/etc/sddm.conf.d/aequalyn-autologin.conf` logs the installed user in with no
 password. Combined with the fact that the installer sets the same password for
 the user and root, anyone who can boot an unencrypted system gets a shell as a
 sudo-capable user. This is acceptable only with LUKS plus a boot password.
 
 ### Unverified update path can overwrite system code
+
+**Status: open.** Next: signed commits or tags, checked by `aequalyn-update` before anything is installed.
 
 `aequalyn-update` runs `git fetch`/`reset --hard` from GitHub, then
 `sudo cp -a "$AQ_ROOT/bin/." /usr/local/bin/`. There is no signature, hash, or
@@ -81,6 +85,8 @@ allow-list check, so a compromised repo account or a TLS bypass can replace
 to `aequalyn-live-update`, which extracts tarballs as root into `/opt/aequalyn`.
 
 ### First-boot AUR bootstrap is unverified and automatic
+
+**Status: open** (by design for now: AUR builds are unverified code).
 
 `aequalyn-first-boot` clones `https://aur.archlinux.org/yay-bin.git` and runs
 `makepkg -si --noconfirm`, then installs AUR packages through `yay` with
@@ -100,11 +106,15 @@ bootstrapping where the machine's trust requirements demand it.
 
 ### Offline package repository disables signatures
 
+**Status: open.** Next: sign the offline repository when the ISO is built.
+
 The bundled offline repo is configured with `SigLevel = Never`. If the ISO or
 repo media is tampered with, pacman will install unverified packages. Online
 installs correctly use `SigLevel = Required DatabaseOptional`.
 
 ### Password is passed as a command-line argument
+
+**Status: fixed** (aequalyn-installer `f48f131`): the password reaches `apply.sh` on stdin, from the wizard and the CLI.
 
 `aequalyn-install` invokes `lib/apply.sh "$CONFIG" "$PASSWORD" "$LOGFILE"`, so
 the password is visible in the process list during installation and may be
@@ -113,12 +123,16 @@ avoid exporting `AEQUALYN_PASSWORD`.
 
 ### Arbitrary Git theme installation (supply chain)
 
+**Status: reduced.** A theme's palette is worn only when every colour is a plain hex value (aequalyn-shell `68d7800`), so a theme cannot put text into the commands its colours go to. The CLI install itself is still unverified; the Store checks themes first.
+
 `aequalyn-themes install <url>` clones any URL into
 `~/.config/aequalyn/themes` and then triggers `qs ipc call theme reload`. There
 is no verification. A malicious theme can ship executable hooks or exploit the
 QML/shell side.
 
 ### Path traversal in theme removal
+
+**Status: fixed** (`d336756`): an id is one folder name, never `..`, a path or a link.
 
 `aequalyn-themes remove <id>` does `rm -rf "${USER_DIR:?}/$id"` after only
 checking that `$USER_DIR/$id` is a directory. An id such as `../something` can
@@ -127,12 +141,16 @@ delete files outside the user theme directory. Add strict id validation
 
 ### Installer placeholder injection
 
+**Status: fixed** (aequalyn-installer `5c917d8`): values reach `setup.sh` in an env file quoted with `printf %q`, never as script text.
+
 `apply.sh` substitutes values into `setup.sh` with
 `sed "s|__KEY__|${v}|g"`. Values such as hostname, timezone, disk, and cmdline
 are not strictly validated or escaped, so a crafted config can inject shell lines
 into the chroot setup script.
 
 ### Autologin plus optional encryption
+
+**Status: mitigated**, as above: without encryption the session locks at once.
 
 LUKS encryption is optional and the installer does not strongly warn when it is
 disabled. On a non-encrypted disk the contents are readable offline, and
@@ -142,12 +160,16 @@ autologin then gives immediate access.
 
 ### Command injection in `aequalyn-dpms`
 
+**Status: fixed** (`59f0402`): a monitor name with anything but letters, digits, `. _ : -` and spaces is refused.
+
 `monitor="${2:-}"` is interpolated directly into
 `hyprctl dispatch "hl.dsp.dpms({..., monitor = \"$monitor\"})"`. A monitor
 name containing quotes can inject a Lua expression. Monitor names normally come
 from Hyprland, so impact is low, but the value should be escaped or validated.
 
 ### QML shell strings built from palette values
+
+**Status: fixed** (aequalyn-shell `68d7800`): palettes from theme folders are checked to `#rrggbb(aa)` before any command sees them.
 
 `Theme.qml` interpolates colors (`t.bgSurface`, etc.) directly into
 `kwriteconfig6 ... '...'` shell commands. Colors are expected to be hex, but
@@ -156,6 +178,8 @@ argument. Sanitize to `^#[0-9A-Fa-f]{6}$`.
 
 ### Clipboard history trust
 
+**Status: open** (low).
+
 `ClipboardService.qml` pastes entries from
 `~/.local/state/aequalyn/clipboard-history.json`. If that file is tampered with,
 an image entry can point at an arbitrary local path and be copied as an image.
@@ -163,10 +187,14 @@ Impact is low, but untrusted local data is being fed to `wl-copy`.
 
 ### Global git config modification
 
+**Status: fixed**: `aequalyn-update` passes `safe.directory` per command (`git -c`), the global config is left alone.
+
 `aequalyn-update` runs `git config --global --add safe.directory ...`,
 mutating the user's global Git config. Minor integrity/hygiene issue.
 
 ### `aequalyn-settings` accepts arbitrary jq filters
+
+**Status: open** (low).
 
 The path argument is passed directly to `jq` as a filter. This is not shell
 injection, but it allows arbitrary jq expressions. Restrict input to a validated
