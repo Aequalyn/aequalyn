@@ -2,12 +2,40 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.147.0-1  ·  2026-12-10
+## 0.0.148.0-1  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Small changes (2)
+
+- 2026-12-10  shell: style(i18n): translate the panel parts editor
+- 2026-12-10  shell: docs(readme): describe the panel parts and the shared painter
+
+## 0.0.148.0  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Features (3)
+
+- 2026-12-10  shell: feat(panels): paint panels with the bar and dock painter
+- 2026-12-10  shell: feat(settings): edit every part of the panel look on the Panels page
+- 2026-12-10  shell: feat(style): keep ends bar-sized on shapes thicker than a bar
+
+## 0.0.147.1  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
-### Small changes (1)
+### Bug fixes (1)
 
+- 2026-12-10  shell: fix(watchdog): give plugins with a boxed widget a 512 MB budget
+
+## 0.0.147.0-1  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Small changes (2)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.147.0-1
 - 2026-12-10  shell: docs(readme): describe the panel look and its families
 
 ## 0.0.147.0  ·  2026-12-10
