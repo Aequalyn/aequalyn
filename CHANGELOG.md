@@ -4,10 +4,12 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.146.1  ·  2026-12-10
 
-8 commits, 2026-12-10.
+11 commits, 2026-12-10.
 
-### Bug fixes (7)
+### Bug fixes (9)
 
+- 2026-12-10  shell: fix(bar): keep a boxed widget on the bar and visible through every move
+- 2026-12-10  shell: fix(host): widen a pressed boxed widget to the bar strip so a drag holds
 - 2026-12-10  shell: fix(kit): name plugin panels outside the shell's own blur rule
 - 2026-12-10  shell: fix(bar): move a boxed widget with its slot at once and give it its ink
 - 2026-12-10  shell: fix(bar): write boxed widget slots in place, without a delay
@@ -16,8 +18,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: fix(host): keep clicks on boxed widgets and size their slots to them
 - 2026-12-10  shell: fix(bar): hide a boxed widget while its slot moves or is scrolled out of view
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 
 ## 0.0.146.0-1  ·  2026-12-10
