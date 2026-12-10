@@ -2,12 +2,86 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.143.0-1  ·  2026-12-10
+## 0.0.146.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  market: docs(guidelines): say full-access plugins are no longer taken and the theme is a choice
+
+## 0.0.146.0  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Features (1)
+
+- 2026-12-10  market: feat(check): take only boxed or split plugins into the Market
+
+## 0.0.145.1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
-### Small changes (3)
+### Bug fixes (3)
 
+- 2026-12-10  shell: fix(host): open a boxed widget's popup without a grab when a key asked
+- 2026-12-10  shell: fix(settings): write and apply nothing inside a plugin's wall
+- 2026-12-10  shell: fix(bar): drag boxed widgets by the widget itself, without a grip
+
+## 0.0.145.0  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Features (1)
+
+- 2026-12-10  shell: feat(host): pass a drag of a boxed widget to the bar
+
+## 0.0.144.1  ·  2026-12-10
+
+3 commits, 2026-12-10.
+
+### Bug fixes (3)
+
+- 2026-12-10  shell: fix(bar): add a grip to move boxed widgets like any other
+- 2026-12-10  shell: fix(bar): hide boxed widgets until a new bar has laid out their slots
+- 2026-12-10  shell: fix(watchdog): hide boxed widgets while the shell is down
+
+## 0.0.144.0  ·  2026-12-10
+
+8 commits, 2026-12-10.
+
+### Features (5)
+
+- 2026-12-10  market: feat(catalog): approve dev-stats 1.2.0, boxed behind its wall
+- 2026-12-10  shell: feat(bar): give boxed widgets the same bar API as widgets in the shell
+- 2026-12-10  shell: feat(watchdog): give a walled plugin its declared logins read-only
+- 2026-12-10  shell: feat(store): show a walled plugin's declared logins before install
+- 2026-12-10  core: feat(store): let a walled plugin ask to read a GitHub or GitLab login
+
+### Bug fixes (2)
+
+- 2026-12-10  shell: fix(watchdog): load Store plugins by file URL and hand a declared GitHub login its token
+- 2026-12-10  shell: fix(host): make the bar's parts and the theme known to boxed plugins
+
+### Small changes (1)
+
+- 2026-12-10  shell: style(i18n): translate the login line in the Store
+
+## 0.0.143.1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Bug fixes (1)
+
+- 2026-12-10  core: fix(wall): keep plugin popups panel-sized and their windows out of fullscreen
+
+## 0.0.143.0-1  ·  2026-12-10
+
+4 commits, 2026-12-10.
+
+### Small changes (4)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.143.0-1
 - 2026-12-10  market: docs(guidelines): describe boxed plugins as the recommended way
 - 2026-12-10  core: docs(security): mark the Wayland gap closed for plugins
 - 2026-12-10  shell: docs(plugins): describe boxed widgets, quick panels and keybinds
