@@ -4,16 +4,18 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.149.1  ·  2026-12-10
 
-4 commits, 2026-12-10.
+6 commits, 2026-12-10.
 
-### Bug fixes (3)
+### Bug fixes (4)
 
+- 2026-12-10  shell: fix(style): size surface patterns like a bar's on panels
 - 2026-12-10  shell: fix(style): size ornaments like a bar's on panels so all of them show
 - 2026-12-10  shell: fix(panels): widen panels to clear ornaments that sit inside each end
 - 2026-12-10  shell: fix(launcher): keep the install buttons' words inside them in every language
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 
 ## 0.0.149.0  ·  2026-12-10
