@@ -60,9 +60,18 @@ notifications (through `xdg-dbus-proxy`, Notifications only) and folders under
 the home, never keys, logins, browsers or Aequalyn's own. `aequalyn-store`
 checks `needs` and the Store shows them before installing.
 
-Still open: `key` and `screen` Store plugins run inside the shell with the
-shell's rights (the Store says so). Next: split them into a display half in the
-shell and a walled half that does the work. Inside the wall the Wayland socket
+Step C, split plugins: a `key` or `screen` Store plugin may name a worker
+(`"worker": "Worker.qml"`). The worker runs walled, with its `needs`; the display
+half stays in the shell and `aequalyn-store` checks it only shows things (an
+allowlist of imports, no processes, files, network, environment, code from text or
+addresses built at run time). The halves talk through `KitChannel`. Checked, not
+walled: static checks can be fooled, which the Store says.
+
+Still open: a `key`/`screen` plugin that is not split runs inside the shell with
+the shell's rights. The Store badges it Full access and installs or updates it only
+after an explicit yes. (Found on the way and fixed: `KitStore`/`KitChannel` took any
+id or file name, so a path like `../../.config/hypr` could write outside the plugin's
+folder; they take plain ids and names only now.) Inside the wall the Wayland socket
 remains, so a plugin can use what the compositor offers every client.
 
 ### Installed system autologins into the desktop

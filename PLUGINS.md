@@ -19,6 +19,8 @@ metadata `PluginInfo.js`, manager `PluginManager.qml`, sandbox via
   the Store shows it before installing, with the warning that a plugin runs as you (see `Security.md`).
 - A `background` plugin's `needs` (network, notify, files under the home) are checked here and
   enforced by the watchdog's wall (`aequalyn-shell/tools/watchdog/README.md`, "The wall").
+- A split plugin (`"worker"` on a screen/key plugin): `check` runs the display-half check
+  (`check_display`) and reports `runs: split`, the worker's powers and its `needs`.
 - `bubblewrap` and `xdg-dbus-proxy` come from aequalyn-pkgs' `desktop-common` list: a Store
   plugin never starts without its wall.
 - A Market item is updated only to the commit its catalog carries, never to the repo's head.
