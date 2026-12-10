@@ -2,12 +2,31 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.139.1  ·  2026-12-10
+
+8 commits, 2026-12-10.
+
+### Bug fixes (5)
+
+- 2026-12-10  shell: fix(theme): refuse theme palettes that are not plain hex colours
+- 2026-12-10  installer: fix(install): hand the password to apply.sh on stdin, not as an argument
+- 2026-12-10  installer: fix(apply): pass install values to setup.sh quoted, never as script text
+- 2026-12-10  core: fix(dpms): refuse monitor names that could inject Lua
+- 2026-12-10  core: fix(themes): refuse theme ids that leave the themes folder
+
+### Small changes (3)
+
+- 2026-12-10  core: docs(security): record the screen-capture permissions finding
+- 2026-12-10  core: docs(security): give every finding its status
+- 2026-12-10  installer: docs(security): mark the password and setup.sh findings fixed
+
 ## 0.0.139.0-1  ·  2026-12-10
 
-4 commits, 2026-12-10.
+5 commits, 2026-12-10.
 
-### Small changes (4)
+### Small changes (5)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.139.0-1
 - 2026-12-10  market: docs(guidelines): describe needs and the wall for background plugins
 - 2026-12-10  core: docs(security): describe the wall around Store plugins
 - 2026-12-10  shell: docs(watchdog): describe the plugin wall and its needs
