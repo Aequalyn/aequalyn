@@ -151,9 +151,12 @@ def clean_needs(raw):
     """A background plugin's declared needs, checked: {"network", "notify", "files": [{"path", "write"}]}.
     Its own process gets these and nothing more (the watchdog's wall)."""
     if raw is None:
-        return {"network": False, "notify": False, "files": []}
-    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files"}:
-        raise Fail("plugin.json: needs takes network, notify and files only")
+        return {"network": False, "notify": False, "files": [], "logins": []}
+    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files", "logins"}:
+        raise Fail("plugin.json: needs takes network, notify, files and logins only")
+    logins = raw.get("logins", [])
+    if not isinstance(logins, list) or any(l not in ("github", "gitlab") for l in logins):
+        raise Fail('plugin.json: needs.logins lists "github" and/or "gitlab" (read-only, the gh/glab login)')
     for k in ("network", "notify"):
         if k in raw and not isinstance(raw[k], bool):
             raise Fail(f"plugin.json: needs.{k} is true or false")
@@ -169,7 +172,8 @@ def clean_needs(raw):
         if any(rel == n or rel.startswith(n + "/") or n.startswith(rel + "/") for n in NEEDS_NEVER):
             raise Fail(f"plugin.json: needs.files: '{item}' is a place no plugin is given (keys, logins, browsers, Aequalyn, the session)")
         out.append({"path": "~/" + rel, "write": m.group(2) == "write"})
-    return {"network": raw.get("network") is True, "notify": raw.get("notify") is True, "files": out}
+    return {"network": raw.get("network") is True, "notify": raw.get("notify") is True, "files": out,
+            "logins": sorted(set(logins))}
 
 
 def say_needs(needs):
@@ -177,6 +181,8 @@ def say_needs(needs):
     say("   The internet" if needs["network"] else "   No internet")
     if needs["notify"]:
         say("   Notifications")
+    for l in needs.get("logins", []):
+        say(f"   Your {'GitHub' if l == 'github' else 'GitLab'} login, to read (it acts as you there)")
     for f in needs["files"]:
         say(f"   {f['path']}, {'to read and change' if f['write'] else 'to read'}")
     if not needs["files"]:

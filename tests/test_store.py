@@ -171,11 +171,15 @@ with tempfile.TemporaryDirectory() as tmp:
         (d / "plugin.json").write_text(json.dumps(m))
         return d
     p = powers(with_needs("walled", "background", {"network": True, "files": ["~/Music", "~/Notes:write"]}))
-    ok(p.get("needs") == {"network": True, "notify": False,
+    ok(p.get("needs") == {"network": True, "notify": False, "logins": [],
                           "files": [{"path": "~/Music", "write": False}, {"path": "~/Notes", "write": True}]},
        f"declared needs, checked and reported: {p.get('needs')}")
     ok(powers(plugin("bare", "background", "    Timer { interval: 1000 }")).get("needs") ==
-       {"network": False, "notify": False, "files": []}, "nothing declared: nothing let through")
+       {"network": False, "notify": False, "files": [], "logins": []}, "nothing declared: nothing let through")
+    ok(powers(with_needs("gh", "background", {"logins": ["github"]})).get("needs", {}).get("logins") == ["github"],
+       "a login it acts with, by name")
+    p = powers(with_needs("ghbad", "background", {"logins": ["facebook"]}))
+    ok(p.get("ok") is None and "logins" in p.get("error", ""), f"an unknown login is refused: {p}")
     for name, needs in (("keys", {"files": ["~/.ssh:read"]}), ("parent", {"files": ["~/.config:read"]}),
                         ("out", {"files": ["~/../x"]}), ("abs", {"files": ["/etc"]}), ("odd", {"camera": True}),
                         ("word", {"network": "yes"})):
