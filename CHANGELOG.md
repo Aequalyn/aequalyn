@@ -2,9 +2,34 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.147.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  shell: docs(readme): describe the panel look and its families
+
+## 0.0.147.0  ·  2026-12-10
+
+7 commits, 2026-12-10.
+
+### Features (6)
+
+- 2026-12-10  installer: feat(install): dress the installer's panels in the panel look
+- 2026-12-10  shell: feat(kit): dress panels opened by keys in the keybinds panel look
+- 2026-12-10  shell: feat(panels): dress the Control Center, Store and welcome page in the panel look
+- 2026-12-10  shell: feat(settings): add a Panels page to change the panel look
+- 2026-12-10  shell: feat(settings): add panel looks, shared or per panel family
+- 2026-12-10  shell: feat(quick): let the quick panel and widget panels wear the panel look
+
+### Small changes (1)
+
+- 2026-12-10  shell: style(i18n): translate the Panels page
+
 ## 0.0.146.1  ·  2026-12-10
 
-11 commits, 2026-12-10.
+12 commits, 2026-12-10.
 
 ### Bug fixes (9)
 
@@ -18,8 +43,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: fix(host): keep clicks on boxed widgets and size their slots to them
 - 2026-12-10  shell: fix(bar): hide a boxed widget while its slot moves or is scrolled out of view
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 
