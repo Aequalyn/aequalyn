@@ -180,6 +180,43 @@ with tempfile.TemporaryDirectory() as tmp:
                         ("word", {"network": "yes"})):
         p = powers(with_needs(name, "background", needs))
         ok(p.get("ok") is None and "needs" in p.get("error", ""), f"{name}: refused, {p}")
+    # a split plugin: a display half that only shows, a worker behind the wall
+    def split(name, display, worker="Worker.qml", group="key", needs=None, worker_qml=None):
+        d = plugin(name, group, display)
+        # a display half imports only what showing things needs
+        (d / "Main.qml").write_text("import QtQuick\nimport Quickshell\nimport \"root:/plugins/kit\"\nItem {\n" + display + "\n}\n")
+        m = json.loads((d / "plugin.json").read_text())
+        if worker is not None:
+            m["worker"] = worker
+        if needs is not None:
+            m["needs"] = needs
+        (d / "plugin.json").write_text(json.dumps(m))
+        if worker_qml is not None:
+            (d / "Worker.qml").write_text("import QtQuick\nimport Quickshell.Io\nimport \"root:/plugins/kit\"\nItem {\n" + worker_qml + "\n}\n")
+        return d
+    work = '    Process { command: ["notify-send", "hi"] }\n    KitChannel { pluginId: "x" }'
+    show = '    KitChannel { id: ch; pluginId: "x" }\n    Text { text: ch.state.city || "" }\n    Image { source: "icon.png" }'
+    p = powers(split("halves", show, needs={"network": True}, worker_qml=work))
+    ok(p.get("runs") == "split" and p.get("needs", {}).get("network") is True and keys(p) == ["programs"],
+       f"a split plugin: its worker's powers, its needs, the split said: {p}")
+    for name, display, why in (("dprocess", '    Process { command: ["notify-send", "x"] }', "starts programs"),
+                               ("dfile", '    FileView { path: "/etc/hostname" }', "reads files"),
+                               ("dimage", '    KitChannel { id: ch; pluginId: "x" }\n    Image { source: ch.state.url }', "address made"),
+                               ("dload", '    Loader { source: "Worker.qml" }', "names the worker"),
+                               ("denv", '    Text { text: Quickshell.env("HOME") }', "environment"),
+                               ("dkit", '    Component.onCompleted: KitHost.notify("a", "b")', "only a worker")):
+        p = powers(split(name, display, worker_qml=work))
+        err = p.get("error", "")
+        ok(p.get("ok") is None and "display half" in err and why in err and "imports" not in err,
+           f"{name}: its display half is refused, for {why!r} alone: {p}")
+    d = split("dimport", "    Text { text: \"hi\" }", worker_qml=work)
+    (d / "Main.qml").write_text("import QtQuick\nimport Quickshell.Io\nItem {}\n")
+    p = powers(d)
+    ok(p.get("ok") is None and "imports Quickshell.Io" in p.get("error", ""), f"a display half importing IO is refused: {p}")
+    for name, kw in (("wbg", {"group": "background", "worker_qml": work}), ("wmissing", {"worker": "Gone.qml"}),
+                     ("wpath", {"worker": "../x.qml", "worker_qml": work}), ("wentry", {"worker": "Main.qml"})):
+        p = powers(split(name, "    Text { text: \"hi\" }", **kw))
+        ok(p.get("ok") is None and "worker" in p.get("error", ""), f"{name}: a bad worker is refused: {p}")
     p = powers(with_needs("inshell", "screen", {"network": True}))
     ok(p.get("ok") is None and "background" in p.get("error", ""), f"needs on a plugin in the shell: refused, {p}")
 

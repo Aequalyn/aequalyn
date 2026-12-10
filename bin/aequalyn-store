@@ -183,6 +183,60 @@ def say_needs(needs):
         say("   None of your files, only its own folder")
 
 
+# A split plugin: its display half runs in the shell and may only show things; its worker
+# ("worker": "Worker.qml", and anything in worker/) runs behind the watchdog's wall. The
+# display half is checked against what showing things needs. Checked, not walled: the
+# Store says so, and the worker is where the work and the wall are.
+WORKER_RE = re.compile(r"^[A-Za-z0-9_-]+\.qml$")
+DISPLAY_IMPORTS = re.compile(r"^(QtQuick(\.(Layouts|Effects|Shapes|Window|Controls(\.[A-Za-z]+)?))?|Qt5Compat\.GraphicalEffects"
+                             r"|Quickshell(\.(Wayland|Widgets))?)$")
+DISPLAY_ROOT_IMPORTS = ("root:/plugins/kit", "root:/i18n")
+DISPLAY_BANNED = [
+    (r"\bexecDetached\b|\bProcess\b", "starts programs (the worker does that)"),
+    (r"\bFileView\b|\bXMLHttpRequest\b|\bWebSocket\b", "reads files or the network (the worker does that)"),
+    (r"\bQt\.(createQmlObject|createComponent|include|openUrlExternally)\b|\bsetSource\s*\(", "builds or loads code, or opens addresses"),
+    (r"\bQuickshell\.env\b|\b(Quickshell|Qt)\s*\[", "reads the environment or reaches into Quickshell by name"),
+    (r"\b(KitHost|KitStore|KitRun|Hyprland)\b", "uses what only a worker or the shell may (KitChannel is the way to the worker)"),
+    (r"\bsource\s*:(?!\s*([\"']|Quickshell\.iconPath\(|Qt\.resolvedUrl\(\s*[\"']))", "loads a picture or file from an address made while it runs"),
+    (r"\.source\s*=", "loads a picture or file from an address made while it runs"),
+]
+
+
+def split_files(root, man):
+    """(display files, worker files) of a split plugin; (all, []) when it is not split."""
+    code = [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix in (".qml", ".js", ".mjs")]
+    worker = man.get("worker")
+    if not worker:
+        return code, []
+    mine = lambda p: p == root / worker or (root / "worker") in p.parents
+    return [p for p in code if not mine(p)], [p for p in code if mine(p)]
+
+
+def check_display(files, root, worker):
+    step("Checking that its display half only shows things")
+    problems = []
+    for f in files:
+        rel, text = f.relative_to(root), f.read_text(errors="replace")
+        for m in re.finditer(r"(?m)^\s*import\s+(\"[^\"]*\"|[A-Za-z0-9_.]+)", text):
+            mod = m.group(1)
+            if mod.startswith('"'):
+                path = mod.strip('"')
+                if path in DISPLAY_ROOT_IMPORTS:
+                    continue
+                if path.startswith("root:") or ".." in path or path.split("/")[0] == "worker":
+                    problems.append(f"{rel}: imports {path}")
+            elif not DISPLAY_IMPORTS.match(mod):
+                problems.append(f"{rel}: imports {mod}")
+        code = re.sub(r"(?m)^\s*import\s.*$", "", text)
+        for pat, why in DISPLAY_BANNED:
+            if re.search(pat, code):
+                problems.append(f"{rel}: {why}")
+        if worker in code or re.search(r"[\"']worker/", code):
+            problems.append(f"{rel}: names the worker's files (the worker runs behind the wall, never in the shell)")
+    if problems:
+        raise Fail("its display half does more than show things:\n   " + "\n   ".join(sorted(set(problems))))
+
+
 def read_powers(files, man):
     """What the plugin can do, in the order of POWERS, plus where it runs and its root actions."""
     found, text = [], "\n".join(f.read_text(errors="replace") for f in files)
@@ -192,19 +246,24 @@ def read_powers(files, man):
     # its own scripts are programs it starts, even when the QML names them by a variable
     if any(f.suffix not in (".qml", ".js", ".mjs") for f in files) and not any(p["key"] == "programs" for p in found):
         found.insert(0, {"key": "programs", "text": "Starts programs"})
-    runs = "own" if man.get("group") == "background" else "shell"
-    return {"runs": runs, "powers": found, "needs": clean_needs(man.get("needs")) if runs == "own" else None,
+    runs = "own" if man.get("group") == "background" else ("split" if man.get("worker") else "shell")
+    return {"runs": runs, "powers": found, "needs": clean_needs(man.get("needs")) if runs in ("own", "split") else None,
             "root": [a["label"] for a in clean_root_actions(man.get("needsRoot"), "plugin.json")]}
 
 
 def say_powers(pw):
     step("What it can do, read from its code")
-    say("   Runs in its own process" if pw["runs"] == "own" else "   Runs inside the shell")
+    say({"own": "   Runs in its own process", "split": "   Split: a display half in the shell, a worker in its own process"}
+        .get(pw["runs"], "   Runs inside the shell"))
     for p in pw["powers"]:
         say(f"   {p['text']}")
     if not pw["powers"]:
         say("   Nothing more than show itself")
-    if pw["runs"] == "own":
+    if pw["runs"] == "split":
+        say("   (above: its worker) Its display half is in the shell and was checked to only show things;")
+        say("   its worker runs behind a wall and reaches only what it declares (below).")
+        say_needs(pw["needs"])
+    elif pw["runs"] == "own":
         say("   Behind a wall: its own process reaches only what it declares (below).")
         say_needs(pw["needs"])
     else:
@@ -516,6 +575,14 @@ def check_plugin(root, src, market):
         raise Fail("plugin.json: widget must name a .qml file beside plugin.json (its place on the bar)")
     if widget and man.get("group") not in ("screen", "key"):
         raise Fail("plugin.json: a background plugin runs in its sandbox and has no widget")
+    worker = man.get("worker")
+    if worker is not None:
+        if man.get("group") not in ("screen", "key"):
+            raise Fail("plugin.json: worker is for screen and key plugins (a background plugin is all worker)")
+        if not (isinstance(worker, str) and WORKER_RE.match(worker) and (root / worker).is_file()):
+            raise Fail("plugin.json: worker must name a .qml file beside plugin.json (the half behind the wall)")
+        if worker in (man["entry"], widget):
+            raise Fail("plugin.json: the worker is its own file, not the entry or the widget")
     qml = sorted(root.rglob("*.qml"))
     # what QML starts or imports is the plugin's too: its scripts and helpers
     helpers = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix not in (".qml", ".md", ".json")
@@ -530,9 +597,12 @@ def check_plugin(root, src, market):
     no_escapes(root)
     scan_code(qml + helpers, root, ident)
     qmllint(qml, root)
-    if man.get("needs") is not None and man.get("group") != "background":
-        raise Fail("plugin.json: needs is for background plugins, the ones behind a wall; this one runs in the shell")
-    pw = read_powers(qml + sorted(root.rglob("*.js")) + helpers, man)
+    if man.get("needs") is not None and man.get("group") != "background" and not worker:
+        raise Fail("plugin.json: needs is for what runs behind a wall (a background plugin, or a worker); this one runs in the shell")
+    display, worker_code = split_files(root, man)
+    if worker:
+        check_display(display, root, worker)
+    pw = read_powers((worker_code + helpers) if worker else (qml + sorted(root.rglob("*.js")) + helpers), man)
     say("")
     say_powers(pw)
     # what it wants root for, checked and said out loud BEFORE anything is
@@ -733,9 +803,10 @@ def do_powers(kind, src, at):
         root, commit = fetch(src, at, tmp)
         ident, meta = CHECKS[kind](root, src, False)
         man = json_file(root / "plugin.json", "plugin.json")
-        files = sorted(root.rglob("*.qml")) + sorted(root.rglob("*.js")) + sorted(
-            p for p in root.rglob("*") if p.is_file() and p.suffix not in (".qml", ".js", ".md", ".json")
-            and (p.suffix in (".mjs", ".sh", ".py") or p.parent.name == "bin" or p.read_bytes()[:2] == b"#!"))
+        helpers = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix not in (".qml", ".js", ".md", ".json")
+                         and (p.suffix in (".mjs", ".sh", ".py") or p.parent.name == "bin" or p.read_bytes()[:2] == b"#!"))
+        display, worker_code = split_files(root, man)
+        files = (worker_code + helpers) if man.get("worker") else (sorted(root.rglob("*.qml")) + sorted(root.rglob("*.js")) + helpers)
         print(json.dumps(dict(read_powers(files, man), ok=True, id=ident, label=meta["label"],
                               commit=commit or at or "")), flush=True)
 
