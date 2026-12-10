@@ -50,9 +50,20 @@ windows -- and flag words glued out of tiny pieces as hiding. The Store shows
 that list before it installs a plugin, always with the plain warning that it
 runs as the user whatever the list says. The list is a guide, not a wall.
 
-The wall (next): bubblewrap + Landlock + seccomp around each plugin's own
-process, limited to what its manifest declares; then visible plugins split
-into a display half in the shell and a sandboxed half that does the work.
+Mitigation now in the tree (step B, the wall): a `background` Store plugin's
+own process runs inside bubblewrap -- an empty home with only its own folders,
+its own pid namespace and session, no network, no D-Bus, no Hyprland socket,
+none of the main shell's IPC, a filtered environment, all capabilities dropped,
+and a seccomp filter (new namespaces, ptrace, keyrings, bpf, io_uring, mounts,
+TIOCSTI). Only what `plugin.json` declares in `needs` is let through: network,
+notifications (through `xdg-dbus-proxy`, Notifications only) and folders under
+the home, never keys, logins, browsers or Aequalyn's own. `aequalyn-store`
+checks `needs` and the Store shows them before installing.
+
+Still open: `key` and `screen` Store plugins run inside the shell with the
+shell's rights (the Store says so). Next: split them into a display half in the
+shell and a walled half that does the work. Inside the wall the Wayland socket
+remains, so a plugin can use what the compositor offers every client.
 
 ### Installed system autologins into the desktop
 

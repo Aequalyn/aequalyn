@@ -17,6 +17,10 @@ metadata `PluginInfo.js`, manager `PluginManager.qml`, sandbox via
 - Pipeline: clone at the reviewed commit → check files → `qmllint` → what it can do → install → `qs ipc call plugins rescan`.
 - `aequalyn-store powers plugin <src>` / `powers-market <id>`: what a plugin can do, read from its code, as JSON;
   the Store shows it before installing, with the warning that a plugin runs as you (see `Security.md`).
+- A `background` plugin's `needs` (network, notify, files under the home) are checked here and
+  enforced by the watchdog's wall (`aequalyn-shell/tools/watchdog/README.md`, "The wall").
+- `bubblewrap` and `xdg-dbus-proxy` come from aequalyn-pkgs' `desktop-common` list: a Store
+  plugin never starts without its wall.
 - A Market item is updated only to the commit its catalog carries, never to the repo's head.
 - `aequalyn-settings` persists `enabledPlugins` in `~/.config/aequalyn/settings.json`.
 
