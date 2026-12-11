@@ -4,15 +4,17 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.154.1  ·  2026-12-11
 
-4 commits, 2026-12-11.
+6 commits, 2026-12-11.
 
-### Bug fixes (2)
+### Bug fixes (3)
 
+- 2026-12-11  shell: fix(bar): set up each widget's quick panel unseen after startup so its first open is as quick as the next
 - 2026-12-11  shell: fix(hyprland): name the desktop menu's layers so existing blur rules never blur the whole wallpaper
 - 2026-12-11  core: fix(hyprland): keep the desktop menu's click catcher from blurring the wallpaper and blur the menu only behind its card
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 - 2026-12-11  core: revert(hyprland): drop the desktop menu layer rules now that the shell names its layers clear of the blur rules
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 
