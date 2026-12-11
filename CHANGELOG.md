@@ -2,12 +2,31 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.152.0-1  ·  2026-12-11
+## 0.0.153.0-1  ·  2026-12-11
 
 2 commits, 2026-12-11.
 
 ### Small changes (2)
 
+- 2026-12-11  shell: docs(readme): describe where notifications pop up
+- 2026-12-11  shell: style(i18n): translate the Notifications page
+
+## 0.0.153.0  ·  2026-12-11
+
+2 commits, 2026-12-11.
+
+### Features (2)
+
+- 2026-12-11  shell: feat(notifications): pop up at a chosen place, never over the bar or a dock
+- 2026-12-11  shell: feat(settings): add a Notifications page to choose where they pop up
+
+## 0.0.152.0-1  ·  2026-12-11
+
+3 commits, 2026-12-11.
+
+### Small changes (3)
+
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.152.0-1
 - 2026-12-11  shell: docs(readme): describe panel families, looks' panels and community parts
 - 2026-12-11  market: docs(guidelines): describe looks' panels piece and community parts
 
