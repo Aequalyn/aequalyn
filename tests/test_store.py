@@ -240,5 +240,19 @@ with tempfile.TemporaryDirectory() as tmp:
     p = powers(with_needs("inshell", "screen", {"network": True}))
     ok(p.get("ok") is None and "background" in p.get("error", ""), f"needs on a plugin in the shell: refused, {p}")
 
+# a look's panels piece: one set for every panel, or one per kind of panel; nothing else
+with tempfile.TemporaryDirectory() as t:
+    def look(name, panels):
+        d = pathlib.Path(t) / name
+        d.mkdir()
+        (d / "look.json").write_text(json.dumps({"id": name, "name": name, "pieces": {"panels": panels}}))
+        return subprocess.run([sys.executable, str(STORE), "check", "look", str(d)], capture_output=True, text=True, timeout=60)
+    ok(look("flat", {"ends": "chamfer", "ornaments": "studs", "radius": 12}).returncode == 0, "a flat panels piece passes")
+    ok(look("families", {"all": {"surface": "frost"}, "cc": {"ends": "arrow"}}).returncode == 0, "a panels piece per kind passes")
+    r = look("nested", {"all": {"ends": {"deep": 1}}})
+    ok(r.returncode != 0 and "panels piece" in r.stderr + r.stdout, f"a nested panels piece is refused: {r.stderr}")
+    r = look("unknown", {"bar": {"ends": "arrow"}})
+    ok(r.returncode != 0, "a panels piece naming no kind of panel is refused")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
