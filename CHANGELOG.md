@@ -2,6 +2,23 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.151.1  ·  2026-12-11
+
+2 commits, 2026-12-11.
+
+### Bug fixes (2)
+
+- 2026-12-11  core: fix(store): reach the running shell through aequalyn-qs-ipc so niri and labwc sessions rescan plugins too
+- 2026-12-11  core: fix(store): restart a walled plugin after installing it so its process never runs on the deleted old folder
+
+## 0.0.151.0-1  ·  2026-12-11
+
+1 commit, 2026-12-11.
+
+### Small changes (1)
+
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.151.0
+
 ## 0.0.151.0  ·  2026-12-11
 
 4 commits, 2026-12-11.
