@@ -2,9 +2,27 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.154.2  ·  2026-12-11
+
+1 commit, 2026-12-11.
+
+### Bug fixes (1)
+
+- 2026-12-11  shell: fix(bar): close quick panels on a click on the desktop while the desktop menu's layer takes it
+
+## 0.0.154.1-1  ·  2026-12-11
+
+3 commits, 2026-12-11.
+
+### Small changes (3)
+
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
+- 2026-12-11  shell: revert(bar): drop the unseen quick panel warm-up, which left the panels without the grab that closes them on a click outside
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
+
 ## 0.0.154.1  ·  2026-12-11
 
-8 commits, 2026-12-11.
+6 commits, 2026-12-11.
 
 ### Bug fixes (3)
 
@@ -12,10 +30,8 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  shell: fix(hyprland): name the desktop menu's layers so existing blur rules never blur the whole wallpaper
 - 2026-12-11  core: fix(hyprland): keep the desktop menu's click catcher from blurring the wallpaper and blur the menu only behind its card
 
-### Small changes (5)
+### Small changes (3)
 
-- 2026-12-11  shell: revert(bar): drop the unseen quick panel warm-up, which left the panels without the grab that closes them on a click outside
-- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 - 2026-12-11  core: revert(hyprland): drop the desktop menu layer rules now that the shell names its layers clear of the blur rules
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
