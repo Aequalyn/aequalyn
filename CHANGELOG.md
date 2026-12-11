@@ -4,16 +4,22 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.150.1  ·  2026-12-11
 
-4 commits, 2026-12-11.
+10 commits, 2026-12-11.
 
-### Bug fixes (3)
+### Bug fixes (7)
 
+- 2026-12-11  core: fix(version): date changelog entries in UTC so they never depend on the machine's timezone
+- 2026-12-11  shell: fix(watchdog): size the status name column to the longest plugin id so it never runs into the state
+- 2026-12-11  shell: fix(bar): never drop a widget before the logo that opens the bar
+- 2026-12-11  shell: fix(watchdog): keep a boxed widget's window the whole bar strip so a fast drag never reads the pointer in a moving frame
 - 2026-12-11  shell: fix(watchdog): dress boxed plugins' panels in the distro's whole theme
 - 2026-12-11  shell: fix(watchdog): open a boxed widget's panel on click only, never at a drag's end
 - 2026-12-11  shell: fix(kit): keep a boxed plugin's panel within the screen
 
-### Small changes (1)
+### Small changes (3)
 
+- 2026-12-11  shell: docs(watchdog): describe the strip-wide window and drop rules of boxed bar widgets
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.150.1
 - 2026-12-11  shell: docs(plugins): describe the theme and placement of boxed plugins' panels
 
 ## 0.0.150.0-1  ·  2026-12-10
