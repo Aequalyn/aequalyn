@@ -2,12 +2,35 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.0.154.0-1  ·  2026-12-11
+
+1 commit, 2026-12-11.
+
+### Small changes (1)
+
+- 2026-12-11  shell: docs(labwc): describe the panel-look desktop menu and its switch
+
+## 0.0.154.0  ·  2026-12-11
+
+4 commits, 2026-12-11.
+
+### Features (3)
+
+- 2026-12-11  core: feat(labwc): open the shell's panel-look menu on desktop clicks unless labwc's own menu is chosen
+- 2026-12-11  shell: feat(settings): choose between the panel-look menu and labwc's own on the Context menu page
+- 2026-12-11  shell: feat(labwc): draw the desktop's right-click menu in the panel look, with a Context menu family in Atelier's panels
+
+### Bug fixes (1)
+
+- 2026-12-11  core: fix(labwc): bind desktop scrolling in labwc's Root context so the shell's workspace switch is the one that runs
+
 ## 0.0.153.0-1  ·  2026-12-11
 
-2 commits, 2026-12-11.
+3 commits, 2026-12-11.
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.153.0-1
 - 2026-12-11  shell: docs(readme): describe where notifications pop up
 - 2026-12-11  shell: style(i18n): translate the Notifications page
 
