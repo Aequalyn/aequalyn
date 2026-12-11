@@ -191,12 +191,17 @@ def split(rows, pubs):
     return out, rows[i:]
 
 
+def utc_day(at):
+    # in UTC, so the changelog reads the same whichever machine writes it
+    return datetime.datetime.fromtimestamp(int(at), datetime.timezone.utc).date().isoformat()
+
+
 def section(v, at, held, prev=None):
-    day = datetime.date.fromtimestamp(at).isoformat()
+    day = utc_day(at)
     lines = [f"## {fmt(v)}  ·  {day}" if v else "## Unreleased", ""]
     if held:
-        first = datetime.date.fromtimestamp(held[0]["at"]).isoformat()
-        last = datetime.date.fromtimestamp(held[-1]["at"]).isoformat()
+        first = utc_day(held[0]["at"])
+        last = utc_day(held[-1]["at"])
         span = first if first == last else f"{first} to {last}"
         lines += [f"{len(held)} commit{'' if len(held) == 1 else 's'}, {span}.", ""]
     elif v and prev:
@@ -207,7 +212,7 @@ def section(v, at, held, prev=None):
             continue
         lines += [f"### {title} ({len(items)})", ""]
         for r in items:
-            d = datetime.date.fromtimestamp(r["at"]).isoformat()
+            d = utc_day(r["at"])
             lines.append(f"- {d}  {r['repo']}: {r['subject']}")
         lines.append("")
     return lines
