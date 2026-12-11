@@ -30,8 +30,4 @@ hl.layer_rule({ name = "aequalyn-noanim-osd",  match = { namespace = "quickshell
 hl.layer_rule({ name = "aequalyn-noanim-panels", match = { namespace = "aequalyn[-_]panel[-_].*" }, no_anim = true })
 hl.layer_rule({ name = "aequalyn-ignorezero",  match = { namespace = "quickshell-.*" }, ignore_alpha = true })
 hl.layer_rule({ name = "aequalyn-dock-noblur", match = { namespace = "aequalyn-dock-plain" }, blur = false, ignore_alpha = true })
--- the desktop right-click menu (plugins/desktopMenu): its click catcher is a clear layer over the
--- whole wallpaper, never blurred; the menu itself is blurred only behind its card
-hl.layer_rule({ name = "aequalyn-desktopmenu-noblur", match = { namespace = "aequalyn-desktop-menu" }, blur = false, ignore_alpha = true })
-hl.layer_rule({ name = "aequalyn-contextmenu-ignorezero", match = { namespace = "aequalyn-context-menu" }, ignore_alpha = true })
 
