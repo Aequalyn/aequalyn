@@ -2,12 +2,27 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.0.150.0-1  ·  2026-12-10
+## 0.0.150.1  ·  2026-12-11
 
-1 commit, 2026-12-10.
+4 commits, 2026-12-11.
+
+### Bug fixes (3)
+
+- 2026-12-11  shell: fix(watchdog): dress boxed plugins' panels in the distro's whole theme
+- 2026-12-11  shell: fix(watchdog): open a boxed widget's panel on click only, never at a drag's end
+- 2026-12-11  shell: fix(kit): keep a boxed plugin's panel within the screen
 
 ### Small changes (1)
 
+- 2026-12-11  shell: docs(plugins): describe the theme and placement of boxed plugins' panels
+
+## 0.0.150.0-1  ·  2026-12-10
+
+2 commits, 2026-12-10.
+
+### Small changes (2)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.150.0-1
 - 2026-12-10  shell: style(i18n): translate the panel part opacities
 
 ## 0.0.150.0  ·  2026-12-10
