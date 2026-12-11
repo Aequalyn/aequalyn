@@ -726,14 +726,111 @@ PANEL_FAMILIES = ("all", "quick", "widgets", "launchers", "notifications", "osd"
                   "store", "keybinds", "welcome", "installer")
 
 
+# a look's community parts: ends, surfaces and ornaments as data the shell draws
+# (style/parts/Community.js), never code. Each is checked whole; only known fields are kept.
+PART_ID = re.compile(r"^[a-z0-9-]{1,24}$")
+PART_COLOURS = ("bg", "accent", "text", "light", "dark")
+PART_LAYERS = ("gradient", "stripes", "dots", "grid", "highlight")
+PART_MARKS = ("dot", "ring", "diamond", "star", "cross")
+PART_PLACES = ("corners", "sides", "ends")
+
+
+def clean_parts(parts):
+    def number(v, lo, hi, what):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise Fail(f"parts: {what} must be a number from {lo} to {hi}")
+        return v
+
+    def head(e, kind, seen):
+        if not isinstance(e, dict) or not isinstance(e.get("id"), str) or not PART_ID.match(e["id"]):
+            raise Fail(f"parts: every one of the {kind} needs an id of lowercase letters, digits and dashes")
+        if e["id"] in seen:
+            raise Fail(f"parts: two {kind} are called '{e['id']}'")
+        seen.add(e["id"])
+        label = e.get("label", e["id"])
+        if not isinstance(label, str) or not 0 < len(label) <= 32:
+            raise Fail(f"parts: the label of '{e['id']}' must be text of 1 to 32 characters")
+        return {"id": e["id"], "label": label}
+
+    if not isinstance(parts, dict) or not parts or any(k not in ("ends", "surfaces", "ornaments") for k in parts):
+        raise Fail("parts: holds ends, surfaces and/or ornaments, each a list")
+    out = {}
+    for kind, items in parts.items():
+        if not isinstance(items, list) or not 0 < len(items) <= 12:
+            raise Fail(f"parts: {kind} must be a list of 1 to 12")
+        seen, done = set(), []
+        for e in items:
+            c = head(e, kind, seen)
+            if kind == "ends":
+                pts = e.get("points")
+                if not isinstance(pts, list) or not 2 <= len(pts) <= 24 or not all(isinstance(q, list) and len(q) == 2 for q in pts):
+                    raise Fail(f"parts: the end '{c['id']}' needs 2 to 24 points [u, v]")
+                c["points"] = [[number(u, 0, 1, "a point's u"), number(v, 0, 1, "a point's v")] for u, v in pts]
+                if c["points"][0][1] != 1 or c["points"][-1][1] != 0:
+                    raise Fail(f"parts: the end '{c['id']}' runs from the bottom (v 1) to the top (v 0)")
+            elif kind == "surfaces":
+                if "fill" in e:
+                    c["fill"] = number(e["fill"], 0, 1, "a surface's fill")
+                layers = e.get("layers")
+                if not isinstance(layers, list) or not 0 < len(layers) <= 6:
+                    raise Fail(f"parts: the surface '{c['id']}' needs 1 to 6 layers")
+                c["layers"] = []
+                for l in layers:
+                    if not isinstance(l, dict) or l.get("type") not in PART_LAYERS:
+                        raise Fail("parts: a layer's type is one of " + ", ".join(PART_LAYERS))
+                    lc = {"type": l["type"], "alpha": number(l.get("alpha", 0.3), 0, 1, "a layer's alpha")}
+                    if l["type"] == "gradient":
+                        for k in ("from", "to"):
+                            if l.get(k) not in PART_COLOURS:
+                                raise Fail("parts: a gradient's from and to are " + ", ".join(PART_COLOURS))
+                            lc[k] = l[k]
+                        lc["angle"] = number(l.get("angle", 90), 0, 359, "a gradient's angle")
+                    elif l["type"] == "highlight":
+                        lc["side"] = "bottom" if l.get("side") == "bottom" else "top"
+                    else:
+                        if l.get("color", "accent") not in PART_COLOURS:
+                            raise Fail("parts: a pattern's color is one of " + ", ".join(PART_COLOURS))
+                        lc["color"] = l.get("color", "accent")
+                        lc["size"] = number(l.get("size", 8), 2, 64, "a pattern's size")
+                    c["layers"].append(lc)
+            else:
+                if e.get("mark") not in PART_MARKS or e.get("at") not in PART_PLACES:
+                    raise Fail(f"parts: the ornament '{c['id']}' needs a mark ({', '.join(PART_MARKS)}) and a place ({', '.join(PART_PLACES)})")
+                c.update(mark=e["mark"], at=e["at"], size=number(e.get("size", 3), 1, 12, "an ornament's size"))
+            done.append(c)
+        out[kind] = done
+    return out
+
+
+def write_parts():
+    """Every installed look's parts in one file the shell reads (and watches)."""
+    looks = {}
+    root = ROOTS["look"]
+    for d in sorted(root.iterdir()) if root.is_dir() else []:
+        try:
+            look = json.loads((d / "look.json").read_text())
+            if look.get("parts") and ID_RE.match(look.get("id", "")):
+                looks[look["id"]] = clean_parts(look["parts"])
+        except (OSError, ValueError, Fail):
+            continue
+    out = DATA / "aequalyn/parts.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"version": 1, "looks": looks}, indent=1))
+    tmp.replace(out)
+
+
 def check_look(root, src, market):
     step("Checking the look")
     look = json_file(root / "look.json", "look.json")
     ident = look.get("id", "")
     if not ID_RE.match(ident):
         raise Fail("look.json: id must be short, lowercase letters, digits and dashes")
-    pieces = look.get("pieces")
-    if not isinstance(pieces, dict) or not pieces or any(k not in LOOK_PIECES for k in pieces):
+    if "parts" in look:
+        clean_parts(look["parts"])
+    # a look of parts alone (new ends, surfaces, ornaments for anyone to pick) needs no pieces
+    pieces = look.get("pieces", {} if "parts" in look else None)
+    if not isinstance(pieces, dict) or (not pieces and "parts" not in look) or any(k not in LOOK_PIECES for k in pieces):
         raise Fail("look.json: pieces must hold one or more of " + ", ".join(LOOK_PIECES))
     for k in ("bar", "dock", "cursor"):
         v = pieces.get(k)
@@ -886,6 +983,8 @@ def do_install(kind, src, at, enable=True, quiet_update=False, market=False):
             d[f"{kind}:{ident}"]["market"] = True
         db_save(d)
         activate(kind, ident, enable and not quiet_update)
+        if kind == "look":
+            write_parts()       # its ends, surfaces and ornaments, for the shell to draw
         say(f"OK  {kind} '{ident}' installed" + (f" at {commit[:12]}" if commit else ""))
 
 
@@ -915,6 +1014,8 @@ def fetch_pack(root, idx, dest, src):
     if dest.exists():
         shutil.rmtree(dest)
     staged.rename(dest)
+    if kind == "look":
+        write_parts()
 
 
 def activate(kind, ident, enable):
@@ -971,6 +1072,8 @@ def do_remove(kind, ident):
     db_save(d)
     if kind == "theme":
         qs_ipc("theme", "reload")
+    if kind == "look":
+        write_parts()
     say(f"OK  {kind} '{ident}' removed")
 
 
