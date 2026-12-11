@@ -235,7 +235,8 @@ lines = [
     '  </desktops>',
     '  <mouse>',
     '    <default />',
-    '    <context name="Desktop">',
+    # labwc calls the desktop "Root" (it has no "Desktop" context: binds there were never read)
+    '    <context name="Root">',
     # Rebind labwc's default scroll-on-desktop workspace switch to shell-mediated
     # aequalyn-labwc-workspace so LabwcService + the bar stay in sync. Unbind the
     # built-in native scroll binds first (empty mousebind removes them).
