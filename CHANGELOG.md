@@ -4,19 +4,38 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.152.0-1  ·  2026-12-11
 
-1 commit, 2026-12-11.
+2 commits, 2026-12-11.
 
-### Small changes (1)
+### Small changes (2)
 
-- 2026-12-11  shell: docs(watchdog): describe the CPU, task and memory share of walled plugins
+- 2026-12-11  shell: docs(readme): describe panel families, looks' panels and community parts
+- 2026-12-11  market: docs(guidelines): describe looks' panels piece and community parts
 
 ## 0.0.152.0  ·  2026-12-11
 
-1 commit, 2026-12-11.
+16 commits, 2026-12-11.
 
-### Features (1)
+### Features (10)
 
+- 2026-12-11  core: feat(store): check looks' community parts and gather them for the shell
+- 2026-12-11  shell: feat(style): draw community ends, surfaces and ornaments from looks' data
+- 2026-12-11  shell: feat(panels): guard panels' readability and paint them only when they change
+- 2026-12-11  installer: feat(install): paint the installer's boxes with the shell's panel painter
+- 2026-12-11  core: feat(store): check and apply a look's panels piece
+- 2026-12-11  shell: feat(match): let the panels join one look everywhere
+- 2026-12-11  shell: feat(looks): wear a community look's panels piece
+- 2026-12-11  shell: feat(panels): dress notifications, the OSD, the power menu and dialogs in the panel look
+- 2026-12-11  shell: feat(style): paint tall thin panels along their height
 - 2026-12-11  shell: feat(watchdog): hold walled plugins to a CPU, task and memory share by the kernel
+
+### Small changes (6)
+
+- 2026-12-11  core: test(store): cover looks' community parts
+- 2026-12-11  shell: style(i18n): translate the panels joining one look
+- 2026-12-11  core: test(store): cover a look's panels piece
+- 2026-12-11  shell: style(i18n): translate the new panel families
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.152.0-1
+- 2026-12-11  shell: docs(watchdog): describe the CPU, task and memory share of walled plugins
 
 ## 0.0.151.1  ·  2026-12-11
 
