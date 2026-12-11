@@ -25,7 +25,7 @@
                                           one app's page: every source, version and detail,
                                           fetched from the package managers, as JSON; sources
                                           with no id are resolved by name first
-  aequalyn-store apply-look <id> [--piece all|bar|dock|cursor|lock|sleep|sddm]
+  aequalyn-store apply-look <id> [--piece all|bar|dock|cursor|panels|lock|sleep|sddm]
   aequalyn-store check-appimage <file>     a real AppImage? its name and icon, read without running it
   aequalyn-store import-appimage <file>    move it to ~/Applications, give it a menu entry
   aequalyn-store open-appimage <file>      the desktop's handler: run it, or bring it to the Store
@@ -720,7 +720,10 @@ def check_wallpaper(root, src, market):
     return ident, {"label": ident, "version": "", "repo": src, "index": idx}
 
 
-LOOK_PIECES = ("bar", "dock", "cursor", "lock", "sleep", "sddm")
+LOOK_PIECES = ("bar", "dock", "cursor", "panels", "lock", "sleep", "sddm")
+# the kinds of panel a panels piece may dress one by one (AequalynSettings.panelFamilies)
+PANEL_FAMILIES = ("all", "quick", "widgets", "launchers", "notifications", "osd", "power", "dialogs", "cc",
+                  "store", "keybinds", "welcome", "installer")
 
 
 def check_look(root, src, market):
@@ -736,6 +739,13 @@ def check_look(root, src, market):
         v = pieces.get(k)
         if v is not None and (not isinstance(v, dict) or not all(isinstance(x, (str, int, float, bool)) for x in v.values())):
             raise Fail(f"the {k} piece must be a flat object of settings")
+    if "panels" in pieces:
+        v = pieces["panels"]
+        flat = lambda o: isinstance(o, dict) and all(isinstance(x, (str, int, float, bool)) for x in o.values())
+        by_family = isinstance(v, dict) and v and all(k in PANEL_FAMILIES for k in v)
+        if not (flat(v) or (by_family and all(flat(x) for x in v.values()))):
+            raise Fail("the panels piece must be a flat object of settings, or one per kind of panel ("
+                       + ", ".join(PANEL_FAMILIES) + ")")
     if "sleep" in pieces:
         s = pieces["sleep"]
         for key, val in s.items():
@@ -1080,11 +1090,16 @@ def do_apply_look(ident, piece):
     for p in wanted:
         v = pieces[p]
         step(f"Wearing its {p}")
-        if p in ("bar", "sleep") and qs_ipc("aequalyn", "importLook", p, json.dumps(v)) == "ok":
+        if p in ("bar", "sleep", "panels") and qs_ipc("aequalyn", "importLook", p, json.dumps(v)) == "ok":
             continue
         # (without the shell running, its settings file is all there is)
         if p == "bar":
             settings_update(lambda d: d.__setitem__("barStyle", dict(d.get("barStyle") or {}, **v, enabled=True)))
+        elif p == "panels":
+            # the whole panel look: one set for every panel, or one per kind (as the shell wears it)
+            whole = dict(v) if all(k in PANEL_FAMILIES for k in v) else {"all": dict(v)}
+            whole.setdefault("all", {})
+            settings_update(lambda d: d.__setitem__("panelLook", whole))
         elif p == "dock":
             said = qs_ipc("dock", "importLook", json.dumps(v))
             if said == "no docks":
