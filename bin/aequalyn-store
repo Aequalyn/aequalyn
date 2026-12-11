@@ -304,6 +304,11 @@ def run(cmd, **kw):
 
 
 def qs_ipc(*args):
+    # aequalyn-qs-ipc finds the running shell whichever compositor runs it (plain `qs ipc`
+    # only finds ~/.config/quickshell, the Hyprland one, outside the session's environment)
+    if shutil.which("aequalyn-qs-ipc"):
+        r = run(["aequalyn-qs-ipc", "call", *args])
+        return r.stdout.strip() if r.returncode == 0 else None
     if shutil.which("qs"):
         r = run(["qs", "ipc", "call", *args])
         return r.stdout.strip() if r.returncode == 0 else None
