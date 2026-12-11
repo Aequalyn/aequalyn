@@ -213,6 +213,18 @@ theme_extra.append('    <maximizedDecoration>{}</maximizedDecoration>'.format("n
 _drop = lab.get("dropShadows", deco.get("dropShadows", False))
 theme_extra.append('    <dropShadows>{}</dropShadows>'.format("yes" if _drop in (True, "yes", "true", 1, "1", "on") else "no"))
 
+# The desktop's clicks open the shell's menu, drawn in the panel look (Control Center ->
+# Context menu -> In the panel look; off: labwc's own root-menu, written below as menu.xml)
+_menu_shell = lab.get("contextMenuShell", True) is not False
+root_menu_binds = []
+if _menu_shell:
+    for _button in ("Left", "Right", "Middle"):
+        root_menu_binds += [
+            '      <mousebind button="{}" action="Press">'.format(_button),
+            '        <action name="Execute" command="aequalyn-qs-ipc call contextmenu open" />',
+            '      </mousebind>',
+        ]
+
 lines = [
     '<?xml version="1.0"?>',
     '<labwc_config>',
@@ -248,6 +260,7 @@ lines = [
     '      <mousebind direction="Down" action="Scroll">',
     '        <action name="Execute" command="aequalyn-labwc-workspace next" />',
     '      </mousebind>',
+    *root_menu_binds,
     '    </context>',
     '  </mouse>',
     '  <keyboard>',
