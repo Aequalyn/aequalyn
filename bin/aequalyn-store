@@ -912,6 +912,12 @@ def activate(kind, ident, enable):
             settings_update(on)
         if qs_ipc("plugins", "rescan") is None:
             say("   (the shell is not running: it loads the plugin when it starts)")
+        # a walled plugin's process sees its folder through a mount made when it started: the
+        # folder just replaced, that mount holds the old, deleted one (nothing to load, nothing
+        # to show), so its process starts again on the new one (no plugin of that id running
+        # walled: the watchdog says so and nothing happens)
+        if shutil.which("aequalyn-watchdog"):
+            run(["aequalyn-watchdog", "restart", ident])
     elif kind == "theme":
         qs_ipc("theme", "reload")
     elif kind == "cursor":
