@@ -254,5 +254,43 @@ with tempfile.TemporaryDirectory() as t:
     r = look("unknown", {"bar": {"ends": "arrow"}})
     ok(r.returncode != 0, "a panels piece naming no kind of panel is refused")
 
+# a look's community parts: checked whole, and gathered into parts.json while it is installed
+with tempfile.TemporaryDirectory() as t:
+    t = pathlib.Path(t)
+    env = dict(os.environ, HOME=str(t), XDG_DATA_HOME=str(t / "data"), XDG_CONFIG_HOME=str(t / "config"),
+               XDG_STATE_HOME=str(t / "state"))
+    def run(*a):
+        return subprocess.run([sys.executable, str(STORE), *a], env=env, capture_output=True, text=True, timeout=60)
+    good = {"ends": [{"id": "wave", "label": "Wave", "points": [[0.4, 1], [0, 0.5], [0.4, 0]]}],
+            "surfaces": [{"id": "tide", "fill": 0.8, "layers": [{"type": "gradient", "from": "bg", "to": "accent", "angle": 45},
+                                                                 {"type": "dots", "color": "light", "size": 6, "alpha": 0.2}]}],
+            "ornaments": [{"id": "shell", "mark": "star", "at": "corners", "size": 4}]}
+    def look(name, parts, pieces=None):
+        d = t / name
+        d.mkdir()
+        doc = {"id": name, "name": name, "parts": parts}
+        if pieces:
+            doc["pieces"] = pieces
+        (d / "look.json").write_text(json.dumps(doc))
+        return d
+    ok(run("check", "look", str(look("harbour", good))).returncode == 0, "a look of parts alone passes")
+    for name, bad in (("noid", {"ends": [{"points": [[0, 1], [0, 0]]}]}),
+                      ("upside", {"ends": [{"id": "x", "points": [[0, 0], [0, 1]]}]}),
+                      ("farpt", {"ends": [{"id": "x", "points": [[2, 1], [0, 0]]}]}),
+                      ("codey", {"surfaces": [{"id": "x", "layers": [{"type": "shader", "src": "x"}]}]}),
+                      ("hexy", {"surfaces": [{"id": "x", "layers": [{"type": "dots", "color": "#ff0000"}]}]}),
+                      ("lots", {"ornaments": [{"id": f"o{i}", "mark": "dot", "at": "sides"} for i in range(13)]}),
+                      ("odd", {"brushes": []})):
+        r = run("check", "look", str(look(name, bad)))
+        ok(r.returncode != 0 and "parts" in r.stderr + r.stdout, f"bad parts are refused: {name}: {r.stderr.strip()[:120]}")
+    r = run("install", "look", str(t / "harbour"))
+    pj = t / "data/aequalyn/parts.json"
+    doc = json.loads(pj.read_text()) if pj.exists() else {}
+    ok(r.returncode == 0 and doc.get("looks", {}).get("harbour", {}).get("surfaces", [{}])[0].get("id") == "tide",
+       f"an installed look's parts are in parts.json: {r.stderr.strip()[:160]}")
+    r = run("remove", "look", "harbour")
+    doc = json.loads(pj.read_text()) if pj.exists() else {}
+    ok(r.returncode == 0 and "harbour" not in doc.get("looks", {}), f"a removed look's parts are gone: {r.stderr.strip()[:160]}")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
