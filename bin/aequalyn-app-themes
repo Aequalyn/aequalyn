@@ -1,0 +1,1491 @@
+#!/usr/bin/env python3
+# aequalyn-app-themes -- follow the desktop palette in Vesktop, Zed and VS Code.
+#
+# Usage:
+#   aequalyn-app-themes -                  palette JSON on stdin (13 keys, like
+#                                          aequalyn-apply-palette: bgBase ...
+#                                          accentRed, optional borderColors)
+#   aequalyn-app-themes <palette.json>     palette from a file
+#   aequalyn-app-themes --palette <file>   same, explicit
+#   aequalyn-app-themes --all-installed    also write one Zed theme file per
+#                                          installed folder theme (picker)
+#   aequalyn-app-themes --cleanup          remove generated files and restore
+#                                          the settings this tool took over
+#
+# Called by aequalyn-apply-palette (folder themes, wallpaper mode via the
+# shell) and by aequalyn-theme (wallpaper mode without the shell). Respects
+# .appearance.themeApps in ~/.config/aequalyn/settings.json: off means
+# cleanup. Apps that are not installed are skipped. First takeover of an
+# app's settings is backed up to ~/.local/state/aequalyn/app-themes-backup.json
+# and restored by --cleanup / themeApps off.
+#
+# Env: AEQUALYN_APP_THEMES_ONLY=vesktop,zed,vscode  (subset, for testing)
+#      AEQUALYN_APP_THEMES_DRY_RUN=1               (report, write nothing)
+import copy
+import json
+import os
+import re
+import shutil
+import sys
+
+PALETTE_KEYS = ["bgBase", "bgSurface", "bgHover", "bgSelected", "bgBorder",
+                "textPrimary", "textSecondary", "textMuted",
+                "accentPrimary", "accentCyan", "accentGreen",
+                "accentOrange", "accentRed"]
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
+ABSENT = {"__aequalyn_absent__": True}
+DRY = os.environ.get("AEQUALYN_APP_THEMES_DRY_RUN") == "1"
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
+DATA = os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local", "share"))
+STATE_DIR = os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local", "state"))
+STATE_FILE = os.path.join(STATE_DIR, "aequalyn", "app-themes-backup.json")
+SETTINGS = os.path.join(CONF, "aequalyn", "settings.json")
+
+
+def log(*a):
+    print("[aequalyn-app-themes]", *a, file=sys.stderr)
+
+
+def warn(*a):
+    print("[aequalyn-app-themes] warning:", *a, file=sys.stderr)
+
+
+# ---------------- colour helpers (mirror theme-switcher/Theme.qml) ----------
+
+def clean_hex(v):
+    if not isinstance(v, str) or not HEX_RE.match(v.strip()):
+        return None
+    return v.strip()[:7].lower()
+
+
+def rgb(hexv):
+    h = hexv.lstrip("#")
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+def hexof(vals):
+    return "#" + "".join("%02x" % max(0, min(255, round(v))) for v in vals)
+
+
+def mix(a, b, t):
+    t = max(0.0, min(1.0, t))
+    xa, xb = rgb(a), rgb(b)
+    return hexof([xa[i] + (xb[i] - xa[i]) * t for i in range(3)])
+
+
+def alpha(hexv, a255):
+    return hexv.lower() + "%02x" % max(0, min(255, a255))
+
+
+def rgba(hexv, a):
+    r, g, b = rgb(hexv)
+    return "rgba(%d, %d, %d, %s)" % (r, g, b, a)
+
+
+def _lin(c):
+    c = c / 255.0
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def luminance(hexv):
+    r, g, b = rgb(hexv)
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def is_light_color(hexv):
+    # Same test as Theme.qml isLightColor(): weighted brightness > 0.5.
+    r, g, b = rgb(hexv)
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 > 0.5
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def ensure_contrast(fg, bg, ratio):
+    """Nudge fg away from bg (toward black on light, white on dark) until it
+    reaches ratio, in 5% steps. Keeps the hue for as long as possible."""
+    if contrast(fg, bg) >= ratio:
+        return fg
+    pole = "#000000" if is_light_color(bg) else "#ffffff"
+    best = fg
+    for i in range(1, 20):
+        cand = mix(fg, pole, i * 0.05)
+        if contrast(cand, bg) >= ratio:
+            return cand
+        best = cand
+    return best
+
+
+def on_color(bg):
+    """Readable text colour on an accent fill."""
+    return "#ffffff" if contrast("#ffffff", bg) >= contrast("#000000", bg) else "#000000"
+
+
+def clean_palette(data):
+    if not isinstance(data, dict):
+        return None
+    out = {}
+    for k in PALETTE_KEYS:
+        v = clean_hex(data.get(k))
+        if v is None:
+            return None
+        out[k] = v
+    bc = data.get("borderColors")
+    if isinstance(bc, list):
+        cols = [clean_hex(c) for c in bc]
+        cols = [c for c in cols if c]
+        if len(cols) >= 2:
+            out["borderColors"] = cols
+    return out
+
+
+def palette_from_colors(c):
+    """colors.toml -> 13-key palette (port of Theme.qml paletteFromColors)."""
+    bg = c.get("background") or c.get("color0") or "#1e1e2e"
+    fg = c.get("foreground") or c.get("color15") or c.get("color7") or "#cdd6f4"
+    accent = c.get("accent") or c.get("color4") or "#89b4fa"
+    bg, fg, accent = clean_hex(bg), clean_hex(fg), clean_hex(accent)
+    if not (bg and fg and accent):
+        return None
+    pal = {
+        "bgBase": bg,
+        "bgSurface": mix(bg, fg, 0.06),
+        "bgHover": mix(bg, fg, 0.10),
+        "bgSelected": clean_hex(c.get("selection_background") or "") or mix(bg, accent, 0.28),
+        "bgBorder": mix(bg, fg, 0.18),
+        "textPrimary": fg,
+        "textSecondary": clean_hex(c.get("color7") or "") or mix(fg, bg, 0.2),
+        "textMuted": clean_hex(c.get("color8") or "") or mix(fg, bg, 0.45),
+        "accentPrimary": accent,
+        "accentCyan": clean_hex(c.get("color6") or c.get("color14") or "") or accent,
+        "accentGreen": clean_hex(c.get("color2") or c.get("color10") or "") or accent,
+        "accentOrange": clean_hex(c.get("color3") or c.get("color11") or "") or accent,
+        "accentRed": clean_hex(c.get("color1") or c.get("color9") or "") or accent,
+    }
+    return clean_palette(pal)
+
+
+class Derived:
+    """Everything the three renderers need, derived once from a palette."""
+
+    def __init__(self, pal, variant=None):
+        self.p = pal
+        self.light = variant == "light" or (variant != "dark" and is_light_color(pal["bgBase"]))
+        p = pal
+        self.base, self.surf = p["bgBase"], p["bgSurface"]
+        self.hover, self.sel = p["bgHover"], p["bgSelected"]
+        self.border = p["bgBorder"]
+        self.fg, self.fg2, self.mut = p["textPrimary"], p["textSecondary"], p["textMuted"]
+        self.acc, self.cyan = p["accentPrimary"], p["accentCyan"]
+        self.green, self.orange, self.red = p["accentGreen"], p["accentOrange"], p["accentRed"]
+        bc = p.get("borderColors") or [self.acc, self.cyan]
+        self.grad0, self.grad1 = bc[0], bc[1]
+        self.on_acc = on_color(self.acc)
+        self.on_red = on_color(self.red)
+
+    def bright(self, c):
+        return mix(c, "#000000" if self.light else "#ffffff", 0.16)
+
+    def darkened(self, c, t=0.35):
+        return mix(c, self.base, t)
+
+    def ansi(self):
+        d = self
+        mag = mix(d.acc, d.red, 0.45)
+        raw = {
+            "black": d.surf, "red": d.red, "green": d.green, "yellow": d.orange,
+            "blue": d.acc, "magenta": mag, "cyan": d.cyan, "white": d.fg2,
+            "bright_black": d.mut, "bright_red": d.bright(d.red),
+            "bright_green": d.bright(d.green), "bright_yellow": d.bright(d.orange),
+            "bright_blue": d.bright(d.acc), "bright_magenta": d.bright(mag),
+            "bright_cyan": d.bright(d.cyan), "bright_white": d.fg,
+            "dim_black": d.darkened(d.surf), "dim_red": d.darkened(d.red),
+            "dim_green": d.darkened(d.green), "dim_yellow": d.darkened(d.orange),
+            "dim_blue": d.darkened(d.acc), "dim_magenta": d.darkened(mag),
+            "dim_cyan": d.darkened(d.cyan), "dim_white": d.darkened(d.fg2),
+        }
+        return {k: ensure_contrast(v, d.base, 2.0) for k, v in raw.items()}
+
+    def syntax(self):
+        """Shared syntax roles for Zed captures and VS Code token rules."""
+        d = self
+
+        def e(c, r=3.0):
+            return ensure_contrast(c, d.base, r)
+
+        tint = lambda c, t: mix(c, d.fg, t)  # noqa: E731 - soften toward text
+        s = {
+            "comment": e(d.mut, 2.0),
+            "comment.doc": e(d.fg2, 2.5),
+            "keyword": e(d.acc),
+            "string": e(d.green),
+            "number": e(d.orange),
+            "constant": e(d.orange),
+            "boolean": e(mix(d.orange, d.red, 0.2)),
+            "function": e(mix(d.acc, d.cyan, 0.4)),
+            "type": e(mix(d.cyan, d.acc, 0.3)),
+            "property": e(mix(d.red, d.acc, 0.25)),
+            "variable": e(mix(d.fg, d.base, 0.06), 4.5),
+            "parameter": e(mix(d.red, d.acc, 0.35)),
+            "tag": e(d.acc),
+            "attribute": e(d.cyan),
+            "operator": e(d.cyan),
+            "punctuation": e(tint(d.fg, 0.25), 2.5),
+            "preproc": e(mix(d.acc, d.red, 0.3)),
+            "namespace": e(mix(d.fg, d.cyan, 0.2)),
+            "title": e(d.red),
+            "selector": e(mix(d.green, d.orange, 0.25)),
+            "predictive": e(d.mut, 2.0),
+            "diff.plus": e(d.green),
+            "diff.minus": e(d.red),
+        }
+        return s
+
+
+# ---------------- file / settings plumbing ----------------------------------
+
+def write_if_changed(path, content):
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == content:
+                return False
+    except OSError:
+        pass
+    if DRY:
+        log("dry-run: would write", path)
+        return True
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp-aequalyn"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp, path)
+    return True
+
+
+def strip_jsonc(text):
+    """Remove // and /* */ comments and trailing commas, respecting strings.
+    Zed/VS Code settings are JSONC; we rewrite them as plain JSON but keep
+    every key/value. The verbatim original is backed up on first takeover."""
+    out = []
+    i, n = 0, len(text)
+    in_str = False
+    esc = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+        elif ch == ",":
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j < n and text[j] in "}]":
+                i += 1  # trailing comma: drop it
+            else:
+                out.append(ch)
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def read_jsonc(path):
+    """-> (dict_or_None, raw_text_or_None). None dict when missing/invalid."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except OSError:
+        return None, None
+    try:
+        data = json.loads(strip_jsonc(raw))
+    except ValueError:
+        return None, raw
+    return (data if isinstance(data, dict) else None), raw
+
+
+def write_settings(path, data, force=False):
+    content = json.dumps(data, indent=4, ensure_ascii=False) + "\n"
+    if not force:
+        return write_if_changed(path, content)
+    # Forced rewrite (same content): bumps mtime so the app's settings
+    # watcher reloads even when the JSON value itself did not change
+    # (e.g. Zed dark -> dark palette switch).
+    if DRY:
+        log("dry-run: would touch", path)
+        return True
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp-aequalyn"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp, path)
+    return True
+
+
+def load_state():
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            return d
+    except (OSError, ValueError):
+        pass
+    return {"backups": {}}
+
+
+def save_state(state):
+    if DRY:
+        return
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    tmp = STATE_FILE + ".tmp-aequalyn"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, STATE_FILE)
+
+
+def backup_once(state, key, value):
+    backups = state.setdefault("backups", {})
+    if key not in backups:
+        backups[key] = copy.deepcopy(value)
+        save_state(state)
+    return backups[key]
+
+
+def drop_backup(state, key):
+    backups = state.get("backups", {})
+    if key in backups:
+        del backups[key]
+        save_state(state)
+
+
+def theme_apps_enabled():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            data = json.load(f)
+        v = data.get("appearance", {}).get("themeApps", True)
+        return v is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def only_apps():
+    v = os.environ.get("AEQUALYN_APP_THEMES_ONLY", "")
+    s = {x.strip() for x in v.split(",") if x.strip()}
+    return s or {"vesktop", "zed", "vscode"}
+
+
+# ---------------- Vesktop (Vencord) ------------------------------------------
+
+def vesktop_css(d, theme_name=""):
+    p = d.p
+    sel_bg = d.sel
+    between = mix(d.base, d.surf, 0.5)
+    rail = mix(d.base, d.surf, 0.65)
+    floating = d.hover
+    nested = mix(d.surf, d.hover, 0.5)
+    input_bg = mix(d.base, d.surf, 0.65)
+    lines = [
+        "/**",
+        " * @name Aequalyn",
+        " * @author Aequalyn",
+        " * @version 1.0.0",
+        " * @description Generated by aequalyn-app-themes from the active "
+        + ("desktop palette" if not theme_name else "theme: " + theme_name) + ".",
+        " * @source https://github.com/Aequalyn/aequalyn",
+        " */",
+        "",
+        ".theme-dark, .theme-light {",
+        "    --background-primary: %s !important;" % d.base,
+        "    --background-secondary: %s !important;" % d.surf,
+        "    --background-secondary-alt: %s !important;" % between,
+        "    --background-tertiary: %s !important;" % rail,
+        "    --background-floating: %s !important;" % floating,
+        "    --background-nested-floating: %s !important;" % nested,
+        "    --background-accent: %s !important;" % d.acc,
+        "    --background-message-hover: %s !important;" % alpha(d.fg, 13),
+        "    --background-modifier-hover: %s !important;" % alpha(d.fg, 20),
+        "    --background-modifier-active: %s !important;" % alpha(d.fg, 31),
+        "    --background-modifier-selected: %s !important;" % sel_bg,
+        "    --background-modifier-accent: %s !important;" % alpha(d.fg, 38),
+        "    --background-surface-high: %s !important;" % floating,
+        "    --background-surface-higher: %s !important;" % mix(d.hover, d.sel, 0.5),
+        "    --background-surface-highest: %s !important;" % d.sel,
+        "    --background-base-lowest: %s !important;" % rail,
+        "    --background-base-lower: %s !important;" % between,
+        "    --background-base-low: %s !important;" % d.base,
+        "    --background-base: %s !important;" % d.surf,
+        "    --bg-base-tertiary: %s !important;" % rail,
+        "    --card-primary-bg: %s !important;" % floating,
+        "    --channeltextarea-background: %s !important;" % input_bg,
+        "    --input-background: %s !important;" % input_bg,
+        "    --input-border: %s !important;" % d.border,
+        "    --autocomplete-bg: %s !important;" % floating,
+        "    --scrollbar-auto-track: %s !important;" % between,
+        "    --scrollbar-auto-thumb: %s !important;" % alpha(d.mut, 128),
+        "    --scrollbar-thin-track: transparent !important;",
+        "    --scrollbar-thin-thumb: %s !important;" % alpha(d.mut, 128),
+        "    --border-subtle: %s !important;" % mix(d.border, d.base, 0.5),
+        "    --border-normal: %s !important;" % d.border,
+        "    --border-strong: %s !important;" % mix(d.border, d.fg, 0.25),
+        "    --text-normal: %s !important;" % d.fg,
+        "    --text-primary: %s !important;" % d.fg,
+        "    --text-secondary: %s !important;" % d.fg2,
+        "    --text-muted: %s !important;" % d.mut,
+        "    --header-primary: %s !important;" % d.fg,
+        "    --header-secondary: %s !important;" % d.fg2,
+        "    --interactive-normal: %s !important;" % d.fg2,
+        "    --interactive-active: %s !important;" % d.fg,
+        "    --interactive-muted: %s !important;" % d.mut,
+        "    --icon-secondary: %s !important;" % d.fg2,
+        "    --icon-tertiary: %s !important;" % d.mut,
+        "    --brand-experiment: %s !important;" % d.acc,
+        "    --brand-experiment-360: %s !important;" % d.acc,
+        "    --brand-experiment-500: %s !important;" % d.acc,
+        "    --brand-experiment-560: %s !important;" % d.bright(d.acc),
+        "    --text-brand: %s !important;" % ensure_contrast(d.acc, d.base, 3.0),
+        "    --button-danger-background: %s !important;" % d.red,
+        "    --button-outline-danger-border: %s !important;" % d.red,
+        "    --button-outline-danger-text: %s !important;" % d.red,
+        "    --status-danger: %s !important;" % d.red,
+        "    --status-positive: %s !important;" % d.green,
+        "    --status-warning: %s !important;" % d.orange,
+        "    --notice-background-positive: %s !important;" % alpha(d.green, 38),
+        "    --notice-text-positive: %s !important;" % ensure_contrast(d.green, d.base, 3.0),
+        "    --profile-gradient-primary-color: %s !important;" % d.grad0,
+        "    --profile-gradient-secondary-color: %s !important;" % d.grad1,
+        "    --profile-gradient-button-color: %s !important;" % d.acc,
+        "    --yellow-300: %s !important;" % d.orange,
+        "    /* generated by aequalyn-app-themes; accent text on accent fills: %s */" % d.on_acc,
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+VESKTOP_FILE = "aequalyn.theme.css"
+
+
+def vesktop_dir():
+    return os.path.join(CONF, "vesktop")
+
+
+def apply_vesktop(d, state, theme_name=""):
+    sdir = os.path.join(vesktop_dir(), "settings")
+    settings_path = os.path.join(sdir, "settings.json")
+    if not os.path.isfile(settings_path):
+        return  # Vesktop has not run yet; nothing safe to merge into
+    css_path = os.path.join(vesktop_dir(), "themes", VESKTOP_FILE)
+    write_if_changed(css_path, vesktop_css(d, theme_name))
+    data, _ = read_jsonc(settings_path)
+    if data is None:
+        warn("vesktop settings.json unreadable; css written but not enabled")
+        return
+    backup_once(state, "vesktop:enabledThemes",
+                data.get("enabledThemes", ABSENT))
+    old = data.get("enabledThemes")
+    lst = [x for x in old if x != VESKTOP_FILE] if isinstance(old, list) else []
+    lst.append(VESKTOP_FILE)
+    if data.get("enabledThemes") != lst:
+        data["enabledThemes"] = lst
+        write_settings(settings_path, data)
+        log("vesktop: enabled", VESKTOP_FILE)
+
+
+def cleanup_vesktop(state):
+    css_path = os.path.join(vesktop_dir(), "themes", VESKTOP_FILE)
+    try:
+        os.remove(css_path)
+    except OSError:
+        pass
+    settings_path = os.path.join(vesktop_dir(), "settings", "settings.json")
+    data, _ = read_jsonc(settings_path)
+    if data is not None and isinstance(data.get("enabledThemes"), list):
+        lst = [x for x in data["enabledThemes"] if x != VESKTOP_FILE]
+        if lst != data["enabledThemes"]:
+            if lst:
+                data["enabledThemes"] = lst
+            else:
+                data.pop("enabledThemes", None)
+            write_settings(settings_path, data)
+    drop_backup(state, "vesktop:enabledThemes")
+
+
+# ---------------- Zed ---------------------------------------------------------
+
+def zed_style(d):
+    s = d.syntax()
+    a = d.ansi()
+    acc_soft = alpha(d.acc, 38)
+    st = {
+        "border": d.border,
+        "border.variant": mix(d.border, d.base, 0.45),
+        "border.focused": d.acc,
+        "border.selected": mix(d.acc, d.base, 0.55),
+        "border.transparent": "#00000000",
+        "border.disabled": mix(d.border, d.base, 0.3),
+        "elevated_surface.background": d.hover,
+        "surface.background": d.surf,
+        "background": mix(d.base, d.surf, 0.6),
+        "element.background": d.surf,
+        "element.hover": d.hover,
+        "element.active": d.sel,
+        "element.selected": d.sel,
+        "element.disabled": mix(d.surf, d.base, 0.5),
+        "drop_target.background": alpha(d.acc, 128),
+        "ghost_element.background": "#00000000",
+        "ghost_element.hover": alpha(d.fg, 20),
+        "ghost_element.active": alpha(d.fg, 31),
+        "ghost_element.selected": alpha(d.acc, 38),
+        "ghost_element.disabled": "#00000000",
+        "text": d.fg,
+        "text.muted": d.fg2,
+        "text.placeholder": d.mut,
+        "text.disabled": d.mut,
+        "text.accent": ensure_contrast(d.cyan, d.surf, 3.0),
+        "icon": d.fg,
+        "icon.muted": d.fg2,
+        "icon.disabled": d.mut,
+        "icon.placeholder": d.mut,
+        "icon.accent": ensure_contrast(d.acc, d.surf, 3.0),
+        "status_bar.background": mix(d.base, d.surf, 0.6),
+        "title_bar.background": mix(d.base, d.surf, 0.6),
+        "title_bar.inactive_background": d.surf,
+        "toolbar.background": d.surf,
+        "tab_bar.background": d.surf,
+        "tab.inactive_background": d.surf,
+        "tab.active_background": d.base,
+        "search.match_background": alpha(d.cyan, 102),
+        "search.active_match_background": alpha(d.orange, 128),
+        "panel.background": d.surf,
+        "panel.focused_border": None,
+        "pane.focused_border": None,
+        "scrollbar.thumb.background": alpha(d.mut, 128),
+        "scrollbar.thumb.border": "#00000000",
+        "scrollbar.thumb.hover_background": d.mut,
+        "scrollbar.track.background": "#00000000",
+        "scrollbar.track.border": d.border,
+        "editor.foreground": s["variable"],
+        "editor.background": d.base,
+        "editor.gutter.background": d.base,
+        "editor.subheader.background": d.surf,
+        "editor.active_line.background": alpha(d.fg, 20 if not d.light else 14),
+        "editor.highlighted_line.background": alpha(d.fg, 13),
+        "editor.line_number": mix(d.mut, d.base, 0.35),
+        "editor.active_line_number": d.fg,
+        "editor.hover_line_number": d.fg2,
+        "editor.invisible": mix(d.mut, d.base, 0.5),
+        "editor.wrap_guide": alpha(d.fg, 13),
+        "editor.active_wrap_guide": alpha(d.fg, 26),
+        "editor.document_highlight.read_background": acc_soft,
+        "editor.document_highlight.write_background": alpha(d.fg, 51),
+        "terminal.background": d.base,
+        "terminal.foreground": d.fg2,
+        "terminal.bright_foreground": d.fg,
+        "terminal.dim_foreground": d.mut,
+        "link_text.hover": ensure_contrast(d.cyan, d.surf, 3.0),
+    }
+    for name in ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+                 "bright_black", "bright_red", "bright_green", "bright_yellow",
+                 "bright_blue", "bright_magenta", "bright_cyan", "bright_white",
+                 "dim_black", "dim_red", "dim_green", "dim_yellow", "dim_blue",
+                 "dim_magenta", "dim_cyan", "dim_white"):
+        st["terminal.ansi." + name] = a[name]
+    st["terminal.ansi.background"] = d.base
+
+    def status(base, fgcol, bgcol):
+        st[base] = fgcol
+        st[base + ".background"] = alpha(bgcol, 26)
+        st[base + ".border"] = mix(bgcol, d.base, 0.45)
+
+    status("success", d.green, d.green)
+    status("error", d.red, d.red)
+    status("warning", d.orange, d.orange)
+    status("info", ensure_contrast(d.cyan, d.base, 3.0), d.cyan)
+    status("hint", mix(d.cyan, d.fg2, 0.4), d.cyan)
+    status("created", d.green, d.green)
+    status("deleted", d.red, d.red)
+    status("modified", d.orange, d.orange)
+    status("conflict", d.orange, d.orange)
+    status("predictive", d.mut, d.fg2)
+    status("renamed", ensure_contrast(d.cyan, d.base, 3.0), d.cyan)
+    status("unreachable", d.mut, d.fg2)
+    for k, v in (("hidden", d.mut), ("ignored", d.mut)):
+        st[k] = v
+        st[k + ".background"] = alpha(d.fg2, 20)
+        st[k + ".border"] = mix(d.border, d.base, 0.3)
+    st["version_control.added"] = d.green
+    st["version_control.modified"] = d.orange
+    st["version_control.word_added"] = alpha(d.green, 89)
+    st["version_control.word_deleted"] = alpha(d.red, 89)
+    st["version_control.deleted"] = d.red
+    st["version_control.conflict_marker.ours"] = alpha(d.cyan, 26)
+    st["version_control.conflict_marker.theirs"] = alpha(d.orange, 26)
+
+    player_cols = [d.acc, d.red, d.orange, mix(d.acc, d.red, 0.45),
+                   d.cyan, d.green, d.fg2, mix(d.cyan, d.green, 0.5)]
+    st["players"] = [{"background": c, "cursor": c, "selection": alpha(c, 61)}
+                     for c in player_cols]
+    st["accents"] = [d.acc, d.cyan, d.green, d.orange, d.red,
+                     mix(d.acc, d.cyan, 0.5)]
+
+    def hl(color, style=None, weight=None):
+        return {"color": color, "font_style": style, "font_weight": weight}
+
+    st["syntax"] = {
+        "attribute": hl(s["attribute"]),
+        "boolean": hl(s["boolean"]),
+        "comment": hl(s["comment"]),
+        "comment.doc": hl(s["comment.doc"]),
+        "constant": hl(s["constant"]),
+        "constructor": hl(s["type"]),
+        "embedded": hl(s["variable"]),
+        "emphasis": hl(s["attribute"], "italic"),
+        "emphasis.strong": hl(s["number"], None, 700),
+        "enum": hl(s["type"]),
+        "function": hl(s["function"]),
+        "hint": hl(s["predictive"]),
+        "keyword": hl(s["keyword"]),
+        "label": hl(s["keyword"]),
+        "link_text": hl(s["attribute"], "italic"),
+        "link_uri": hl(s["type"]),
+        "namespace": hl(s["namespace"]),
+        "number": hl(s["number"]),
+        "operator": hl(s["operator"]),
+        "predictive": hl(s["predictive"], "italic"),
+        "preproc": hl(s["preproc"]),
+        "primary": hl(s["variable"]),
+        "property": hl(s["property"]),
+        "punctuation": hl(s["punctuation"]),
+        "punctuation.bracket": hl(s["punctuation"]),
+        "punctuation.delimiter": hl(s["punctuation"]),
+        "punctuation.list_marker": hl(s["title"]),
+        "punctuation.markup": hl(s["keyword"]),
+        "punctuation.special": hl(s["title"]),
+        "selector": hl(s["selector"]),
+        "selector.pseudo": hl(s["keyword"]),
+        "string": hl(s["string"]),
+        "string.escape": hl(s["attribute"]),
+        "string.regex": hl(s["number"]),
+        "string.special": hl(s["string"]),
+        "string.special.symbol": hl(s["number"]),
+        "tag": hl(s["tag"]),
+        "text.literal": hl(s["string"]),
+        "title": hl(s["title"], None, 400),
+        "type": hl(s["type"]),
+        "variable": hl(s["variable"]),
+        "variable.parameter": hl(s["parameter"]),
+        "variable.special": hl(s["number"]),
+        "variant": hl(s["function"]),
+        "diff.plus": hl(s["diff.plus"]),
+        "diff.minus": hl(s["diff.minus"]),
+    }
+    return st
+
+
+def zed_theme_doc(d, entry_name, family="Aequalyn"):
+    return {
+        "$schema": "https://zed.dev/schema/themes/v0.2.0.json",
+        "name": family,
+        "author": "Aequalyn",
+        "themes": [{
+            "name": entry_name,
+            "appearance": "light" if d.light else "dark",
+            "style": zed_style(d),
+        }],
+    }
+
+
+ZED_THEME_NAME = "Aequalyn"
+
+
+def zed_dir():
+    return os.path.join(CONF, "zed")
+
+
+def zed_installed_dirs():
+    roots = ["/usr/share/aequalyn/themes",
+             os.path.join(DATA, "aequalyn", "themes"),
+             os.path.join(CONF, "aequalyn", "themes")]
+    seen = {}
+    order = []
+    for root in roots:
+        try:
+            names = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(root, name)
+            if os.path.isdir(path):
+                if name not in seen:
+                    order.append(name)
+                seen[name] = path
+    return [(tid, seen[tid]) for tid in order]
+
+
+def theme_palette_of(theme_dir):
+    """(palette, display_name, variant) or (None, .., ..)."""
+    meta = {}
+    try:
+        with open(os.path.join(theme_dir, "theme.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        pass
+    pal = clean_palette(meta.get("palette") or {}) if isinstance(meta, dict) else None
+    if pal is None:
+        colors = {}
+        try:
+            with open(os.path.join(theme_dir, "colors.toml"), encoding="utf-8",
+                      errors="replace") as f:
+                for line in f:
+                    m = re.match(r'\s*([A-Za-z0-9_]+)\s*=\s*"(#[0-9A-Fa-f]{6})"', line)
+                    if m:
+                        colors[m.group(1)] = m.group(2)
+        except OSError:
+            pass
+        if colors:
+            pal = palette_from_colors(colors)
+    name = meta.get("name") if isinstance(meta, dict) else None
+    variant = meta.get("variant") if isinstance(meta, dict) else None
+    if variant not in ("dark", "light"):
+        variant = None
+    return pal, name, variant
+
+
+def pretty_id(tid):
+    return re.sub(r"\b(.)", lambda m: m.group(1).upper(),
+                  re.sub(r"[-_]+", " ", tid))
+
+
+def write_zed_static(themes_dir):
+    count = 0
+    expected = set()
+    for tid, tdir in zed_installed_dirs():
+        pal, name, variant = theme_palette_of(tdir)
+        if pal is None:
+            continue
+        d = Derived(pal, variant)
+        entry = name or ("Aequalyn " + pretty_id(tid))
+        doc = zed_theme_doc(d, entry)
+        fname = "aequalyn-%s.json" % tid
+        expected.add(fname)
+        write_if_changed(os.path.join(themes_dir, fname),
+                         json.dumps(doc, indent=2) + "\n")
+        count += 1
+    # Prune static files for themes that are no longer installed.
+    try:
+        names = os.listdir(themes_dir)
+    except OSError:
+        names = []
+    for name in names:
+        if name.startswith("aequalyn-") and name.endswith(".json") \
+                and name not in expected and not DRY:
+            try:
+                os.remove(os.path.join(themes_dir, name))
+            except OSError:
+                pass
+    return count
+
+
+def apply_zed(d, state):
+    if not (os.path.isdir(zed_dir()) or shutil.which("zeditor") or shutil.which("zed")):
+        return
+    themes_dir = os.path.join(zed_dir(), "themes")
+    doc = zed_theme_doc(d, ZED_THEME_NAME)
+    theme_changed = write_if_changed(os.path.join(themes_dir, "aequalyn.json"),
+                                     json.dumps(doc, indent=2) + "\n")
+    write_zed_static(themes_dir)
+    settings_path = os.path.join(zed_dir(), "settings.json")
+    data, _raw = read_jsonc(settings_path)
+    if data is None:
+        data = {}
+    backup_once(state, "zed:theme", data.get("theme", ABSENT))
+    mode = "light" if d.light else "dark"
+    theme = dict(data.get("theme")) if isinstance(data.get("theme"), dict) else {}
+    theme.update({"mode": mode, "dark": ZED_THEME_NAME, "light": ZED_THEME_NAME})
+    settings_changed = data.get("theme") != theme
+    if settings_changed:
+        data["theme"] = theme
+    # Reload trigger: when the theme file changed, rewrite settings.json
+    # even if its content is identical (dark -> dark switches), so Zed's
+    # settings watcher re-reads the active theme from disk.
+    if settings_changed or theme_changed:
+        write_settings(settings_path, data, force=True)
+        log("zed: theme ->", ZED_THEME_NAME, "(%s)" % mode)
+
+
+def cleanup_zed(state):
+    themes_dir = os.path.join(zed_dir(), "themes")
+    try:
+        names = os.listdir(themes_dir)
+    except OSError:
+        names = []
+    for name in names:
+        if name == "aequalyn.json" or (name.startswith("aequalyn-") and name.endswith(".json")):
+            try:
+                os.remove(os.path.join(themes_dir, name))
+            except OSError:
+                pass
+    settings_path = os.path.join(zed_dir(), "settings.json")
+    data, _ = read_jsonc(settings_path)
+    if data is not None:
+        backup = state.get("backups", {}).get("zed:theme", ABSENT)
+        if backup == ABSENT:
+            data.pop("theme", None)
+        else:
+            data["theme"] = copy.deepcopy(backup)
+        write_settings(settings_path, data)
+    drop_backup(state, "zed:theme")
+
+
+# ---------------- VS Code (and friends) ---------------------------------------
+
+VSCODE_FLAVORS = [
+    ("Code", "code"),
+    ("Code - Insiders", "code-insiders"),
+    ("VSCodium", "codium"),
+    ("Cursor", "cursor"),
+    ("Positron", "positron"),
+    ("Windsurf", "windsurf"),
+]
+
+
+def vscode_flavors_present():
+    out = []
+    for dirname, binary in VSCODE_FLAVORS:
+        user = os.path.join(CONF, dirname, "User")
+        if os.path.isdir(user) or shutil.which(binary):
+            out.append((dirname, user))
+    return out
+
+
+def vscode_workbench_colors(d):
+    s = d.syntax()
+    a = d.ansi()
+    c = {
+        # general
+        "foreground": d.fg,
+        "descriptionForeground": d.fg2,
+        "errorForeground": d.red,
+        "focusBorder": d.acc,
+        "icon.foreground": d.fg2,
+        "textLink.foreground": ensure_contrast(d.cyan, d.base, 3.0),
+        "textLink.activeForeground": ensure_contrast(d.acc, d.base, 3.0),
+        "textSeparator.foreground": d.border,
+        "textBlockQuote.background": mix(d.surf, d.base, 0.5),
+        "textBlockQuote.border": mix(d.acc, d.border, 0.4),
+        "textCodeBlock.background": d.surf,
+        "textCodeBlock.border": d.border,
+        "textPreformat.foreground": d.fg2,
+        "badge.background": d.acc,
+        "badge.foreground": d.on_acc,
+        "progressBar.background": d.acc,
+        "keybindingLabel.foreground": d.fg2,
+        # base / title / activity / sidebar
+        "titleBar.activeBackground": d.surf,
+        "titleBar.activeForeground": d.fg,
+        "titleBar.inactiveBackground": d.base,
+        "titleBar.inactiveForeground": d.mut,
+        "titleBar.border": d.border,
+        "activityBar.background": d.surf,
+        "activityBar.foreground": d.fg,
+        "activityBar.inactiveForeground": d.mut,
+        "activityBar.border": d.border,
+        "activityBar.activeBorder": d.acc,
+        "activityBarBadge.background": d.acc,
+        "activityBarBadge.foreground": d.on_acc,
+        "modernActivityBar.border": d.border,
+        "modernActivityBarItem.hoverBackground": alpha(d.fg, 20),
+        "modernActivityBarItem.activeBackground": alpha(d.acc, 51),
+        "sideBar.background": d.surf,
+        "sideBar.foreground": d.fg,
+        "sideBar.border": d.border,
+        "sideBarTitle.foreground": d.fg,
+        "sideBarSectionHeader.background": mix(d.surf, d.base, 0.5),
+        "sideBarSectionHeader.foreground": d.fg2,
+        "sideBarSectionHeader.border": d.border,
+        # tabs / editor groups
+        "editorGroup.border": d.border,
+        "editorGroupHeader.tabsBackground": d.surf,
+        "editorGroupHeader.tabsBorder": d.border,
+        "editorGroupHeader.connectedTabsBackground": d.base,
+        "tab.activeBackground": d.base,
+        "tab.activeForeground": d.fg,
+        "tab.activeBorder": d.border,
+        "tab.activeBorderTop": d.acc,
+        "tab.selectedBorderTop": d.acc,
+        "tab.inactiveBackground": d.surf,
+        "tab.inactiveForeground": d.fg2,
+        "tab.hoverBackground": d.hover,
+        "tab.hoverForeground": d.fg,
+        "tab.unfocusedActiveBackground": d.base,
+        "tab.unfocusedActiveForeground": d.fg2,
+        "tab.unfocusedHoverBackground": d.hover,
+        "tab.border": d.border,
+        # editor
+        "editor.background": d.base,
+        "editor.foreground": s["variable"],
+        "editorCursor.foreground": d.acc,
+        "editor.selectionBackground": d.sel,
+        "editor.selectionHighlightBackground": alpha(d.acc, 66),
+        "editor.inactiveSelectionBackground": alpha(d.sel, 128),
+        "editor.findMatchBackground": alpha(d.orange, 102),
+        "editor.findMatchHighlightBackground": alpha(d.orange, 51),
+        "editor.findMatchBorder": d.orange,
+        "editor.wordHighlightBackground": alpha(d.cyan, 51),
+        "editor.wordHighlightStrongBackground": alpha(d.cyan, 89),
+        "editor.rangeHighlightBackground": alpha(d.acc, 40),
+        "editor.lineHighlightBackground": alpha(d.fg, 13),
+        "editorLineNumber.foreground": mix(d.mut, d.base, 0.35),
+        "editorLineNumber.activeForeground": d.fg,
+        "editorIndentGuide.background1": alpha(d.fg, 18),
+        "editorIndentGuide.activeBackground1": alpha(d.fg, 51),
+        "editorWhitespace.foreground": alpha(d.fg, 28),
+        "editorRuler.foreground": alpha(d.fg, 20),
+        "editorBracketMatch.background": alpha(d.acc, 51),
+        "editorBracketMatch.border": d.acc,
+        "editorGutter.background": d.base,
+        "editorGutter.addedBackground": d.green,
+        "editorGutter.modifiedBackground": d.orange,
+        "editorGutter.deletedBackground": d.red,
+        "editorOverviewRuler.border": alpha(d.border, 128),
+        "editorOverviewRuler.findMatchForeground": alpha(d.orange, 179),
+        "editorOverviewRuler.rangeHighlightForeground": alpha(d.acc, 179),
+        "editorOverviewRuler.selectionHighlightForeground": alpha(d.acc, 179),
+        "editorOverviewRuler.wordHighlightForeground": alpha(d.cyan, 179),
+        "editorOverviewRuler.errorForeground": alpha(d.red, 179),
+        "editorOverviewRuler.warningForeground": alpha(d.orange, 179),
+        "editorOverviewRuler.infoForeground": alpha(d.cyan, 179),
+        "editorWidget.background": d.surf,
+        "editorWidget.border": d.border,
+        "editorWidget.foreground": d.fg,
+        "editorHoverWidget.background": d.surf,
+        "editorHoverWidget.border": d.border,
+        "editorSuggestWidget.background": d.surf,
+        "editorSuggestWidget.border": d.border,
+        "editorSuggestWidget.selectedBackground": d.sel,
+        "editorSuggestWidget.selectedForeground": d.fg,
+        "editorSuggestWidget.foreground": d.fg2,
+        "editorSuggestWidget.highlightForeground": d.acc,
+        "minimap.background": alpha(d.base, 0),
+        "minimap.findMatchHighlight": alpha(d.orange, 102),
+        "minimap.selectionHighlight": alpha(d.acc, 102),
+        "minimap.errorHighlight": alpha(d.red, 179),
+        "minimap.warningHighlight": alpha(d.orange, 179),
+        "scrollbarSlider.background": alpha(d.fg, 38),
+        "scrollbarSlider.hoverBackground": alpha(d.fg, 66),
+        "scrollbarSlider.activeBackground": alpha(d.fg, 102),
+        "diffEditor.insertedTextBackground": alpha(d.green, 45),
+        "diffEditor.removedTextBackground": alpha(d.red, 45),
+        "diffEditor.insertedLineBackground": alpha(d.green, 20),
+        "diffEditor.removedLineBackground": alpha(d.red, 20),
+        "peekViewEditor.background": d.base,
+        "peekViewEditor.matchHighlightBackground": alpha(d.orange, 89),
+        "peekViewResult.background": d.surf,
+        "peekViewResult.matchHighlightBackground": alpha(d.orange, 89),
+        "peekView.border": d.border,
+        "peekViewEditorGutter.background": d.base,
+        "peekViewTitle.background": d.surf,
+        "peekViewTitleDescription.foreground": d.fg2,
+        "peekViewTitleLabel.foreground": d.fg,
+        "breadcrumb.foreground": d.fg2,
+        "breadcrumb.focusForeground": d.fg,
+        "breadcrumb.activeSelectionForeground": d.acc,
+        "breadcrumbPicker.background": d.surf,
+        # lists / tree / menus
+        "list.hoverBackground": d.hover,
+        "list.hoverForeground": d.fg,
+        "list.activeSelectionBackground": d.sel,
+        "list.activeSelectionForeground": d.fg,
+        "list.activeSelectionIconForeground": d.fg,
+        "list.inactiveSelectionBackground": mix(d.sel, d.base, 0.5),
+        "list.inactiveSelectionForeground": d.fg2,
+        "list.focusBackground": alpha(d.acc, 38),
+        "list.focusForeground": d.fg,
+        "list.focusOutline": d.acc,
+        "list.focusAndSelectionOutline": d.acc,
+        "list.highlightForeground": d.acc,
+        "list.errorForeground": d.red,
+        "list.warningForeground": d.orange,
+        "list.tree.indentGuidesStroke": alpha(d.border, 179),
+        "menu.background": d.surf,
+        "menu.foreground": d.fg,
+        "menu.border": d.border,
+        "menu.selectionBackground": d.sel,
+        "menu.selectionForeground": d.fg,
+        "menu.separatorBackground": d.border,
+        "quickInput.background": d.surf,
+        "quickInput.foreground": d.fg,
+        "quickInputList.focusBackground": d.sel,
+        "quickInputList.focusForeground": d.fg,
+        "quickInputList.focusHighlightForeground": d.fg,
+        "quickInputList.focusIconForeground": d.fg2,
+        "pickerGroup.border": d.border,
+        "pickerGroup.foreground": d.fg2,
+        "widget.border": d.border,
+        # inputs / dropdowns / buttons
+        "input.background": mix(d.base, d.surf, 0.6),
+        "input.foreground": d.fg,
+        "input.border": d.border,
+        "input.placeholderForeground": d.mut,
+        "inputOption.activeBackground": alpha(d.acc, 66),
+        "inputOption.activeBorder": d.acc,
+        "inputOption.activeForeground": d.fg,
+        "dropdown.background": d.surf,
+        "dropdown.border": d.border,
+        "dropdown.foreground": d.fg,
+        "dropdown.listBackground": d.surf,
+        "button.background": d.acc,
+        "button.foreground": d.on_acc,
+        "button.hoverBackground": d.bright(d.acc),
+        "button.border": alpha(d.on_acc, 51),
+        "button.secondaryBackground": d.hover,
+        "button.secondaryForeground": d.fg,
+        "button.secondaryHoverBackground": d.sel,
+        "checkbox.background": d.surf,
+        "checkbox.border": d.border,
+        "checkbox.foreground": d.fg2,
+        "inputValidation.infoBackground": alpha(d.cyan, 38),
+        "inputValidation.infoBorder": d.cyan,
+        "inputValidation.warningBackground": alpha(d.orange, 38),
+        "inputValidation.warningBorder": d.orange,
+        "inputValidation.errorBackground": alpha(d.red, 38),
+        "inputValidation.errorBorder": d.red,
+        # panel / status / notifications / debug / settings / misc
+        "panel.background": d.base,
+        "panel.border": d.border,
+        "panelInput.border": d.border,
+        "panelTitle.activeBorder": d.acc,
+        "panelTitle.activeForeground": d.fg,
+        "panelTitle.inactiveForeground": d.fg2,
+        "statusBar.background": d.surf,
+        "statusBar.foreground": d.fg2,
+        "statusBar.border": d.border,
+        "statusBar.noFolderBackground": mix(d.surf, d.orange, 0.25),
+        "statusBar.noFolderForeground": d.fg,
+        "statusBar.debuggingBackground": d.red,
+        "statusBar.debuggingForeground": d.on_red,
+        "statusBarItem.hoverBackground": alpha(d.fg, 20),
+        "statusBarItem.hoverForeground": d.fg,
+        "statusBarItem.prominentBackground": alpha(d.acc, 51),
+        "statusBarItem.prominentHoverBackground": alpha(d.acc, 89),
+        "statusBarItem.remoteBackground": d.acc,
+        "statusBarItem.remoteForeground": d.on_acc,
+        "statusBarItem.focusBorder": d.acc,
+        "statusBarItem.errorBackground": d.red,
+        "statusBarItem.errorForeground": d.on_red,
+        "notifications.background": d.surf,
+        "notifications.foreground": d.fg,
+        "notifications.border": d.border,
+        "notificationCenterHeader.background": d.surf,
+        "notificationCenterHeader.foreground": d.fg,
+        "notificationLink.foreground": ensure_contrast(d.cyan, d.surf, 3.0),
+        "debugToolBar.background": d.surf,
+        "debugToolBar.border": d.border,
+        "settings.headerForeground": d.fg,
+        "settings.modifiedItemIndicator": d.acc,
+        "settings.dropdownBackground": d.surf,
+        "settings.dropdownBorder": d.border,
+        "settings.checkboxBackground": d.surf,
+        "settings.checkboxBorder": d.border,
+        "settings.textInputBorder": d.border,
+        "settings.numberInputBorder": d.border,
+        "searchEditor.textInputBorder": d.border,
+        "welcomePage.tileBackground": d.surf,
+        "welcomePage.tileBorder": d.border,
+        "welcomePage.progress.foreground": d.acc,
+        "chat.slashCommandBackground": alpha(d.acc, 51),
+        "chat.slashCommandForeground": ensure_contrast(d.acc, d.surf, 3.0),
+        "chat.editedFileForeground": d.fg2,
+        "notebook.cellBorderColor": d.border,
+        "notebook.selectedCellBackground": alpha(d.sel, 128),
+        "ports.iconRunningProcessForeground": d.green,
+        "agentsPanel.border": d.border,
+        "terminal.foreground": d.fg2,
+        "terminal.background": d.base,
+        "terminalCursor.foreground": d.acc,
+        "terminal.selectionBackground": alpha(d.acc, 71),
+        "terminal.inactiveSelectionBackground": alpha(d.sel, 128),
+        "terminal.tab.activeBorder": d.acc,
+    }
+    ansi_keys = {
+        "black": "terminal.ansiBlack", "red": "terminal.ansiRed",
+        "green": "terminal.ansiGreen", "yellow": "terminal.ansiYellow",
+        "blue": "terminal.ansiBlue", "magenta": "terminal.ansiMagenta",
+        "cyan": "terminal.ansiCyan", "white": "terminal.ansiWhite",
+        "bright_black": "terminal.ansiBrightBlack",
+        "bright_red": "terminal.ansiBrightRed",
+        "bright_green": "terminal.ansiBrightGreen",
+        "bright_yellow": "terminal.ansiBrightYellow",
+        "bright_blue": "terminal.ansiBrightBlue",
+        "bright_magenta": "terminal.ansiBrightMagenta",
+        "bright_cyan": "terminal.ansiBrightCyan",
+        "bright_white": "terminal.ansiBrightWhite",
+    }
+    for name, key in ansi_keys.items():
+        c[key] = a[name]
+    bracket = [d.acc, d.cyan, d.green, d.orange, d.red, mix(d.acc, d.cyan, 0.5)]
+    for i, col in enumerate(bracket, 1):
+        c["editorBracketHighlight.foreground%d" % i] = ensure_contrast(col, d.base, 2.5)
+        c["editorBracketHighlight.unexpectedBracket.foreground"] = d.red
+    return c
+
+
+def vscode_token_customizations(d):
+    s = d.syntax()
+
+    def rule(scopes, color, style=None):
+        r = {"scope": scopes, "settings": {"foreground": color}}
+        if style:
+            r["settings"]["fontStyle"] = style
+        return r
+
+    return {
+        "comments": s["comment"],
+        "strings": s["string"],
+        "numbers": s["number"],
+        "keywords": s["keyword"],
+        "variables": s["variable"],
+        "types": s["type"],
+        "functions": s["function"],
+        "textMateRules": [
+            rule("comment, punctuation.definition.comment", s["comment"], "italic"),
+            rule("string", s["string"]),
+            rule("constant.numeric, constant.language, constant.character.escape", s["number"]),
+            rule("keyword, storage.type", s["keyword"]),
+            rule("keyword.control", mix(s["keyword"], d.red, 0.25)),
+            rule("variable", s["variable"]),
+            rule("variable.parameter, variable.language", s["parameter"]),
+            rule("variable.other.property, support.variable.property", s["property"]),
+            rule("entity.name.function, support.function", s["function"]),
+            rule("entity.name.type, entity.name.class, support.type, support.class",
+                 s["type"]),
+            rule("entity.other.attribute-name, support.type.property-name", s["attribute"]),
+            rule("punctuation, punctuation.separator, punctuation.terminator", s["punctuation"]),
+            rule("entity.name.tag, meta.tag", s["tag"]),
+            rule("entity.name.section, markup.heading", s["keyword"], "bold"),
+            rule("markup.bold", s["variable"], "bold"),
+            rule("markup.italic", s["variable"], "italic"),
+            rule("markup.inline.raw", s["string"]),
+            rule("constant, support.constant", s["constant"]),
+            rule("storage, storage.modifier", s["preproc"]),
+            rule("entity.name.namespace", s["namespace"]),
+            rule("selector, meta.selector", s["selector"]),
+            rule("invalid, invalid.illegal", d.red, "underline"),
+            rule("markup.deleted, diff.deleted", s["diff.minus"]),
+            rule("markup.inserted, diff.inserted", s["diff.plus"]),
+        ],
+    }
+
+
+def vscode_semantic_customizations(d):
+    s = d.syntax()
+
+    def sr(color, style=None):
+        v = {"foreground": color}
+        if style:
+            v["fontStyle"] = style
+        return v
+
+    return {"enabled": True, "rules": {
+        "keyword": sr(s["keyword"]),
+        "string": sr(s["string"]),
+        "number": sr(s["number"]),
+        "boolean": sr(s["boolean"]),
+        "type": sr(s["type"]), "class": sr(s["type"]),
+        "interface": sr(s["type"]), "struct": sr(s["type"]),
+        "enum": sr(s["type"]), "enumMember": sr(s["number"]),
+        "function": sr(s["function"]), "method": sr(s["function"]),
+        "variable": sr(s["variable"]), "parameter": sr(s["parameter"]),
+        "property": sr(s["property"]),
+        "comment": sr(s["comment"], "italic"),
+        "namespace": sr(s["namespace"]),
+        "operator": sr(s["operator"]),
+        "decorator": sr(s["number"]),
+        "macro": sr(s["preproc"]),
+        "selfKeyword": sr(s["parameter"], "italic"),
+        "typeParameter": sr(s["type"]),
+        "event": sr(s["function"]),
+        "label": sr(s["keyword"]),
+    }}
+
+
+VSCODE_MANAGED = ["workbench.colorCustomizations",
+                  "editor.tokenColorCustomizations",
+                  "editor.semanticTokenColorCustomizations"]
+BRACKET_KEY = "editor.bracketPairColorization.independentColorPoolPerBracketType"
+
+
+def vscode_backup(state, flavor, data, generated):
+    """First takeover only: record, per managed setting, the values of the
+    keys we are about to overwrite (or ABSENT), plus the full managed-key
+    list so cleanup can remove exactly what we added."""
+    key = "vscode:" + flavor
+    if key in state.get("backups", {}):
+        return
+    entry = {}
+    for setting_key, gen in generated.items():
+        old = data.get(setting_key)
+        if setting_key == "editor.semanticTokenColorCustomizations":
+            keys = list(gen.get("rules", {}).keys())
+            old_rules = old.get("rules") if isinstance(old, dict) else None
+            entry[setting_key] = (
+                {k: copy.deepcopy(old_rules[k]) for k in keys if k in old_rules}
+                if isinstance(old_rules, dict) else {})
+            entry[setting_key + "::__managed__"] = keys
+            entry[setting_key + "::__enabled__"] = copy.deepcopy(
+                old.get("enabled", ABSENT) if isinstance(old, dict) else ABSENT)
+            continue
+        if not isinstance(old, dict):
+            entry[setting_key] = ABSENT
+        else:
+            entry[setting_key] = {k: copy.deepcopy(old[k]) for k in gen if k in old}
+        entry[setting_key + "::__managed__"] = list(gen.keys())
+    entry[BRACKET_KEY] = copy.deepcopy(data.get(BRACKET_KEY, ABSENT))
+    backup_once(state, key, entry)
+
+
+def apply_vscode(d, state):
+    generated = {
+        "workbench.colorCustomizations": vscode_workbench_colors(d),
+        "editor.tokenColorCustomizations": vscode_token_customizations(d),
+        "editor.semanticTokenColorCustomizations": vscode_semantic_customizations(d),
+    }
+    for flavor, user_dir in vscode_flavors_present():
+        settings_path = os.path.join(user_dir, "settings.json")
+        data, _ = read_jsonc(settings_path)
+        if data is None:
+            data = {}
+        vscode_backup(state, flavor, data, generated)
+        changed = False
+        for setting_key, gen in generated.items():
+            if setting_key == "editor.semanticTokenColorCustomizations":
+                cur = dict(data.get(setting_key)) if isinstance(data.get(setting_key), dict) else {}
+                rules = dict(cur.get("rules")) if isinstance(cur.get("rules"), dict) else {}
+                rules.update(gen["rules"])
+                cur.update(gen)
+                cur["rules"] = rules
+                newval = cur
+            else:
+                cur = dict(data.get(setting_key)) if isinstance(data.get(setting_key), dict) else {}
+                cur.update(gen)
+                newval = cur
+            if data.get(setting_key) != newval:
+                data[setting_key] = newval
+                changed = True
+        if data.get(BRACKET_KEY) is not True:
+            data[BRACKET_KEY] = True
+            changed = True
+        if changed:
+            write_settings(settings_path, data)
+            log("vscode (%s): colours applied" % flavor)
+
+
+def cleanup_vscode(state):
+    # Remove exactly the keys recorded as managed in the backup (stored at
+    # first takeover), restoring any values the user had there before.
+    # Keys the user added afterwards under other names are preserved.
+    backups = state.get("backups", {})
+    # flavours we may have touched: from backups, plus any present flavour
+    flavors = {}
+    for dirname, user in vscode_flavors_present():
+        flavors[dirname] = user
+    for key in list(backups):
+        if key.startswith("vscode:"):
+            dirname = key.split(":", 1)[1]
+            flavors.setdefault(dirname, os.path.join(CONF, dirname, "User"))
+    for flavor, user_dir in flavors.items():
+        settings_path = os.path.join(user_dir, "settings.json")
+        data, _ = read_jsonc(settings_path)
+        if data is None:
+            continue
+        entry = backups.get("vscode:" + flavor)
+        if isinstance(entry, dict):
+            for setting_key in VSCODE_MANAGED:
+                old = entry.get(setting_key, ABSENT)
+                managed = entry.get(setting_key + "::__managed__")
+                cur = data.get(setting_key)
+                if setting_key == "editor.semanticTokenColorCustomizations" \
+                        and isinstance(cur, dict):
+                    rules = cur.get("rules")
+                    if isinstance(rules, dict) and isinstance(managed, list):
+                        for k in managed:
+                            rules.pop(k, None)
+                        if isinstance(old, dict):
+                            rules.update(copy.deepcopy(old))
+                        if rules:
+                            cur["rules"] = rules
+                        else:
+                            cur.pop("rules", None)
+                    old_enabled = entry.get(setting_key + "::__enabled__", ABSENT)
+                    if old_enabled == ABSENT:
+                        cur.pop("enabled", None)
+                    else:
+                        cur["enabled"] = copy.deepcopy(old_enabled)
+                    if cur:
+                        data[setting_key] = cur
+                    else:
+                        data.pop(setting_key, None)
+                elif isinstance(cur, dict) and isinstance(managed, list):
+                    for k in managed:
+                        cur.pop(k, None)
+                    if isinstance(old, dict):
+                        cur.update(copy.deepcopy(old))
+                    if cur:
+                        data[setting_key] = cur
+                    else:
+                        data.pop(setting_key, None)
+                elif old == ABSENT:
+                    data.pop(setting_key, None)
+                elif isinstance(old, dict):
+                    data[setting_key] = copy.deepcopy(old)
+            old_bracket = entry.get(BRACKET_KEY, ABSENT)
+            if old_bracket == ABSENT:
+                data.pop(BRACKET_KEY, None)
+            else:
+                data[BRACKET_KEY] = copy.deepcopy(old_bracket)
+        write_settings(settings_path, data)
+        drop_backup(state, "vscode:" + flavor)
+
+
+# ---------------- driver ------------------------------------------------------
+
+def cleanup_all(only):
+    state = load_state()
+    if "vesktop" in only:
+        try:
+            cleanup_vesktop(state)
+        except Exception as exc:  # noqa: BLE001 - best effort fan-out
+            warn("vesktop cleanup:", exc)
+    if "zed" in only:
+        try:
+            cleanup_zed(state)
+        except Exception as exc:  # noqa: BLE001
+            warn("zed cleanup:", exc)
+    if "vscode" in only:
+        try:
+            cleanup_vscode(state)
+        except Exception as exc:  # noqa: BLE001
+            warn("vscode cleanup:", exc)
+
+
+def load_palette_arg(argv):
+    """-> (palette_dict_or_None, mode) mode in apply|cleanup|all"""
+    mode = "apply"
+    src = "-"
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--cleanup", "cleanup"):
+            mode = "cleanup"
+        elif a in ("--all-installed", "--all"):
+            mode = "all"
+        elif a == "--palette":
+            i += 1
+            if i < len(argv):
+                src = argv[i]
+        elif a.startswith("--palette="):
+            src = a.split("=", 1)[1]
+        elif a in ("-h", "--help"):
+            print(__doc__ or "aequalyn-app-themes: see header comment")
+            sys.exit(0)
+        elif not a.startswith("-"):
+            src = a
+        i += 1
+    if mode != "apply":
+        return None, mode
+    if src == "-":
+        text = sys.stdin.read()
+    else:
+        with open(src, encoding="utf-8") as f:
+            text = f.read()
+    data = json.loads(text)
+    return data, mode
+
+
+def main(argv):
+    only = only_apps()
+    try:
+        data, mode = load_palette_arg(argv[1:])
+    except (OSError, ValueError) as exc:
+        log("cannot read palette:", exc)
+        return 2
+
+    if mode == "cleanup":
+        cleanup_all(only)
+        log("cleanup done")
+        return 0
+
+    if mode == "all":
+        if not theme_apps_enabled():
+            log("themeApps off; removing static Zed themes")
+            if "zed" in only:
+                cleanup_zed(load_state())
+            return 0
+        if "zed" in only and (os.path.isdir(zed_dir())
+                              or shutil.which("zeditor") or shutil.which("zed")):
+            n = write_zed_static(os.path.join(zed_dir(), "themes"))
+            log("zed: wrote %d static theme files" % n)
+        return 0
+
+    pal = clean_palette(data)
+    if pal is None:
+        log("palette missing/invalid keys (need %s)" % ", ".join(PALETTE_KEYS))
+        return 2
+    variant = data.get("variant") if isinstance(data, dict) else None
+    if variant not in ("dark", "light"):
+        variant = None
+    d = Derived(pal, variant)
+    theme_name = data.get("name", "") if isinstance(data, dict) else ""
+
+    if not theme_apps_enabled():
+        cleanup_all(only)
+        log("themeApps off; cleaned up")
+        return 0
+
+    state = load_state()
+    if "vesktop" in only:
+        try:
+            apply_vesktop(d, state, str(theme_name))
+        except Exception as exc:  # noqa: BLE001
+            warn("vesktop:", exc)
+    if "zed" in only:
+        try:
+            apply_zed(d, state)
+        except Exception as exc:  # noqa: BLE001
+            warn("zed:", exc)
+    if "vscode" in only:
+        try:
+            apply_vscode(d, state)
+        except Exception as exc:  # noqa: BLE001
+            warn("vscode:", exc)
+    log("done (%s)" % ("light" if d.light else "dark"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
