@@ -4,12 +4,21 @@
 -- bind (Print, XF86SelectiveScreenshot, aequalyn-lock, ...) fails silently.
 local HOME_DIR = os.getenv("HOME") or ""
 local USER_BIN = HOME_DIR .. "/.local/bin"
+local SHARE_BIN = "/usr/share/aequalyn/bin"
 local CURRENT_PATH = os.getenv("PATH") or ""
-if not (":" .. CURRENT_PATH .. ":"):find(":" .. USER_BIN .. ":", 1, true) then
-    local new_path = USER_BIN
-    if CURRENT_PATH ~= "" then new_path = new_path .. ":" .. CURRENT_PATH end
-    hl.env("PATH", new_path)
+-- ~/.local/bin first, then the packaged /usr/share/aequalyn/bin: the display
+-- manager may ship helpers in the system copy ahead of the user's, and a
+-- stale system copy must not shadow the current one install.sh /
+-- aequalyn-update wrote (aequalyn-session-start enforces the same order).
+local rest = {}
+for part in (CURRENT_PATH .. ":"):gmatch("(.-):") do
+    if part ~= "" and part ~= USER_BIN and part ~= SHARE_BIN then
+        rest[#rest + 1] = part
+    end
 end
+local new_path = USER_BIN .. ":" .. SHARE_BIN
+if #rest > 0 then new_path = new_path .. ":" .. table.concat(rest, ":") end
+if new_path ~= CURRENT_PATH then hl.env("PATH", new_path) end
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
