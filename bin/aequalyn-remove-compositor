@@ -188,7 +188,9 @@ backup_and_clear_home() { # <label> <relpaths...>
     (( ${#existing[@]} )) || return 0
     local dir="$home/.local/state/aequalyn" tarball
     mkdir -p "$dir"
-    tarball="$dir/removed-$label-$(date +%Y%m%d-%H%M%S).tar.gz"
+    # UTC in the name, like install.sh's before-update backups: these are
+    # restored from the live ISO (UTC clock) beside each other.
+    tarball="$dir/removed-$label-$(date -u +%Y%m%d-%H%M%S).tar.gz"
     if ! tar -czf "$tarball" -C "$home" "${existing[@]}" 2>/dev/null; then
         say "could not back up ${existing[*]}; keeping them" >&2
         return 0

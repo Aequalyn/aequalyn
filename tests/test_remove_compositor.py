@@ -277,5 +277,8 @@ rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, share
 ok(rc == 1 and not rem and sess == {"aequalyn-gaming.desktop"},
    "no daily installed: removing gaming refused (never left with nothing)")
 
+ok("date -u +%Y%m%d-%H%M%S" in (ROOT / "bin/aequalyn-remove-compositor").read_text(),
+   "removal backups are UTC-stamped (restored from the UTC-clocked live ISO)")
+
 print("remove compositor:", fails, "failures")
 sys.exit(1 if fails else 0)

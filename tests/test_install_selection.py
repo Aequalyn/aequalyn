@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory() as td:
     run_install(t)
     ok(has(t, ".config/quickshell-niri/shell.qml") and not has(t, ".config/quickshell/shell.qml")
        and not has(t, ".config/hypr/hyprland.lua"), "update without env: still niri only")
+    bks = list((t / ".local/state/aequalyn/backups").glob("before-update-*.tar.gz"))
+    ok(len(bks) == 1 and bks[0].name[14:22].isdigit(), "the pre-update backup exists (UTC-stamped name)")
 
     t = td / "niri-gaming"
     run_install(t, "niri", "true")

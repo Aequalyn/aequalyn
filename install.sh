@@ -135,7 +135,10 @@ if [[ $SKEL -eq 0 && -f "$TARGET/.config/aequalyn/settings.json" ]]; then
              .config/quickshell/theme-switcher/wallpaper-theme.json; do
         [[ -e "$TARGET/$p" || -L "$TARGET/$p" ]] && _items+=("$p")
     done
-    if tar -C "$TARGET" -czf "$_bk/before-update-$(date +%Y%m%d-%H%M%S).tar.gz" "${_items[@]}" 2>/dev/null; then
+    # UTC in the name: backups are restored from the live ISO, whose clock is UTC
+    # while an installed system's is local -- a local-time name would look hours
+    # off there and sort misleadingly beside other backups.
+    if tar -C "$TARGET" -czf "$_bk/before-update-$(date -u +%Y%m%d-%H%M%S).tar.gz" "${_items[@]}" 2>/dev/null; then
         info "your settings, as they were -> $_bk"
     fi
     ls -1t "$_bk"/before-update-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
