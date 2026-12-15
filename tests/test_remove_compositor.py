@@ -16,7 +16,7 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=()):
+def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=(), paclog=None):
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t)
         (t / "bin").mkdir()
@@ -40,6 +40,14 @@ def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=()):
             (ed / f"{e}.desktop").write_text("[Desktop Entry]\n")
         (t / "udev").mkdir(exist_ok=True)
         (t / "udev/71-aequalyn-pad.rules").write_text("# pad\n")
+        # paclog: a list of transactions, each a list of package names installed in it
+        _log = []
+        for i, tx in enumerate(paclog or []):
+            _log.append(f"[2026-12-15T10:00:0{i}+0000] [ALPM] transaction started")
+            for p in tx:
+                _log.append(f"[2026-12-15T10:00:0{i}+0000] [ALPM] installed {p} (1.0-1)")
+            _log.append(f"[2026-12-15T10:00:1{i}+0000] [ALPM] transaction completed")
+        (t / "pacman.log").write_text("\n".join(_log) + ("\n" if _log else ""))
         stub = f'''echo "$*" >> {t}/calls
 case "$1" in
   -Qq) grep -qx -- "$2" {t}/have ;;
@@ -59,7 +67,8 @@ esac'''
                                     AEQUALYN_SESSIONS_DIR=str(t / "sessions"),
                                     AEQUALYN_ETC_SESSIONS_DIR=str(t / "etc-sessions"),
                                     AEQUALYN_UDEV_DIR=str(t / "udev"),
-                                    AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf")))
+                                    AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf"),
+                                    AEQUALYN_PACMAN_LOG=str(t / "pacman.log")))
         removed = set((t / "removed").read_text().split())
         sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
         auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else ""
@@ -160,6 +169,26 @@ rc, rem, sess, auto, daily, out, base_after = run("hyprland", have=("hyprland", 
                                       entries=("aequalyn", "aequalyn-gaming"))
 ok(rc == 1 and not rem and sess == {"aequalyn.desktop", "aequalyn-gaming.desktop"},
    "autologin=gaming: the last daily still cannot be removed (never gaming-only)")
+
+# no state files, autologin already flipped to a pulled niri by an earlier pull:
+# the record must come from pacman's log (hyprland in the ISO transaction,
+# niri only in a later one), not from the current autologin session
+rc, rem, sess, auto, daily, out, base_after = run("niri", have=("hyprland", "gamescope", "niri"),
+                                      autologin="aequalyn-niri", paclog=[["hyprland", "gamescope"], ["niri"]],
+                                      entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 1 and not rem and base_after == "hyprland",
+   "no record + autologin already niri: base derived from pacman's log (hyprland), still boot-refused only")
+rc, rem, sess, auto, daily, out, base_after = run("niri", have=("hyprland", "gamescope", "niri"),
+                                      autologin="aequalyn", paclog=[["hyprland", "gamescope"], ["niri"]],
+                                      entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 0 and "niri" in rem and base_after == "hyprland",
+   "no record, log-derived base hyprland: pulled niri is removable")
+
+# both installed by the ISO (same first transaction): both are base
+rc, rem, sess, auto, daily, out, base_after = run("niri", have=("hyprland", "niri"),
+                                      paclog=[["hyprland", "niri"]], entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 0 and "niri" in rem and base_after == "hyprland",
+   "no record, both in the ISO transaction: niri removal transfers protection to hyprland")
 
 print("remove compositor:", fails, "failures")
 sys.exit(1 if fails else 0)

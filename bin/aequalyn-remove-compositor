@@ -85,13 +85,47 @@ write_state() { # <file> <words normalized>
 }
 # Prime the state files on first use (installs predating them): the ISO
 # compositor is the one autologin boots into (or the first installed).
+# The ISO compositors, recovered from pacman's log: the daily packages whose
+# FIRST installation falls in the earliest transaction that installs any of
+# them (the installer's pacstrap). A compositor pulled later lands in a
+# later transaction, and upgrades do not rewrite first installs. Falls back
+# to the autologin compositor when the log has nothing.
+derived_base() {
+    local log=${AEQUALYN_PACMAN_LOG:-/var/log/pacman.log} tx=0 c earliest="" out=""
+    [[ -f "$log" ]] || return 1
+    local -A first_tx=()
+    local line
+    while IFS= read -r line; do
+        case "$line" in
+            *"transaction started"*) tx=$((tx + 1)) ;;
+            *"installed hyprland ("*) [[ -z "${first_tx[hyprland]:-}" ]] && first_tx[hyprland]=$tx ;;
+            *"installed niri ("*)     [[ -z "${first_tx[niri]:-}" ]] && first_tx[niri]=$tx ;;
+            *"installed labwc ("*)    [[ -z "${first_tx[labwc]:-}" ]] && first_tx[labwc]=$tx ;;
+        esac
+    done < "$log"
+    for c in hyprland niri labwc; do
+        [[ -n "${first_tx[$c]:-}" ]] || continue
+        if [[ -z "$earliest" || ${first_tx[$c]} -lt $earliest ]]; then earliest=${first_tx[$c]}; fi
+    done
+    [[ -n "$earliest" ]] || return 1
+    for c in hyprland niri labwc; do
+        [[ "${first_tx[$c]:-}" == "$earliest" ]] && out+="$c "
+    done
+    echo "${out% }"
+}
 prime_state() {
     if [[ ! -f "$BASE_FILE" ]]; then
-        local auto
-        auto=$(autologin_daily)
-        [[ -n "$auto" ]] || auto=$(installed_daily | awk '{print $1}')
-        write_state "$BASE_FILE" "$(normalize "${auto:-hyprland}")"
-        say "recorded the ISO compositor as ${auto:-hyprland} (no record existed)"
+        local auto derived
+        derived=$(derived_base || true)
+        if [[ -n "$derived" ]]; then
+            write_state "$BASE_FILE" "$derived"
+            say "recorded the ISO compositor(s) as $derived (from pacman's log; no record existed)"
+        else
+            auto=$(autologin_daily)
+            [[ -n "$auto" ]] || auto=$(installed_daily | awk '{print $1}')
+            write_state "$BASE_FILE" "$(normalize "${auto:-hyprland}")"
+            say "recorded the ISO compositor as ${auto:-hyprland} (no record existed)"
+        fi
     fi
     if [[ ! -f "$DAILY_FILE" ]]; then
         write_state "$DAILY_FILE" "$(normalize $(installed_daily))"

@@ -71,9 +71,40 @@ write_state() {
     printf '%s\n' "$2" > "$1"
     chmod 644 "$1" 2>/dev/null || true
 }
+# The ISO compositors from pacman's log (first-install transaction), so a
+# pull priming the record before it flips autologin still names the right
+# ones even when autologin has already moved on.
+derived_base() {
+    local log=${AEQUALYN_PACMAN_LOG:-/var/log/pacman.log} tx=0 c earliest="" out=""
+    [[ -f "$log" ]] || return 1
+    local -A first_tx=()
+    local line
+    while IFS= read -r line; do
+        case "$line" in
+            *"transaction started"*) tx=$((tx + 1)) ;;
+            *"installed hyprland ("*) [[ -z "${first_tx[hyprland]:-}" ]] && first_tx[hyprland]=$tx ;;
+            *"installed niri ("*)     [[ -z "${first_tx[niri]:-}" ]] && first_tx[niri]=$tx ;;
+            *"installed labwc ("*)    [[ -z "${first_tx[labwc]:-}" ]] && first_tx[labwc]=$tx ;;
+        esac
+    done < "$log"
+    for c in hyprland niri labwc; do
+        [[ -n "${first_tx[$c]:-}" ]] || continue
+        if [[ -z "$earliest" || ${first_tx[$c]} -lt $earliest ]]; then earliest=${first_tx[$c]}; fi
+    done
+    [[ -n "$earliest" ]] || return 1
+    for c in hyprland niri labwc; do
+        [[ "${first_tx[$c]:-}" == "$earliest" ]] && out+="$c "
+    done
+    echo "${out% }"
+}
 prime_base() {
     [[ -f "$BASE_FILE" ]] && return 0
-    local auto
+    local auto derived
+    derived=$(derived_base || true)
+    if [[ -n "$derived" ]]; then
+        write_state "$BASE_FILE" "$derived"
+        return 0
+    fi
     auto=$(autologin_daily)
     [[ -n "$auto" ]] || auto=$(installed_daily | awk '{print $1}')
     write_state "$BASE_FILE" "$(normalize "${auto:-hyprland}")"
