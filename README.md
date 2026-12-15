@@ -3,7 +3,7 @@
 Aequalyn is an Arch Linux ISO and desktop built around a [QuickShell](https://quickshell.org/)
 shell, with wallpaper-driven [matugen](https://github.com/InioX/matugen) colours applied
 systemwide. It runs on [Hyprland](https://hyprland.org/), [niri](https://github.com/YaLTeR/niri)
-or [labwc](https://labwc.github.io/) — one is installed standalone, chosen in the
+or [labwc](https://labwc.github.io/) — the chosen ones are installed standalone in the
 installer, and the others can be added later — and **Aequalyn Gaming**, when installed,
 turns the same machine into a console for the controller.
 
@@ -68,8 +68,8 @@ turns the same machine into a console for the controller.
 - **Colours** — one wallpaper change repaints the shell, Hyprland borders, kitty, foot,
   fuzzel, GTK 3/4, qt6ct, btop and the lock screen.
 - **Sessions** — one shell and one set of settings on Hyprland, on niri (scrollable
-  columns) or on labwc (light, stacking), installed one at a time and switched at the
-  login screen, with Aequalyn Gaming as an optional console session. See [Sessions](#sessions).
+  columns) or on labwc (light, stacking), installed as chosen (one or several) and switched
+  at the login screen, with Aequalyn Gaming as an optional console session. See [Sessions](#sessions).
 - **Installer** — offline or online, dual boot, LUKS2, Btrfs subvolumes, Limine, eight
   package profiles, config-first `install.toml`, a hardware proposal.
 
@@ -113,8 +113,8 @@ aequalyn/
 
 ## Sessions
 
-The installer installs one compositor standalone — **Aequalyn** (Hyprland),
-**Aequalyn (niri)** or **Aequalyn (labwc)** — plus **Aequalyn Gaming** when chosen, and the
+The installer installs the chosen compositor(s) standalone — **Aequalyn** (Hyprland),
+**Aequalyn (niri)** and/or **Aequalyn (labwc)** — plus **Aequalyn Gaming** when chosen, and the
 login screen offers what was installed. To try another afterwards, install it with
 `aequalyn install compositor <hyprland|niri|labwc|gaming>` (the gaming session brings
 Hyprland with it) instead of reinstalling. They share the shell, the keys and

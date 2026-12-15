@@ -7,6 +7,11 @@
 #   ./install.sh --target /etc/skel --skel   populate the ISO skeleton
 #                                            (paths stay HOME-relative)
 #   --skip-hypr / --with-hypr                force skip / install Hyprland config
+#   AEQUALYN_COMPOSITORS="niri labwc"        install only these sessions'
+#   AEQUALYN_GAMING_SESSION=false            trees (the installer passes the
+#                                            user's selection; unset = all
+#                                            variants, or on an update the
+#                                            variants already in the target)
 #
 # The desktop is spread over several repositories of the Aequalyn
 # organisation. The shell and the themes are looked up, in order, at
@@ -34,7 +39,7 @@ while [[ $# -gt 0 ]]; do
         --owner)  OWNER=$2; shift 2 ;;
         --skip-hypr) SKIP_HYPR=1; shift ;;
         --with-hypr) WITH_HYPR=1; shift ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
         *) printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
@@ -49,6 +54,45 @@ elif [[ $SKEL -eq 1 ]]; then
     SKIP_HYPR=0
 elif [[ -f "$TARGET/.config/hypr/hyprland.lua" ]]; then
     SKIP_HYPR=1
+fi
+
+# Which sessions get their shell/config trees installed into $TARGET/.config.
+# The installer passes the user's mandatory Desktop selection
+# (AEQUALYN_COMPOSITORS, space-separated, legacy AEQUALYN_COMPOSITOR also
+# read, plus AEQUALYN_GAMING_SESSION): trees for unselected runners are NOT
+# copied, and `aequalyn install compositor <name>` stages them later. With
+# no selection in the env, --skel and a first-ever standalone run install
+# every variant, while an update keeps exactly the variants the target home
+# already has (so a pruned install stays pruned; an old all-variant install
+# stays all-variant). The gaming session runs on the Hyprland shell/config,
+# so selecting it always brings those too.
+WANT_HYPR=0; WANT_NIRI=0; WANT_LABWC=0; WANT_GAMING=0
+_want_all() { WANT_HYPR=1; WANT_NIRI=1; WANT_LABWC=1; WANT_GAMING=1; }
+if [[ -n "${AEQUALYN_COMPOSITORS:-}" || -n "${AEQUALYN_COMPOSITOR:-}" || -n "${AEQUALYN_GAMING_SESSION:-}" ]]; then
+    _sel=()
+    for _c in ${AEQUALYN_COMPOSITORS:-${AEQUALYN_COMPOSITOR:-}}; do
+        case "$_c" in
+            both)                _sel+=(hyprland niri labwc) ;;
+            hyprland|niri|labwc) _sel+=("$_c") ;;
+        esac
+    done
+    case " ${_sel[*]} " in *" hyprland "*) WANT_HYPR=1 ;; esac
+    case " ${_sel[*]} " in *" niri "*)     WANT_NIRI=1 ;; esac
+    case " ${_sel[*]} " in *" labwc "*)    WANT_LABWC=1 ;; esac
+    unset _sel _c
+    if [[ "${AEQUALYN_GAMING_SESSION:-true}" == "true" ]]; then WANT_GAMING=1; WANT_HYPR=1; fi
+    if [[ $WANT_HYPR -eq 0 && $WANT_NIRI -eq 0 && $WANT_LABWC -eq 0 ]]; then _want_all; fi
+elif [[ $SKEL -eq 1 ]]; then
+    _want_all
+elif [[ -f "$TARGET/.config/quickshell/shell.qml" || -f "$TARGET/.config/quickshell-niri/shell.qml" \
+        || -f "$TARGET/.config/quickshell-labwc/shell.qml" || -d "$TARGET/.config/aequalyn/gaming" ]]; then
+    [[ -f "$TARGET/.config/quickshell/shell.qml" ]] && WANT_HYPR=1
+    [[ -f "$TARGET/.config/quickshell-niri/shell.qml" ]] && WANT_NIRI=1
+    [[ -f "$TARGET/.config/quickshell-labwc/shell.qml" ]] && WANT_LABWC=1
+    if [[ -d "$TARGET/.config/aequalyn/gaming" ]]; then WANT_GAMING=1; WANT_HYPR=1; fi
+    if [[ $WANT_HYPR -eq 0 && $WANT_NIRI -eq 0 && $WANT_LABWC -eq 0 ]]; then _want_all; fi
+else
+    _want_all
 fi
 
 info() { printf '\033[0;34m[aequalyn-install]\033[0m %s\n' "$*"; }
@@ -176,14 +220,15 @@ install_shell_variant() {
     done
     info "shell ($variant) -> $dest"
 }
-install_shell_variant hyprland "$TARGET/.config/quickshell"
-install_shell_variant niri "$TARGET/.config/quickshell-niri"
-install_shell_variant labwc "$TARGET/.config/quickshell-labwc"
+[[ $WANT_HYPR -eq 1 ]] && install_shell_variant hyprland "$TARGET/.config/quickshell"
+[[ $WANT_NIRI -eq 1 ]] && install_shell_variant niri "$TARGET/.config/quickshell-niri"
+[[ $WANT_LABWC -eq 1 ]] && install_shell_variant labwc "$TARGET/.config/quickshell-labwc"
 
 # First-run seeds for the niri shell: the same theme/wallpaper choice as the
 # Hyprland shell, so switching sessions never starts with a different look.
 # Shared state is carried by symlinks (theme.conf, wallpaper.conf, the palette);
 # never copy a seed onto one of those, even when its target is missing.
+if [[ $WANT_NIRI -eq 1 ]]; then
 for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
     _seed="$ROOT/config/quickshell/$_keep"
     [[ -f $_seed ]] || continue
@@ -193,8 +238,10 @@ for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
         cp "$_seed" "$_dst"
     fi
 done
+fi
 
 # First-run seeds for the labwc shell: same theme/wallpaper choice.
+if [[ $WANT_LABWC -eq 1 ]]; then
 for _keep in theme.conf wallpaper.conf theme-switcher/wallpaper-theme.json; do
     _seed="$ROOT/config/quickshell/$_keep"
     [[ -f $_seed ]] || continue
@@ -207,6 +254,7 @@ done
 
 # Mirror the finished first-run state into the labwc shell, like niri.
 # Never overwrite or remove a shared-state symlink (even a dangling one).
+if [[ $WANT_HYPR -eq 1 ]]; then
 for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-labwc/$_keep"
@@ -217,6 +265,7 @@ for _keep in theme.conf wallpaper.conf; do
         rm -f "$_dst"
     fi
 done
+fi
 
 # The labwc compositor config (autostart, environment, menu) is shipped by the
 # variant. Install it on a fresh home; never clobber a user's edits.
@@ -230,12 +279,13 @@ for _f in autostart environment menu.xml; do
     fi
 done
 [[ -f "$_labwc_cfg/autostart" ]] && chmod 755 "$_labwc_cfg/autostart"
+fi
 
 # The niri compositor config is a thin include shipped by the niri shell
 # variant. Machine-specific files (env, look, colours, keys, outputs, cursor)
 # are generated into ~/.config/niri/aequalyn/ at session start.
 _niri_src="$SHELL_SRC/variants/niri/config/niri/aequalyn.kdl"
-if [[ -f $_niri_src ]]; then
+if [[ $WANT_NIRI -eq 1 && -f $_niri_src ]]; then
     install -Dm644 "$_niri_src" "$TARGET/.config/niri/aequalyn.kdl"
     _niri_cfg="$TARGET/.config/niri/config.kdl"
     if [[ ! -f "$_niri_cfg" ]]; then
@@ -255,18 +305,19 @@ KDL
     fi
 fi
 
-# Portal backends for niri. Installed even on Hyprland-default systems so
-# switching to the niri session at the greeter works without a reinstall.
+# Portal backends for niri, with the niri session.
 _portal_src="$ROOT/variants/niri/config/xdg-desktop-portal/niri-portals.conf"
-if [[ -f $_portal_src && ! -f "$TARGET/.config/xdg-desktop-portal/niri-portals.conf" ]]; then
+if [[ $WANT_NIRI -eq 1 && -f $_portal_src && ! -f "$TARGET/.config/xdg-desktop-portal/niri-portals.conf" ]]; then
     install -Dm644 "$_portal_src" "$TARGET/.config/xdg-desktop-portal/niri-portals.conf"
 fi
 
 # 2. Desktop config tree. Generated colour files are only installed on a
 #    fresh home or with --force, so a user's current palette survives updates.
 for dir in hypr kitty foot fuzzel qt6ct gtk-3.0 gtk-4.0 btop matugen fastfetch aequalyn quickshell mimeapps.list; do
-    # Never touch the user's hand-tuned hyprland config on updates.
-    [[ "$SKIP_HYPR" -eq 1 && "$dir" == "hypr" ]] && continue
+    # Never touch the user's hand-tuned hyprland config on updates; and only
+    # install it at all when Hyprland (or the gaming session, which loads
+    # parts of it) was selected.
+    [[ "$dir" == "hypr" && ( $SKIP_HYPR -eq 1 || $WANT_HYPR -ne 1 ) ]] && continue
     src="$ROOT/config/$dir"
     [[ -e "$src" ]] || continue
     dst="$TARGET/.config/$dir"
@@ -309,6 +360,10 @@ for dir in hypr kitty foot fuzzel qt6ct gtk-3.0 gtk-4.0 btop matugen fastfetch a
         for f in "$src"/* "$src"/.[!.]*; do
             [[ -e "$f" ]] || continue
             base=$(basename "$f")
+            if [[ "$dir" == "aequalyn" && "$base" == "gaming" && $WANT_GAMING -ne 1 ]]; then
+                info "the gaming session was not selected: skipping config/aequalyn/gaming"
+                continue
+            fi
             if [[ "$USER_FILES" == *" $dir/$base "* ]]; then user_file "$f" "$dir/$base"; continue; fi
             case "$base" in
                 aequalyn-colors.conf|aequalyn-colors.ini|aequalyn.conf|aequalyn.theme|gtk.css|colors.lua|look.lua|workspace-layouts.lua|wallpaper-theme.json|hyprlock.conf)
@@ -447,33 +502,41 @@ fi
 # --skel would leave one pointing into /etc/skel. ../../ from ~/.local/bin is
 # the user's home in every case. Restore the mode here as well, since the ISO's
 # mkarchiso step strips executable bits from the shell tree.
-WD="$TARGET/.config/quickshell/tools/watchdog/aequalyn-watchdog"
+# The tools live in every variant tree (build.sh copies the shared tools/
+# into each); link them from the first installed variant so a pruned home
+# (say niri-only, no quickshell/ tree) still gets working links.
+_qs_dir=quickshell
+for _v in quickshell quickshell-niri quickshell-labwc; do
+    if [[ -f "$TARGET/.config/$_v/shell.qml" ]]; then _qs_dir=$_v; break; fi
+done
+WD="$TARGET/.config/$_qs_dir/tools/watchdog/aequalyn-watchdog"
 if [[ -f "$WD" ]]; then
     chmod 755 "$WD" 2>/dev/null || true
     mkdir -p "$TARGET/.local/bin"
-    ln -sfn ../../.config/quickshell/tools/watchdog/aequalyn-watchdog "$TARGET/.local/bin/aequalyn-watchdog"
+    ln -sfn "../../.config/$_qs_dir/tools/watchdog/aequalyn-watchdog" "$TARGET/.local/bin/aequalyn-watchdog"
     [[ -n "$OWNER" ]] && chown -h "$OWNER" "$TARGET/.local/bin/aequalyn-watchdog" 2>/dev/null || true
     info "watchdog -> $TARGET/.local/bin/aequalyn-watchdog"
 fi
 
 # Enterprise (eduroam) Wi-Fi helper, used by Settings when restricted networks
 # are allowed. Same relative-link reasoning as the watchdog above.
-EAP="$TARGET/.config/quickshell/tools/wifi/aequalyn-wifi-eap"
+EAP="$TARGET/.config/$_qs_dir/tools/wifi/aequalyn-wifi-eap"
 if [[ -f "$EAP" ]]; then
     chmod 755 "$EAP" 2>/dev/null || true
     mkdir -p "$TARGET/.local/bin"
-    ln -sfn ../../.config/quickshell/tools/wifi/aequalyn-wifi-eap "$TARGET/.local/bin/aequalyn-wifi-eap"
+    ln -sfn "../../.config/$_qs_dir/tools/wifi/aequalyn-wifi-eap" "$TARGET/.local/bin/aequalyn-wifi-eap"
     [[ -n "$OWNER" ]] && chown -h "$OWNER" "$TARGET/.local/bin/aequalyn-wifi-eap" 2>/dev/null || true
     info "wifi-eap -> $TARGET/.local/bin/aequalyn-wifi-eap"
 fi
-SPEED="$TARGET/.config/quickshell/tools/wifi/aequalyn-wifi-speed"
+SPEED="$TARGET/.config/$_qs_dir/tools/wifi/aequalyn-wifi-speed"
 if [[ -f "$SPEED" ]]; then
     chmod 755 "$SPEED" 2>/dev/null || true
     mkdir -p "$TARGET/.local/bin"
-    ln -sfn ../../.config/quickshell/tools/wifi/aequalyn-wifi-speed "$TARGET/.local/bin/aequalyn-wifi-speed"
+    ln -sfn "../../.config/$_qs_dir/tools/wifi/aequalyn-wifi-speed" "$TARGET/.local/bin/aequalyn-wifi-speed"
     [[ -n "$OWNER" ]] && chown -h "$OWNER" "$TARGET/.local/bin/aequalyn-wifi-speed" 2>/dev/null || true
     info "wifi-speed -> $TARGET/.local/bin/aequalyn-wifi-speed"
 fi
+unset _qs_dir _v
 
 # 4. Wallpaper + first-run state
 # the sample wallpaper only on a first install: one you deleted stays deleted
@@ -502,6 +565,7 @@ fi
 # choice is never overwritten; on --skel there is no absolute wallpaper path
 # yet, so neither shell gets one until the live user logs in.
 # Shared-state symlinks are never overwritten or removed.
+if [[ $WANT_NIRI -eq 1 ]]; then
 for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-niri/$_keep"
@@ -512,8 +576,10 @@ for _keep in theme.conf wallpaper.conf; do
         rm -f "$_dst"
     fi
 done
+fi
 
 # Mirror into the labwc shell too.
+if [[ $WANT_LABWC -eq 1 ]]; then
 for _keep in theme.conf wallpaper.conf; do
     _src="$TARGET/.config/quickshell/$_keep"
     _dst="$TARGET/.config/quickshell-labwc/$_keep"
@@ -524,6 +590,7 @@ for _keep in theme.conf wallpaper.conf; do
         rm -f "$_dst"
     fi
 done
+fi
 
 # 4a. The version installed (A.B.C.D-N, see VERSIONING.md), read by the Control Center's About page.
 if [[ -f "$ROOT/VERSION" ]]; then
@@ -651,7 +718,8 @@ fi
 
 # labwc session entry: make the greeter offer it on this machine (root installs
 # only; per-user updates get it through the migration that ships with Aequalyn).
-if [[ $EUID -eq 0 ]]; then
+# Only when the labwc trees were installed here.
+if [[ $EUID -eq 0 && $WANT_LABWC -eq 1 ]]; then
     _labwc_desktop="$ROOT/variants/labwc/assets/wayland-sessions/aequalyn-labwc.desktop"
     if [[ -f "$_labwc_desktop" ]]; then
         mkdir -p /usr/share/wayland-sessions /etc/wayland-sessions
@@ -662,8 +730,9 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 # The gaming session's entry and the controller's virtual keyboard (root installs only;
-# existing installs get them through migrations/20261201-4.sh).
-if [[ $EUID -eq 0 ]]; then
+# existing installs get them through migrations/20261201-4.sh). Only when the
+# gaming session was selected for this home.
+if [[ $EUID -eq 0 && $WANT_GAMING -eq 1 ]]; then
     if [[ -f "$ROOT/assets/wayland-sessions/aequalyn-gaming.desktop" ]]; then
         install -Dm644 "$ROOT/assets/wayland-sessions/aequalyn-gaming.desktop" /usr/share/wayland-sessions/aequalyn-gaming.desktop
         info "gaming session entry -> /usr/share/wayland-sessions"

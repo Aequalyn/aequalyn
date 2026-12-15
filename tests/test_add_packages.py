@@ -29,13 +29,15 @@ def run(pending, args=(), net=True, unknown="", broken="", sync=True, autologin=
         (t / "aq/variants/labwc/assets/wayland-sessions/aequalyn-labwc.desktop").write_text("[Desktop Entry]\n")
         (t / "aq/assets/udev").mkdir(parents=True)
         (t / "aq/assets/udev/71-aequalyn-pad.rules").write_text("# pad\n")
+        (t / "aq/install.sh").write_text("#!/usr/bin/env bash\n# stage stub\n")
         if autologin:
             (t / "autologin.conf").write_text("[Autologin]\nUser=u\nSession=aequalyn\nRelogin=false\n")
         if pending is not None:
             (t / "pending").write_text(pending)
         (t / "have").write_text("")
         stubs = {
-            "ping": f"exit {0 if net else 1}", "pacman-key": "exit 0", "runuser": "exit 0", "sleep": "exit 0",
+            "ping": f"exit {0 if net else 1}", "pacman-key": "exit 0", "sleep": "exit 0",
+            "runuser": f"echo \"RUNUSER $*\" >> {t}/runuser.log\nexit 0",
             "pacman": f'''echo "$*" >> {t}/calls
 case "$1" in
   -Sy) exit {0 if sync else 1} ;;
@@ -55,7 +57,8 @@ esac'''}
         left = (t / "pending").read_text().split() if (t / "pending").exists() else None
         sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
         auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else None
-        return r.returncode, set((t / "have").read_text().split()), left, r.stdout + r.stderr, sess, auto
+        calls = (t / "runuser.log").read_text() if (t / "runuser.log").exists() else ""
+        return r.returncode, set((t / "have").read_text().split()), left, r.stdout + r.stderr, sess, auto, calls
 
 
 ok(run("gimp\nkrita\n")[:3] == (0, {"gimp", "krita"}, None), "all that waits is installed, once")
@@ -68,24 +71,26 @@ ok(run("--config\n-x\nrm -rf\n;id\ngimp\n")[1] == {"gimp"}, "only package names 
 ok(run(None, ["--profile", "creative"])[:3] == (0, {"gimp", "krita"}, None), "a profile at any time")
 ok(run(None, ["--profile", "../x"])[0] == 2 and run(None, ["--profile", "none"])[0] == 2, "no other profile")
 # pulling a compositor later: its packages, its greeter entry, autologin follows
-rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"])
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "niri"])
 ok(rc == 0 and {"niri", "xwayland-satellite"} <= have, "compositor niri: its packages are installed")
+ok("install.sh" in calls and "AEQUALYN_COMPOSITORS=niri" in calls, "compositor niri: its session home is staged via install.sh")
 ok(sess == {"aequalyn-niri.desktop"}, "compositor niri: its greeter entry lands")
 ok(auto is not None and "Session=aequalyn-niri\n" in auto, "compositor niri: autologin now boots niri")
-rc, have, left, out, sess, auto = run(None, ["--compositor", "labwc"])
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "labwc"])
 ok(rc == 0 and {"labwc", "libinput"} <= have and sess == {"aequalyn-labwc.desktop"}
    and auto is not None and "Session=aequalyn-labwc\n" in auto, "compositor labwc: packages, entry, autologin")
-rc, have, left, out, sess, auto = run(None, ["--compositor", "gaming"])
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "gaming"])
+ok("AEQUALYN_GAMING_SESSION=true" in calls and "AEQUALYN_COMPOSITORS=hyprland" in calls, "compositor gaming: the hyprland+gaming home is staged")
 ok(rc == 0 and {"hyprland", "gamescope", "python-evdev"} <= have and sess == {"aequalyn-gaming.desktop"}
    and auto is not None and "Session=aequalyn\n" in auto, "compositor gaming: hyprland + gaming packages, entry, daily autologin unchanged")
-rc, have, left, out, sess, auto = run(None, ["--compositor", "hyprland"])
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "hyprland"])
 ok(rc == 0 and "hyprland" in have and sess == {"aequalyn.desktop"}
    and auto is not None and "Session=aequalyn\n" in auto, "compositor hyprland: packages, entry, autologin")
 ok(run(None, ["--compositor", "wayland"])[0] == 2 and run(None, ["--compositor"])[0] == 2, "no other compositor")
-rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"], net=False)
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "niri"], net=False)
 ok(rc == 1 and have == set() and sess == set() and auto is not None and "Session=aequalyn\n" in auto,
    "offline pull: nothing installed, no entry, autologin untouched, tried again later")
-rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"], autologin=False)
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "niri"], autologin=False)
 ok(rc == 0 and sess == {"aequalyn-niri.desktop"} and auto is None, "no autologin config: entry lands, none is created")
 print("add packages:", fails, "failures")
 sys.exit(1 if fails else 0)

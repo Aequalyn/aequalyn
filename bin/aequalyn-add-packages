@@ -25,12 +25,32 @@ AUTOLOGIN_CONF=${AEQUALYN_AUTOLOGIN_CONF:-/etc/sddm.conf.d/aequalyn-autologin.co
 COMPOSITOR_PULL=""
 say() { printf '[aequalyn-add-packages] %s\n' "$*"; }
 
+# Stage the pulled session's home trees (shell variant, compositor config,
+# gaming config) into the user's ~/.config via install.sh limited to that
+# runner -- a pruned install never copied them. install.sh re-running is
+# safe: it keeps the user's files and only adds the selected variant.
+stage_compositor_home() {
+    local user uid gid home sel gam
+    user=$(id -un 1000 2>/dev/null || true)
+    [[ -n "$user" ]] || return 0
+    uid=$(id -u "$user" 2>/dev/null || true); gid=$(id -g "$user" 2>/dev/null || true)
+    home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+    [[ -n "$home" && -d "$home" && -f "$ROOT/install.sh" ]] || return 0
+    case "$COMPOSITOR_PULL" in
+        gaming) sel=hyprland; gam=true ;;
+        *)      sel=$COMPOSITOR_PULL; gam=false ;;
+    esac
+    say "staging the $COMPOSITOR_PULL session into $home"
+    runuser -u "$user" -- env HOME="$home" AEQUALYN_COMPOSITORS="$sel" AEQUALYN_GAMING_SESSION="$gam" \
+        bash "$ROOT/install.sh" --target "$home" --owner "$uid:$gid" >/dev/null 2>&1 \
+        || say "could not stage the $COMPOSITOR_PULL session into $home; run $ROOT/install.sh yourself" >&2
+}
+
 # The greeter entry (and, for a daily runner, the autologin session) belonging
 # with a pulled compositor, installed only once its packages really landed.
-# Configs and shell trees for every runner are staged on every install, so
-# the packages plus this entry are all a later pull needs.
 finish_compositor_pull() {
     local entry="" sess=""
+    stage_compositor_home
     case "$COMPOSITOR_PULL" in
         gaming)
             entry=aequalyn-gaming
