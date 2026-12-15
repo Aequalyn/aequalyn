@@ -14,6 +14,8 @@
 # minimal quickshell/ when the Hyprland tree itself goes.
 #
 # Safety, by construction:
+#   - the session you are sitting in right now can never be removed (the
+#     gaming session counts as Hyprland for this);
 #   - the session autologin boots into can never be removed;
 #   - the compositor(s) the ISO installer put in ($BASE_FILE) can be
 #     removed only once autologin boots into another installed one --
@@ -142,6 +144,21 @@ DAILY=$(normalize $(cat "$DAILY_FILE" 2>/dev/null))
 [[ -n "$DAILY" ]] || DAILY=$BASE
 in_list() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac; }
 
+# What this user is sitting in right now. sudo strips the session env
+# (NIRI_SOCKET & friends), so ask the processes, not the environment: the
+# gaming marker file first (gaming runs on Hyprland), then the compositor
+# processes of the invoking user. AEQUALYN_CURRENT_SESSION overrides (tests).
+current_session() {
+    if [[ -n "${AEQUALYN_CURRENT_SESSION+x}" ]]; then echo "$AEQUALYN_CURRENT_SESSION"; return; fi
+    local uid rt
+    uid=$(id -u "${SUDO_USER:-$(id -un 1000 2>/dev/null)}" 2>/dev/null || true)
+    [[ -n "$uid" ]] || return 0
+    rt="/run/user/$uid"
+    if [[ -e "$rt/aequalyn/gaming" ]]; then echo gaming; return; fi
+    if pgrep -u "$uid" -x Hyprland >/dev/null 2>&1; then echo hyprland; return; fi
+    if pgrep -u "$uid" -x niri >/dev/null 2>&1; then echo niri; return; fi
+    if pgrep -u "$uid" -x labwc >/dev/null 2>&1; then echo labwc; return; fi
+}
 entry_for() {
     case "$1" in
         hyprland) echo aequalyn ;;
@@ -224,6 +241,10 @@ subtract() { # <all words...> -- prints those not in $KEEP_SET (whitespace-norma
 }
 
 if [[ "$NAME" == "gaming" ]]; then
+    if [[ "$(current_session)" == "gaming" ]]; then
+        err "you are sitting in the gaming session; log into a daily session first, then remove gaming"
+        exit 1
+    fi
     gaming_installed || { err "the gaming session is not installed"; exit 1; }
     KEEP_SET=""
     for c in $DAILY; do KEEP_SET+=" $(list_pkgs compositor-$c)"; done
@@ -255,6 +276,11 @@ fi
 # to that boot compositor (recorded in $BASE_FILE below). With no
 # autologin config, protection transfers to the first remaining one.
 REMAINING=$(normalize $(for c in $DAILY; do [[ "$c" != "$NAME" ]] && echo "$c"; done))
+CUR=$(current_session)
+if [[ "$CUR" == "$NAME" || ( "$CUR" == "gaming" && "$NAME" == "hyprland" ) ]]; then
+    err "$NAME is running this session; log into another session first, then remove it"
+    exit 1
+fi
 AUTO=$(autologin_daily)
 if [[ -n "$AUTO" && "$AUTO" == "$NAME" ]]; then
     err "$NAME is the session autologin boots into; boot into another installed compositor first"

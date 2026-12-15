@@ -16,7 +16,7 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=(), paclog=None, home=()):
+def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=(), paclog=None, home=(), current=""):
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t)
         (t / "bin").mkdir()
@@ -73,7 +73,8 @@ esac'''
                                     AEQUALYN_UDEV_DIR=str(t / "udev"),
                                     AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf"),
                                     AEQUALYN_PACMAN_LOG=str(t / "pacman.log"),
-                                    AEQUALYN_TARGET_HOME=str(t / "home")))
+                                    AEQUALYN_TARGET_HOME=str(t / "home"),
+                                    AEQUALYN_CURRENT_SESSION=current))
         removed = set((t / "removed").read_text().split())
         sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
         auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else ""
@@ -247,6 +248,26 @@ ok(rc == 0 and ".config/aequalyn/gaming/hyprland.lua" not in home_files
    and ".config/quickshell/shell.qml" not in home_files and shared[0] == "WP"
    and len(backups) == 2,
    "remove gaming (niri base): gaming + hyprland home trees gone (backed up), shared state kept")
+
+# the session you are sitting in can never be removed, even when autologin
+# points elsewhere and it would otherwise be removable (transfer-eligible)
+rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, shared = run(
+    "hyprland", have=("hyprland", "niri"), base="hyprland", daily="hyprland niri",
+    autologin="aequalyn-niri", current="hyprland", entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 1 and not rem and sess == {"aequalyn.desktop", "aequalyn-niri.desktop"},
+   "sitting in hyprland: removing hyprland refused even though autologin is niri")
+rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, shared = run(
+    "niri", have=("hyprland", "niri"), base="hyprland", daily="hyprland niri",
+    autologin="aequalyn", current="niri", entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 1 and not rem, "sitting in niri: removing niri refused even though autologin is hyprland")
+rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, shared = run(
+    "hyprland", have=("hyprland", "niri", "gamescope"), base="hyprland", daily="hyprland niri",
+    autologin="aequalyn-niri", current="gaming", entries=("aequalyn", "aequalyn-niri", "aequalyn-gaming"))
+ok(rc == 1 and not rem, "sitting in gaming: removing hyprland refused (gaming runs on it)")
+rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, shared = run(
+    "gaming", have=("hyprland", "gamescope"), base="hyprland", daily="hyprland",
+    current="gaming", entries=("aequalyn", "aequalyn-gaming"))
+ok(rc == 1 and not rem, "sitting in gaming: removing gaming refused")
 
 print("remove compositor:", fails, "failures")
 sys.exit(1 if fails else 0)

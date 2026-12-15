@@ -44,6 +44,32 @@ main() {
     # The shell reads this file to show the console instead of the desktop.
     mkdir -p "$run/aequalyn"
     if [[ $gaming == 1 ]]; then : > "$run/aequalyn/gaming"; else rm -f "$run/aequalyn/gaming"; fi
+    # Self-heal a session whose home trees are gone (removed with its
+    # packages, then the runner reinstalled without staging): stage just
+    # this runner before launching anything.
+    _restore=""
+    case $runner in
+        hyprland)
+            [[ -f "$HOME/.config/hypr/hyprland.lua" && -f "$HOME/.config/quickshell/shell.qml" ]] || _restore=hyprland ;;
+        niri)
+            [[ -f "$HOME/.config/niri/aequalyn.kdl" && -f "$HOME/.config/quickshell-niri/shell.qml" ]] || _restore=niri ;;
+        labwc)
+            [[ -f "$HOME/.config/labwc/environment" && -f "$HOME/.config/quickshell-labwc/shell.qml" ]] || _restore=labwc ;;
+    esac
+    if [[ $gaming == 1 && ! -f "$HOME/.config/aequalyn/gaming/hyprland.lua" ]]; then _restore=hyprland; fi
+    if [[ -n "$_restore" ]]; then
+        _inst=/usr/share/aequalyn/install.sh
+        [[ -f "$_inst" ]] || _inst="$here/../install.sh"
+        if [[ -f "$_inst" ]]; then
+            mkdir -p "$HOME/.local/state/aequalyn"
+            printf '[aequalyn-session] %s: staging missing %s home trees\n' "$(date '+%F %T')" "$_restore" \
+                >> "$HOME/.local/state/aequalyn/session.log" 2>/dev/null || true
+            AEQUALYN_COMPOSITORS="$_restore" \
+            AEQUALYN_GAMING_SESSION="$([[ $gaming == 1 ]] && echo true || echo false)" \
+                bash "$_inst" --target "$HOME" >> "$HOME/.local/state/aequalyn/session-restore.log" 2>&1 || true
+        fi
+    fi
+    unset _restore _inst
     while :; do
         rm -f "$marker"
         if [[ $runner == niri ]]; then

@@ -13,7 +13,7 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def run(pending, args=(), net=True, unknown="", broken="", sync=True, autologin=True):
+def run(pending, args=(), net=True, unknown="", broken="", sync=True, autologin=True, staged=True):
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t)
         (t / "bin").mkdir(); (t / "aq/packages/profiles").mkdir(parents=True)
@@ -30,6 +30,16 @@ def run(pending, args=(), net=True, unknown="", broken="", sync=True, autologin=
         (t / "aq/assets/udev").mkdir(parents=True)
         (t / "aq/assets/udev/71-aequalyn-pad.rules").write_text("# pad\n")
         (t / "aq/install.sh").write_text("#!/usr/bin/env bash\n# stage stub\n")
+        (t / "home").mkdir(exist_ok=True)
+        if staged:
+            # the home trees a successful staging leaves behind (runuser is stubbed out)
+            for rel in (".config/hypr/hyprland.lua", ".config/quickshell/shell.qml",
+                        ".config/niri/aequalyn.kdl", ".config/quickshell-niri/shell.qml",
+                        ".config/labwc/environment", ".config/quickshell-labwc/shell.qml",
+                        ".config/aequalyn/gaming/hyprland.lua"):
+                f = t / "home" / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("x\n")
         if autologin:
             (t / "autologin.conf").write_text("[Autologin]\nUser=u\nSession=aequalyn\nRelogin=false\n")
         if pending is not None:
@@ -55,7 +65,8 @@ esac'''}
                                     AEQUALYN_SESSIONS_DIR=str(t / "sessions"), AEQUALYN_ETC_SESSIONS_DIR=str(t / "etc-sessions"),
                                     AEQUALYN_UDEV_DIR=str(t / "udev"), AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf"),
                                     AEQUALYN_BASE_COMPOSITORS=str(t / "base-compositors"), AEQUALYN_DAILY_COMPOSITORS=str(t / "daily-compositors"),
-                                    AEQUALYN_PACMAN_LOG=str(t / "pacman.log")))
+                                    AEQUALYN_PACMAN_LOG=str(t / "pacman.log"),
+                                    AEQUALYN_TARGET_HOME=str(t / "home")))
         left = (t / "pending").read_text().split() if (t / "pending").exists() else None
         sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
         auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else None
@@ -94,5 +105,10 @@ ok(rc == 1 and have == set() and sess == set() and auto is not None and "Session
    "offline pull: nothing installed, no entry, autologin untouched, tried again later")
 rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "niri"], autologin=False)
 ok(rc == 0 and sess == {"aequalyn-niri.desktop"} and auto is None, "no autologin config: entry lands, none is created")
+rc, have, left, out, sess, auto, calls = run(None, ["--compositor", "niri"], staged=False)
+ok(rc == 1 and sess == set() and "staging" in out and "could not stage" not in out
+   and "staging the niri session failed" in out,
+   "staging that leaves no home trees: loud failure, no greeter entry yet (re-run retries)")
+
 print("add packages:", fails, "failures")
 sys.exit(1 if fails else 0)
