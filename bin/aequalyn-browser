@@ -1,0 +1,33 @@
+#!/bin/sh
+# aequalyn-browser -- open the default browser (Super+B / Mod+B on every compositor).
+#
+# The default is read at press time, not baked into the generated keybinds, so
+# changing it in Settings -> Default apps (an xdg-mime default) takes effect
+# on the next press with no reload or regeneration. An explicit $XDG_BROWSER
+# command line still wins, for anyone who set one.
+#
+# Any arguments are passed through (e.g. a URL).
+
+if [ -n "${XDG_BROWSER:-}" ]; then
+    # Intentional word splitting: XDG_BROWSER may carry flags.
+    # shellcheck disable=SC2086
+    exec $XDG_BROWSER "$@"
+fi
+
+id=$(xdg-mime query default text/html 2>/dev/null || true)
+if [ -n "$id" ] && command -v gtk-launch >/dev/null 2>&1; then
+    exec gtk-launch "${id%.desktop}" "$@"
+fi
+
+id=$(xdg-settings get default-web-browser 2>/dev/null || true)
+if [ -n "$id" ] && command -v gtk-launch >/dev/null 2>&1; then
+    exec gtk-launch "${id%.desktop}" "$@"
+fi
+
+if [ -n "${BROWSER:-}" ]; then
+    # Intentional word splitting: BROWSER may carry flags.
+    # shellcheck disable=SC2086
+    exec $BROWSER "$@"
+fi
+
+exec chromium "$@"

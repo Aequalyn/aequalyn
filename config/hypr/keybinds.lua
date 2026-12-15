@@ -2,8 +2,9 @@
 -- dofile'd chunks don't see hyprland.lua's locals, so this file needs its own.
 local HOME = os.getenv("HOME") or ""
 local M      = "SUPER"
--- Resolve the default terminal / file manager / browser from the XDG defaults
+-- Resolve the default terminal / file manager from the XDG defaults
 -- so the keybinds below follow the choices made in Settings -> Default apps.
+-- (The browser is resolved at press time by aequalyn-browser; see Super+B.)
 local function _xdg_default(mime, fallback)
     local f = io.popen("xdg-mime query default " .. mime .. " 2>/dev/null")
     local id = f and f:read("*l") or ""
@@ -23,13 +24,15 @@ local function _terminal_default(fallback)
 end
 local term    = _terminal_default("kitty")
 local files   = _xdg_default("inode/directory", "nautilus")
-local browser = _xdg_default("text/html", "chromium")
+-- No browser variable: Super+B calls aequalyn-browser, which reads the XDG
+-- default (text/html) at press time, so changing the default browser in
+-- Settings takes effect without reloading Hyprland.
 
 -- Apps & Aequalyn shell
 hl.bind(M .. " + RETURN",  hl.dsp.exec_cmd(term))
 hl.bind(M .. " + E",       hl.dsp.exec_cmd(files))
 hl.bind(M .. " + ALT + F", hl.dsp.exec_cmd("qs ipc call -- aequalyn-fm open " .. HOME)) -- Aequalyn FM
-hl.bind(M .. " + B",       hl.dsp.exec_cmd(browser))
+hl.bind(M .. " + B",       hl.dsp.exec_cmd("aequalyn-browser")) -- default browser (resolved at press time)
 hl.bind(M .. " + SPACE",   hl.dsp.exec_cmd("qs ipc call programs toggle"))  -- Programs menu
 hl.bind(M .. " + D",       hl.dsp.exec_cmd("qs ipc call launcher toggle"))
 hl.bind(M .. " + G",       hl.dsp.exec_cmd("qs ipc call snap toggle"))       -- Snap layouts on floating windows

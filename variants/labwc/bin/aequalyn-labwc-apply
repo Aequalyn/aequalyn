@@ -57,7 +57,9 @@ natural = boolean("naturalScroll", "naturalScroll", True)
 
 term = os.environ.get("XDG_TERMINAL", "kitty")
 files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
-browser = os.environ.get("XDG_BROWSER", "chromium")
+# No browser variable: W-b calls aequalyn-browser, which reads the XDG
+# default (text/html) at press time, so changing the default browser in
+# Settings takes effect without regenerating rc.xml.
 if files.endswith("nautilus") or files == "nautilus":
     files = files + " --new-window"
 
@@ -74,14 +76,13 @@ def exec_action(cmd):
 
 term = os.environ.get("XDG_TERMINAL", "kitty")
 files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
-browser = os.environ.get("XDG_BROWSER", "chromium")
 if files.endswith("nautilus") or files == "nautilus":
     files = files + " --new-window"
 
 kb.append(keybind("W-Return", exec_action(term)))
 kb.append(keybind("W-e", exec_action(files)))
 kb.append(keybind("W-A-f", exec_action('aequalyn-qs-ipc call aequalyn-fm open $HOME')))
-kb.append(keybind("W-b", exec_action(browser)))
+kb.append(keybind("W-b", exec_action("aequalyn-browser")))
 kb.append(keybind("W-Space", exec_action("aequalyn-qs-ipc call programs toggle")))
 kb.append(keybind("W-d", exec_action("aequalyn-qs-ipc call launcher toggle")))
 # The window switcher keys follow its Shortcut setting (the shell's Window switcher
@@ -274,7 +275,7 @@ lines = [
 DEFAULT_CONTEXT_MENU = [
     {"label": "Terminal", "command": "kitty", "separator": False},
     {"label": "Files", "command": "nautilus --new-window", "separator": False},
-    {"label": "Browser", "command": "chromium", "separator": False},
+    {"label": "Browser", "command": "aequalyn-browser", "separator": False},
     {"separator": True},
     {"label": "App launcher", "command": "aequalyn-qs-ipc call launcher toggle", "separator": False},
     {"label": "Control center", "command": "aequalyn-qs-ipc call aequalyn settings", "separator": False},
