@@ -5,9 +5,13 @@
 #   sudo aequalyn remove compositor <hyprland|niri|labwc|gaming>
 #
 # Uninstalls that runner's packages (except ones still needed by the
-# sessions that stay) and removes its login entry. The session's configs
-# and shell in the user's home are kept, so pulling it again later reuses
-# them.
+# sessions that stay), removes its login entry, and removes its shell and
+# compositor config from the user's home -- backed up first to
+# ~/.local/state/aequalyn/removed-<name>-<date>.tar.gz, so user-edited
+# files (user-keys.kdl, user.lua, keybinds.json, ...) survive the removal
+# and a later pull starts from the shipped defaults again. The canonical
+# quickshell/ shared state (wallpaper.conf, palette) is preserved in a
+# minimal quickshell/ when the Hyprland tree itself goes.
 #
 # Safety, by construction:
 #   - the session autologin boots into can never be removed;
@@ -18,8 +22,8 @@
 #   - removing the gaming session also removes Hyprland again when it was
 #     only installed for gaming (not a daily compositor of this system).
 # AEQUALYN_ROOT, AEQUALYN_BASE_COMPOSITORS, AEQUALYN_DAILY_COMPOSITORS,
-# AEQUALYN_SESSIONS_DIR, AEQUALYN_ETC_SESSIONS_DIR, AEQUALYN_UDEV_DIR and
-# AEQUALYN_AUTOLOGIN_CONF point elsewhere, for testing.
+# AEQUALYN_SESSIONS_DIR, AEQUALYN_ETC_SESSIONS_DIR, AEQUALYN_UDEV_DIR,
+# AEQUALYN_AUTOLOGIN_CONF and AEQUALYN_TARGET_HOME point elsewhere, for testing.
 set -euo pipefail
 umask 022
 
@@ -151,6 +155,55 @@ remove_entry() {
     [[ "$1" == "aequalyn-labwc" ]] && rm -f "$ETC_SESSIONS_DIR/$1.desktop"
     return 0
 }
+target_home() {
+    if [[ -n "${AEQUALYN_TARGET_HOME:-}" ]]; then echo "$AEQUALYN_TARGET_HOME"; return; fi
+    local u
+    u=$(id -un 1000 2>/dev/null || true)
+    [[ -n "$u" ]] && getent passwd "$u" 2>/dev/null | cut -d: -f6
+}
+# Back up then delete the given home-relative dirs (a failed backup keeps them).
+backup_and_clear_home() { # <label> <relpaths...>
+    local label=$1; shift
+    local home d existing=()
+    home=$(target_home)
+    [[ -n "$home" && -d "$home" ]] || return 0
+    for d in "$@"; do [[ -e "$home/$d" || -L "$home/$d" ]] && existing+=("$d"); done
+    (( ${#existing[@]} )) || return 0
+    local dir="$home/.local/state/aequalyn" tarball
+    mkdir -p "$dir"
+    tarball="$dir/removed-$label-$(date +%Y%m%d-%H%M%S).tar.gz"
+    if ! tar -czf "$tarball" -C "$home" "${existing[@]}" 2>/dev/null; then
+        say "could not back up ${existing[*]}; keeping them" >&2
+        return 0
+    fi
+    local u
+    u=$(id -un 1000 2>/dev/null || true)
+    [[ -n "$u" ]] && chown "$u" "$tarball" 2>/dev/null || true
+    say "backed up ${existing[*]} -> $tarball"
+    for d in "${existing[@]}"; do rm -rf "$home/$d"; done
+}
+# Hyprland's home trees, preserving the canonical shared state other
+# variants link to (wallpaper.conf + the palette) in a minimal quickshell/.
+clear_hyprland_home() {
+    local home wp="" pal=""
+    home=$(target_home)
+    [[ -n "$home" && -d "$home" ]] || return 0
+    if [[ -f "$home/.config/quickshell/wallpaper.conf" ]]; then
+        wp=$(mktemp); cp "$home/.config/quickshell/wallpaper.conf" "$wp"
+    fi
+    if [[ -f "$home/.config/quickshell/theme-switcher/wallpaper-theme.json" ]]; then
+        pal=$(mktemp); cp "$home/.config/quickshell/theme-switcher/wallpaper-theme.json" "$pal"
+    fi
+    backup_and_clear_home hyprland .config/quickshell .config/hypr
+    if [[ -n "$wp" || -n "$pal" ]]; then
+        mkdir -p "$home/.config/quickshell/theme-switcher"
+        [[ -n "$wp" ]] && cp "$wp" "$home/.config/quickshell/wallpaper.conf"
+        [[ -n "$pal" ]] && cp "$pal" "$home/.config/quickshell/theme-switcher/wallpaper-theme.json"
+    fi
+    [[ -n "$wp" ]] && rm -f "$wp"
+    [[ -n "$pal" ]] && rm -f "$pal"
+    return 0
+}
 pacman_remove() { # <pkgs...> -- only the ones still installed; per-package fallback
     (($#)) || return 0
     local present=() p
@@ -185,8 +238,10 @@ if [[ "$NAME" == "gaming" ]]; then
     pacman_remove "${REMOVE_PKGS[@]}"
     remove_entry aequalyn-gaming
     rm -f "$UDEV_DIR/71-aequalyn-pad.rules"
+    backup_and_clear_home gaming .config/aequalyn/gaming .config/aequalyn/gaming-screens.lua .config/aequalyn/gaming-user.lua
     if [[ $HYPR_REMOVED == "true" ]]; then
         remove_entry aequalyn
+        clear_hyprland_home
         say "gaming session and the Hyprland it brought removed; $DAILY remains"
     else
         say "gaming session removed; $DAILY remains"
@@ -238,4 +293,9 @@ if [[ -n "$TRANSFER" ]]; then
     write_state "$BASE_FILE" "$TRANSFER"
     say "$TRANSFER is now the protected base compositor"
 fi
-say "$NAME removed; $REMAINING remains (its configs in your home were kept)"
+case "$NAME" in
+    hyprland) clear_hyprland_home ;;
+    niri)     backup_and_clear_home niri .config/quickshell-niri .config/niri ;;
+    labwc)    backup_and_clear_home labwc .config/quickshell-labwc .config/labwc ;;
+esac
+say "$NAME removed; $REMAINING remains"
