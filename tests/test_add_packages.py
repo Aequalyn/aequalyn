@@ -13,11 +13,24 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def run(pending, args=(), net=True, unknown="", broken="", sync=True):
+def run(pending, args=(), net=True, unknown="", broken="", sync=True, autologin=True):
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t)
         (t / "bin").mkdir(); (t / "aq/packages/profiles").mkdir(parents=True)
         (t / "aq/packages/profiles/creative.packages").write_text("# art\ngimp\nkrita   # paint\n")
+        (t / "aq/packages/compositor-hyprland.packages").write_text("hyprland\nportal-hyprland\n")
+        (t / "aq/packages/compositor-niri.packages").write_text("niri\nxwayland-satellite\n")
+        (t / "aq/packages/compositor-labwc.packages").write_text("labwc\nlibinput\n")
+        (t / "aq/packages/gaming-session.packages").write_text("gamescope\npython-evdev\n")
+        (t / "aq/assets/wayland-sessions").mkdir(parents=True)
+        for n in ("aequalyn", "aequalyn-niri", "aequalyn-gaming"):
+            (t / f"aq/assets/wayland-sessions/{n}.desktop").write_text("[Desktop Entry]\n")
+        (t / "aq/variants/labwc/assets/wayland-sessions").mkdir(parents=True)
+        (t / "aq/variants/labwc/assets/wayland-sessions/aequalyn-labwc.desktop").write_text("[Desktop Entry]\n")
+        (t / "aq/assets/udev").mkdir(parents=True)
+        (t / "aq/assets/udev/71-aequalyn-pad.rules").write_text("# pad\n")
+        if autologin:
+            (t / "autologin.conf").write_text("[Autologin]\nUser=u\nSession=aequalyn\nRelogin=false\n")
         if pending is not None:
             (t / "pending").write_text(pending)
         (t / "have").write_text("")
@@ -36,9 +49,13 @@ esac'''}
             (t / "bin" / k).write_text("#!/bin/bash\n" + v + "\n")
             (t / "bin" / k).chmod(0o755)
         r = subprocess.run(["unshare", "-r", "bash", str(ROOT / "bin/aequalyn-add-packages"), *args], capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, PATH=f"{t}/bin:/usr/bin", AEQUALYN_PENDING=str(t / "pending"), AEQUALYN_ROOT=str(t / "aq")))
+                           env=dict(os.environ, PATH=f"{t}/bin:/usr/bin", AEQUALYN_PENDING=str(t / "pending"), AEQUALYN_ROOT=str(t / "aq"),
+                                    AEQUALYN_SESSIONS_DIR=str(t / "sessions"), AEQUALYN_ETC_SESSIONS_DIR=str(t / "etc-sessions"),
+                                    AEQUALYN_UDEV_DIR=str(t / "udev"), AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf")))
         left = (t / "pending").read_text().split() if (t / "pending").exists() else None
-        return r.returncode, set((t / "have").read_text().split()), left, r.stdout + r.stderr
+        sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
+        auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else None
+        return r.returncode, set((t / "have").read_text().split()), left, r.stdout + r.stderr, sess, auto
 
 
 ok(run("gimp\nkrita\n")[:3] == (0, {"gimp", "krita"}, None), "all that waits is installed, once")
@@ -50,5 +67,25 @@ ok(run("gimp\nbad\nkrita\n", broken="bad")[:3] == (1, {"gimp", "krita"}, ["bad"]
 ok(run("--config\n-x\nrm -rf\n;id\ngimp\n")[1] == {"gimp"}, "only package names are taken")
 ok(run(None, ["--profile", "creative"])[:3] == (0, {"gimp", "krita"}, None), "a profile at any time")
 ok(run(None, ["--profile", "../x"])[0] == 2 and run(None, ["--profile", "none"])[0] == 2, "no other profile")
+# pulling a compositor later: its packages, its greeter entry, autologin follows
+rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"])
+ok(rc == 0 and {"niri", "xwayland-satellite"} <= have, "compositor niri: its packages are installed")
+ok(sess == {"aequalyn-niri.desktop"}, "compositor niri: its greeter entry lands")
+ok(auto is not None and "Session=aequalyn-niri\n" in auto, "compositor niri: autologin now boots niri")
+rc, have, left, out, sess, auto = run(None, ["--compositor", "labwc"])
+ok(rc == 0 and {"labwc", "libinput"} <= have and sess == {"aequalyn-labwc.desktop"}
+   and auto is not None and "Session=aequalyn-labwc\n" in auto, "compositor labwc: packages, entry, autologin")
+rc, have, left, out, sess, auto = run(None, ["--compositor", "gaming"])
+ok(rc == 0 and {"hyprland", "gamescope", "python-evdev"} <= have and sess == {"aequalyn-gaming.desktop"}
+   and auto is not None and "Session=aequalyn\n" in auto, "compositor gaming: hyprland + gaming packages, entry, daily autologin unchanged")
+rc, have, left, out, sess, auto = run(None, ["--compositor", "hyprland"])
+ok(rc == 0 and "hyprland" in have and sess == {"aequalyn.desktop"}
+   and auto is not None and "Session=aequalyn\n" in auto, "compositor hyprland: packages, entry, autologin")
+ok(run(None, ["--compositor", "wayland"])[0] == 2 and run(None, ["--compositor"])[0] == 2, "no other compositor")
+rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"], net=False)
+ok(rc == 1 and have == set() and sess == set() and auto is not None and "Session=aequalyn\n" in auto,
+   "offline pull: nothing installed, no entry, autologin untouched, tried again later")
+rc, have, left, out, sess, auto = run(None, ["--compositor", "niri"], autologin=False)
+ok(rc == 0 and sess == {"aequalyn-niri.desktop"} and auto is None, "no autologin config: entry lands, none is created")
 print("add packages:", fails, "failures")
 sys.exit(1 if fails else 0)

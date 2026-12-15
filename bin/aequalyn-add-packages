@@ -4,6 +4,11 @@
 #   aequalyn-add-packages                    what is waiting in /etc/aequalyn/packages.pending
 #   aequalyn-add-packages --profile <name>   a profile's apps (casual, dev, creative, gaming,
 #                                            student, work, ai), at any time
+#   aequalyn-add-packages --compositor <name>  a runner the installer did not install
+#                                            (hyprland, niri, labwc) or the gaming session:
+#                                            its packages, greeter entry, and (daily
+#                                            runners) the autologin session. Also:
+#                                            aequalyn install compositor <name>
 #
 # An install without internet has the base system only: what its profiles add is written
 # down, and added by aequalyn-packages.service at the first start with internet. A name the
@@ -13,7 +18,51 @@ umask 022
 
 ROOT=${AEQUALYN_ROOT:-/usr/share/aequalyn}
 PENDING=${AEQUALYN_PENDING:-/etc/aequalyn/packages.pending}
+SESSIONS_DIR=${AEQUALYN_SESSIONS_DIR:-/usr/share/wayland-sessions}
+ETC_SESSIONS_DIR=${AEQUALYN_ETC_SESSIONS_DIR:-/etc/wayland-sessions}
+UDEV_DIR=${AEQUALYN_UDEV_DIR:-/etc/udev/rules.d}
+AUTOLOGIN_CONF=${AEQUALYN_AUTOLOGIN_CONF:-/etc/sddm.conf.d/aequalyn-autologin.conf}
+COMPOSITOR_PULL=""
 say() { printf '[aequalyn-add-packages] %s\n' "$*"; }
+
+# The greeter entry (and, for a daily runner, the autologin session) belonging
+# with a pulled compositor, installed only once its packages really landed.
+# Configs and shell trees for every runner are staged on every install, so
+# the packages plus this entry are all a later pull needs.
+finish_compositor_pull() {
+    local entry="" sess=""
+    case "$COMPOSITOR_PULL" in
+        gaming)
+            entry=aequalyn-gaming
+            install -Dm644 "$ROOT/assets/wayland-sessions/$entry.desktop" "$SESSIONS_DIR/$entry.desktop" 2>/dev/null || true
+            install -Dm644 "$ROOT/assets/udev/71-aequalyn-pad.rules" "$UDEV_DIR/71-aequalyn-pad.rules" 2>/dev/null || true
+            say "the Aequalyn Gaming session is in the greeter now (pick it at login)"
+            return ;;
+        hyprland) entry=aequalyn; sess=aequalyn ;;
+        niri)     entry=aequalyn-niri; sess=aequalyn-niri ;;
+        labwc)    entry=aequalyn-labwc; sess=aequalyn-labwc ;;
+        *) return ;;
+    esac
+    if [[ "$COMPOSITOR_PULL" == "labwc" ]]; then
+        install -Dm644 "$ROOT/variants/labwc/assets/wayland-sessions/$entry.desktop" "$SESSIONS_DIR/$entry.desktop" 2>/dev/null || true
+        install -Dm644 "$ROOT/variants/labwc/assets/wayland-sessions/$entry.desktop" "$ETC_SESSIONS_DIR/$entry.desktop" 2>/dev/null || true
+    else
+        install -Dm644 "$ROOT/assets/wayland-sessions/$entry.desktop" "$SESSIONS_DIR/$entry.desktop" 2>/dev/null || true
+    fi
+    # Boot into the runner that was just installed: point autologin at it.
+    # Only when an autologin config already exists -- creating one where none
+    # was set up would change how the machine boots unasked.
+    if [[ -f "$AUTOLOGIN_CONF" ]]; then
+        if grep -q '^Session=' "$AUTOLOGIN_CONF"; then
+            sed -i "s|^Session=.*|Session=$sess|" "$AUTOLOGIN_CONF"
+        else
+            printf 'Session=%s\n' "$sess" >> "$AUTOLOGIN_CONF"
+        fi
+        say "the computer now boots into $COMPOSITOR_PULL (autologin session: $sess)"
+    else
+        say "$COMPOSITOR_PULL is installed; pick it in the greeter, or set Session=$sess in $AUTOLOGIN_CONF to boot into it"
+    fi
+}
 
 [[ $EUID -eq 0 ]] || { echo "aequalyn-add-packages: needs root (sudo)" >&2; exit 1; }
 case "${1:-}" in
@@ -24,7 +73,23 @@ case "${1:-}" in
         mkdir -p "$(dirname "$PENDING")"
         sed -e 's/#.*//' -e 's/[[:space:]]//g' "$list" | grep -v '^$' >> "$PENDING"
         ;;
-    *) sed -n '2,11p' "$0"; exit 2 ;;
+    --compositor)
+        case "${2:-}" in
+            hyprland|niri|labwc|gaming) ;;
+            *) echo "aequalyn-add-packages: compositor must be hyprland, niri, labwc or gaming" >&2; exit 2 ;;
+        esac
+        COMPOSITOR_PULL=$2
+        mkdir -p "$(dirname "$PENDING")"
+        # Gaming runs on Hyprland, so its pull brings the Hyprland set along.
+        if [[ "$COMPOSITOR_PULL" == "gaming" ]]; then _lists=(compositor-hyprland gaming-session);
+        else _lists=("compositor-$COMPOSITOR_PULL"); fi
+        for _l in "${_lists[@]}"; do
+            list="$ROOT/packages/$_l.packages"
+            [[ -f "$list" ]] || { echo "aequalyn-add-packages: no package list for $_l" >&2; exit 2; }
+            sed -e 's/#.*//' -e 's/[[:space:]]//g' "$list" | grep -v '^$' >> "$PENDING"
+        done
+        ;;
+    *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
 [[ -s "$PENDING" ]] || { rm -f "$PENDING"; exit 0; }
 
@@ -70,4 +135,10 @@ for dir in /run/user/*; do
     runuser -u "$(id -un "$uid")" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$dir/bus" \
         notify-send -a Aequalyn "Your apps are ready" "$done_n packages chosen in the installer were added." 2>/dev/null || true
 done
+# a pulled compositor gets its greeter entry (and autologin session) only
+# once its packages really landed; a failed pull leaves the pending list
+# for the next run and changes nothing on screen.
+if (( ${#left[@]} == 0 )) && [[ -n "$COMPOSITOR_PULL" ]]; then
+    finish_compositor_pull
+fi
 (( ${#left[@]} == 0 )) || { say "still missing: ${left[*]}"; exit 1; }

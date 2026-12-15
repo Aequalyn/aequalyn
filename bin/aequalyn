@@ -5,6 +5,10 @@
 #   aequalyn themes list           -> aequalyn-themes list
 #   aequalyn settings get .wallpaper.mode
 #   aequalyn atelier [themes|wallpapers|rotation|palette]
+#   aequalyn install compositor <hyprland|niri|labwc|gaming>
+#                                  pull a runner (or the gaming session) the
+#                                  installer did not install; bare
+#                                  `aequalyn install` opens the installer
 #   aequalyn                       list the available commands
 set -euo pipefail
 
@@ -12,12 +16,17 @@ if [[ $# -eq 0 || "$1" == "-h" || "$1" == "--help" ]]; then
     printf 'usage: aequalyn <command> [args]\n\ncommands:\n'
     compgen -c aequalyn- | sort -u | sed 's/^aequalyn-/  /'
     printf '  atelier\n'
+    printf '  install compositor <hyprland|niri|labwc|gaming>\n'
     exit 0
 fi
 
 sub=$1; shift
 if [[ "$sub" == "atelier" ]]; then
     exec aequalyn-qs-ipc call atelier open "${1:-themes}"
+fi
+if [[ "$sub" == "install" && "${1:-}" == "compositor" ]]; then
+    shift
+    exec aequalyn-add-packages --compositor "${1:-}"
 fi
 command -v "aequalyn-$sub" >/dev/null 2>&1 || { printf 'aequalyn: unknown command: %s\n' "$sub" >&2; exit 1; }
 exec "aequalyn-$sub" "$@"
