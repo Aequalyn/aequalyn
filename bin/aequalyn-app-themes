@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# aequalyn-app-themes -- follow the desktop palette in Vesktop, Zed and VS Code.
+# aequalyn-app-themes -- follow the desktop palette in Vesktop, Discord, Zed and VS Code.
 #
 # Usage:
 #   aequalyn-app-themes -                  palette JSON on stdin (13 keys, like
@@ -19,13 +19,14 @@
 # app's settings is backed up to ~/.local/state/aequalyn/app-themes-backup.json
 # and restored by --cleanup / themeApps off.
 #
-# Env: AEQUALYN_APP_THEMES_ONLY=vesktop,zed,vscode  (subset, for testing)
+# Env: AEQUALYN_APP_THEMES_ONLY=vesktop,discord,zed,vscode  (subset, for testing)
 #      AEQUALYN_APP_THEMES_DRY_RUN=1               (report, write nothing)
 import copy
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 PALETTE_KEYS = ["bgBase", "bgSurface", "bgHover", "bgSelected", "bgBorder",
@@ -171,7 +172,7 @@ def palette_from_colors(c):
 
 
 class Derived:
-    """Everything the three renderers need, derived once from a palette."""
+    """Everything the renderers need, derived once from a palette."""
 
     def __init__(self, pal, variant=None):
         self.p = pal
@@ -396,7 +397,7 @@ def theme_apps_enabled():
 def only_apps():
     v = os.environ.get("AEQUALYN_APP_THEMES_ONLY", "")
     s = {x.strip() for x in v.split(",") if x.strip()}
-    return s or {"vesktop", "zed", "vscode"}
+    return s or {"vesktop", "discord", "zed", "vscode"}
 
 
 # ---------------- Vesktop (Vencord) ------------------------------------------
@@ -533,6 +534,113 @@ def cleanup_vesktop(state):
                 data.pop("enabledThemes", None)
             write_settings(settings_path, data)
     drop_backup(state, "vesktop:enabledThemes")
+
+
+# ---------------- Discord (official client + Vencord) --------------------------
+#
+# The same Vencord CSS Vesktop uses, for a Vencord-patched official Discord:
+# ~/.config/Vencord/ (one data dir for stable/PTB/canary), plus the Flatpak
+# client's own Vencord dir when present. Getting Vencord INTO Discord is
+# bin/aequalyn-discord-patch's job (re-checked at launch, since Discord's
+# updater replaces app-<version> wholesale); here we only write the theme --
+# inert files when no Vencord is patched in. Unlike Vesktop we may seed
+# settings.json ourselves: Vencord merges its defaults around an
+# {"enabledThemes": [...]} file (this is what Stylix does), so a Discord that
+# has run but was never patched still picks the theme up once patched.
+
+DISCORD_FILE = "aequalyn.theme.css"
+DISCORD_CONFIGS = ("discord", "discordptb", "discord-ptb",
+                   "discordcanary", "discord-canary")
+
+
+def discord_vencord_dirs():
+    """[(backup_key_prefix, base_dir)] for each Vencord data dir in use."""
+    out = []
+    native = os.path.join(CONF, "Vencord")
+    if os.path.isdir(native) or any(
+            os.path.isdir(os.path.join(CONF, c)) for c in DISCORD_CONFIGS):
+        out.append(("discord", native))
+    flat_root = os.path.join(HOME, ".var", "app", "com.discordapp.Discord", "config")
+    flatpak = os.path.join(flat_root, "Vencord")
+    if os.path.isdir(flatpak) or os.path.isdir(os.path.join(flat_root, "discord")):
+        out.append(("discord-flatpak", flatpak))
+    return out
+
+
+def _apply_vencord_dir(d, state, theme_name, key, base_dir):
+    css_path = os.path.join(base_dir, "themes", DISCORD_FILE)
+    write_if_changed(css_path, vesktop_css(d, theme_name))
+    settings_path = os.path.join(base_dir, "settings", "settings.json")
+    data, _ = read_jsonc(settings_path)
+    if data is None:
+        if os.path.isfile(settings_path):
+            warn("discord (%s) settings.json unreadable; css written but not enabled"
+                 % base_dir)
+            return
+        data = {}  # seed only; Vencord merges defaults on first run
+    backup_once(state, key + ":enabledThemes", data.get("enabledThemes", ABSENT))
+    old = data.get("enabledThemes")
+    lst = [x for x in old if x != DISCORD_FILE] if isinstance(old, list) else []
+    lst.append(DISCORD_FILE)
+    if data.get("enabledThemes") != lst:
+        data["enabledThemes"] = lst
+        write_settings(settings_path, data)
+        log("discord: enabled", DISCORD_FILE, "in", base_dir)
+
+
+def apply_discord(d, state, theme_name=""):
+    for key, base_dir in discord_vencord_dirs():
+        _apply_vencord_dir(d, state, theme_name, key, base_dir)
+
+
+def _cleanup_vencord_dir(state, key, base_dir):
+    css_path = os.path.join(base_dir, "themes", DISCORD_FILE)
+    try:
+        os.remove(css_path)
+    except OSError:
+        pass
+    settings_path = os.path.join(base_dir, "settings", "settings.json")
+    data, _ = read_jsonc(settings_path)
+    if data is not None and isinstance(data.get("enabledThemes"), list):
+        lst = [x for x in data["enabledThemes"] if x != DISCORD_FILE]
+        if lst != data["enabledThemes"]:
+            if lst:
+                data["enabledThemes"] = lst
+            else:
+                data.pop("enabledThemes", None)
+            write_settings(settings_path, data)
+    drop_backup(state, key + ":enabledThemes")
+
+
+def _unpatch_discord():
+    """Best effort: take Vencord back out of the official client (restoring
+    its stock app.asar) so themeApps-off really leaves Discord as it came."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "aequalyn-discord-patch")
+    helper = here if os.path.isfile(here) and os.access(here, os.X_OK) \
+        else shutil.which("aequalyn-discord-patch")
+    if not helper:
+        return
+    if DRY:
+        log("dry-run: would run", helper, "--unpatch")
+        return
+    try:
+        subprocess.run([helper, "--unpatch"], timeout=60,
+                       stdout=subprocess.DEVNULL)
+    except Exception as exc:  # noqa: BLE001 - cleanup is best effort
+        warn("discord unpatch:", exc)
+
+
+def cleanup_discord(state):
+    for key, base_dir in (("discord", os.path.join(CONF, "Vencord")),
+                          ("discord-flatpak",
+                           os.path.join(HOME, ".var", "app",
+                                        "com.discordapp.Discord", "config", "Vencord"))):
+        try:
+            _cleanup_vencord_dir(state, key, base_dir)
+        except Exception as exc:  # noqa: BLE001 - best effort fan-out
+            warn("discord cleanup:", exc)
+    _unpatch_discord()
 
 
 # ---------------- Zed ---------------------------------------------------------
@@ -1381,6 +1489,11 @@ def cleanup_all(only):
             cleanup_vesktop(state)
         except Exception as exc:  # noqa: BLE001 - best effort fan-out
             warn("vesktop cleanup:", exc)
+    if "discord" in only:
+        try:
+            cleanup_discord(state)
+        except Exception as exc:  # noqa: BLE001 - best effort fan-out
+            warn("discord cleanup:", exc)
     if "zed" in only:
         try:
             cleanup_zed(state)
@@ -1473,6 +1586,11 @@ def main(argv):
             apply_vesktop(d, state, str(theme_name))
         except Exception as exc:  # noqa: BLE001
             warn("vesktop:", exc)
+    if "discord" in only:
+        try:
+            apply_discord(d, state, str(theme_name))
+        except Exception as exc:  # noqa: BLE001
+            warn("discord:", exc)
     if "zed" in only:
         try:
             apply_zed(d, state)

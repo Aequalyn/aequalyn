@@ -396,7 +396,7 @@ try:
 except Exception:
     pass
 
-# Vesktop / Zed / VS Code follow the same palette (bin/aequalyn-app-themes
+# Vesktop / Discord / Zed / VS Code follow the same palette (bin/aequalyn-app-themes
 # gates on .appearance.themeApps itself and cleans up when it is off).
 # This is the folder-theme and shell-driven wallpaper path; aequalyn-theme
 # calls the same tool for wallpaper mode without the shell.

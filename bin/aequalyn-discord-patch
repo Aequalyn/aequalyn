@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""aequalyn-discord-patch -- let the official Discord follow the desktop palette.
+
+Usage:
+    aequalyn-discord-patch [discord|discord-ptb|discord-canary]
+    aequalyn-discord-patch --check     report state, patch nothing
+    aequalyn-discord-patch --unpatch   restore stock Discord
+
+The official Discord has no theming of its own: custom CSS needs Vencord
+injected, the same mod Vesktop ships built in (and the same one
+aequalyn-app-themes already themes for Vesktop). This helper does exactly
+what the official Vencord Installer does, for the Arch layout:
+
+  * the Arch `discord` package is only a launcher stub; the real app is
+    downloaded to ~/.config/discord/app-<version>/resources/ (and Discord's
+    own updater replaces that whole directory on every update), so a patch
+    applied once is lost at the next Discord update. Aequalyn therefore
+    re-checks at every desktop launch (aequalyn-launch calls this helper
+    before starting Discord): a fresh app-<version> is re-patched in
+    milliseconds, an already patched one costs a couple of stat calls.
+  * patching = rename resources/app.asar to resources/_app.asar and write a
+    tiny app.asar whose index.js requires the Vencord dist at
+    ~/.config/Vencord/dist/patcher.js. The dist files (patcher.js,
+    preload.js, renderer.js, renderer.css) are the official Vencord release
+    assets, downloaded over HTTPS from GitHub (vencord.dev fallback) only
+    when missing/incomplete or a month old.
+
+Everything is fail-soft: no network, a running Discord, or a missing dist
+leaves Discord exactly as it was and the launch proceeds stock. Nothing is
+patched while Discord is running (files are already loaded; the next cold
+launch patches). Gated by .appearance.themeApps in
+~/.config/aequalyn/settings.json like aequalyn-app-themes (off = never
+patch; aequalyn-app-themes --cleanup calls --unpatch), and by
+AEQUALYN_DISCORD_NO_PATCH=1. Flatpak Discord is not patched (its sandbox
+would need a filesystem grant for the dist); its Vencord CSS folder is
+still themed by aequalyn-app-themes when Vencord is present there.
+
+Env: AEQUALYN_VENCORD_NO_DOWNLOAD=1  (never fetch the dist; tests/offline)
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
+SETTINGS = os.path.join(CONF, "aequalyn", "settings.json")
+DIST = os.path.join(CONF, "Vencord", "dist")
+STAMP = os.path.join(DIST, ".aequalyn-stamp")
+FAILED_STAMP = os.path.join(DIST, ".aequalyn-download-failed")
+NO_DOWNLOAD = os.environ.get("AEQUALYN_VENCORD_NO_DOWNLOAD") == "1"
+DIST_MAX_AGE = 30 * 86400
+FAILED_RETRY_AFTER = 3600
+
+RELEASE_URLS = ("https://api.github.com/repos/Vendicated/Vencord/releases/latest",
+                "https://vencord.dev/releases/vencord")
+DIST_FILES = ("patcher.js", "preload.js", "renderer.js", "renderer.css")
+# branch name (as launched) -> ~/.config subdirs that may hold app-<version>
+BRANCHES = {
+    "stable": ("discord",),
+    "ptb": ("discordptb", "discord-ptb"),
+    "canary": ("discordcanary", "discord-canary"),
+}
+LAUNCH_NAMES = {
+    "discord": "stable", "Discord": "stable",
+    "discord-ptb": "ptb", "discordptb": "ptb", "DiscordPTB": "ptb",
+    "discord-canary": "canary", "discordcanary": "canary", "DiscordCanary": "canary",
+}
+PACKAGE_JSON = '{\n\t"name": "discord",\n\t"main": "index.js"\n}'
+TINY_MAX = 8192
+
+
+def log(*a):
+    print("[aequalyn-discord-patch]", *a, file=sys.stderr)
+
+
+def theme_apps_enabled():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            data = json.load(f)
+        return data.get("appearance", {}).get("themeApps", True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def _stamp_age(path):
+    try:
+        return time.time() - os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def dist_complete():
+    """True when every dist file is present and plausibly a Vencord build."""
+    for name in DIST_FILES:
+        p = os.path.join(DIST, name)
+        try:
+            if os.path.getsize(p) < 100:
+                return False
+        except OSError:
+            return False
+    try:
+        with open(os.path.join(DIST, "patcher.js"), encoding="utf-8", errors="replace") as f:
+            if not f.readline().startswith("// Vencord "):
+                return False
+    except OSError:
+        return False
+    return True
+
+
+def _download(url, timeout=20):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "aequalyn-discord-patch (https://github.com/Aequalyn/aequalyn)"})
+    with urllib.request.urlopen(req, timeout=timeout) as res:
+        return res.read()
+
+
+def ensure_dist():
+    """Make sure the Vencord dist is present; download only when needed.
+
+    Returns True when the dist is complete afterwards. Never raises:
+    launch must go ahead stock when the network cannot help."""
+    if dist_complete():
+        age = _stamp_age(STAMP)
+        if age is not None and age < DIST_MAX_AGE:
+            return True
+        if age is None and _stamp_age(FAILED_STAMP) is not None \
+                and _stamp_age(FAILED_STAMP) < FAILED_RETRY_AFTER:
+            return True  # a download failed recently; do not retry every launch
+        # complete but unstamped (the official installer put it here) or
+        # stale: fall through and refresh, keeping the old files on failure
+    elif NO_DOWNLOAD:
+        return False
+    elif _stamp_age(FAILED_STAMP) is not None and _stamp_age(FAILED_STAMP) < FAILED_RETRY_AFTER:
+        return False
+    if NO_DOWNLOAD:
+        return dist_complete()
+
+    release = None
+    for url in RELEASE_URLS:
+        try:
+            release = json.loads(_download(url, timeout=10).decode("utf-8", "replace"))
+            break
+        except Exception as exc:  # noqa: BLE001 - best effort, try the fallback
+            log("release lookup failed (%s): %s" % (url, exc))
+    if not release:
+        _mark_failed()
+        return dist_complete()
+    assets = {}
+    for a in release.get("assets") or []:
+        for name in DIST_FILES:
+            if a.get("name", "").startswith(name) and a.get("browser_download_url"):
+                assets[name] = a["browser_download_url"]
+    if len(assets) < len(DIST_FILES):
+        log("release is missing dist assets:", sorted(assets))
+        _mark_failed()
+        return dist_complete()
+
+    os.makedirs(DIST, exist_ok=True)
+    tmps = {}
+    try:
+        for name, url in assets.items():
+            data = _download(url)
+            if len(data) < 100:
+                raise ValueError("%s looks truncated (%d bytes)" % (name, len(data)))
+            if name == "patcher.js" and not data.decode("utf-8", "replace").startswith("// Vencord "):
+                raise ValueError("patcher.js is not a Vencord build")
+            tmp = os.path.join(DIST, "." + name + ".tmp-aequalyn")
+            with open(tmp, "wb") as f:
+                f.write(data)
+            tmps[name] = tmp
+        for name, tmp in tmps.items():
+            os.replace(tmp, os.path.join(DIST, name))
+    except Exception as exc:  # noqa: BLE001 - keep whatever dist was there
+        log("dist download failed:", exc)
+        for tmp in tmps.values():
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        _mark_failed()
+        return dist_complete()
+    try:
+        with open(os.path.join(DIST, "package.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with open(STAMP, "w", encoding="utf-8") as f:
+            f.write(str(int(time.time())))
+        try:
+            os.remove(FAILED_STAMP)
+        except OSError:
+            pass
+    except OSError:
+        pass
+    log("vencord dist refreshed in", DIST)
+    return dist_complete()
+
+
+def _mark_failed():
+    try:
+        os.makedirs(DIST, exist_ok=True)
+        with open(FAILED_STAMP, "w", encoding="utf-8") as f:
+            f.write(str(int(time.time())))
+    except OSError:
+        pass
+
+
+def tiny_asar_bytes(patcher_path):
+    """The replacer app.asar: index.js requiring the dist patcher, byte-for-byte
+    the format the official Vencord Installer's WriteAppAsar produces."""
+    index_js = "require(" + json.dumps(patcher_path, ensure_ascii=False) + ")"
+    files = {
+        "index.js": {"size": len(index_js.encode()), "offset": "0"},
+        "package.json": {"size": len(PACKAGE_JSON.encode()),
+                         "offset": str(len(index_js.encode()))},
+    }
+    raw = json.dumps({"files": files}, separators=(",", ":")).encode()
+    aligned = (len(raw) + 3) & ~3
+    header = raw + b"0" * (aligned - len(raw))
+    # header lengths exactly as the installer's: dataSize, headerSize,
+    # headerObjectSize, headerStringSize (unpadded length)
+    out = b"".join(int(n).to_bytes(4, "little", signed=True)
+                   for n in (4, aligned + 8, aligned + 4, len(raw)))
+    return out + header + index_js.encode() + PACKAGE_JSON.encode()
+
+
+def is_our_asar(path):
+    """True when path is a tiny asar (ours or the official installer's)."""
+    try:
+        if os.path.getsize(path) > TINY_MAX:
+            return False
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return False
+    return b"patcher.js" in data and b"index.js" in data
+
+
+def _version_key(name):
+    parts = re.findall(r"\d+", name)
+    return tuple(int(p) for p in parts) if parts else (0,)
+
+
+def find_resources(config_dir):
+    """resources dir of the app Discord will run from this config dir, or None."""
+    entries = []
+    try:
+        names = os.listdir(config_dir)
+    except OSError:
+        return None
+    for name in names:
+        if name.startswith("app-"):
+            res = os.path.join(config_dir, name, "resources")
+            if os.path.isfile(os.path.join(res, "app.asar")) \
+                    or os.path.isfile(os.path.join(res, "_app.asar")):
+                entries.append((name, res))
+    if not entries:
+        return None
+    link = os.path.join(config_dir, "Discord")
+    try:
+        target = os.readlink(link)
+        want = target.split(os.sep)[0]
+        for name, res in entries:
+            if name == want:
+                return res
+    except OSError:
+        pass
+    entries.sort(key=lambda e: _version_key(e[0]))
+    return entries[-1][1]
+
+
+def discord_running(config_dir):
+    marker = (config_dir + os.sep).encode()
+    try:
+        pids = os.listdir("/proc")
+    except OSError:
+        return False
+    for pid in pids:
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                if marker in f.read():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def patch_resources(config_dir):
+    """-> 'patched'|'stock'|'absent'|'skipped'|'failed'"""
+    res = find_resources(config_dir)
+    if res is None:
+        return "absent"  # stub has not downloaded the app yet; next launch
+    app_asar = os.path.join(res, "app.asar")
+    backup = os.path.join(res, "_app.asar")
+    ours = is_our_asar(app_asar)
+    if os.path.isfile(backup) and ours:
+        if ensure_dist():
+            return "patched"
+        log("patched but the Vencord dist is missing in", DIST,
+            "-- Discord needs it; run me with network once")
+        return "failed"
+    if ours:  # tiny asar but no stock backup: cannot unpick, keep dist whole
+        log(app_asar, "is a Vencord asar without its _app.asar backup")
+        return "patched" if ensure_dist() else "failed"
+    if os.path.isfile(backup):
+        # stock app.asar next to a stale backup (e.g. the updater restored
+        # app.asar in place): the backup is not this version's stock, drop it
+        log("dropping stale _app.asar in", res)
+        try:
+            os.remove(backup)
+        except OSError as exc:
+            log("cannot remove stale backup:", exc)
+            return "failed"
+    if not ensure_dist():
+        log("no Vencord dist available; leaving Discord stock")
+        return "failed"
+    if discord_running(config_dir):
+        log("Discord is running; will patch at the next cold launch")
+        return "skipped"
+    patcher = os.path.join(DIST, "patcher.js")
+    tmp = app_asar + ".tmp-aequalyn"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(tiny_asar_bytes(patcher))
+        os.rename(app_asar, backup)
+        try:
+            os.rename(tmp, app_asar)
+        except OSError:
+            os.rename(backup, app_asar)  # undo: never leave no app.asar
+            raise
+    except OSError as exc:
+        log("patching", res, "failed:", exc)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return "failed"
+    log("patched", res)
+    return "patched"
+
+
+def unpatch_resources(config_dir):
+    res = find_resources(config_dir)
+    if res is None:
+        return "absent"
+    app_asar = os.path.join(res, "app.asar")
+    backup = os.path.join(res, "_app.asar")
+    if not os.path.isfile(backup):
+        return "patched" if is_our_asar(app_asar) else "stock"
+    if not is_our_asar(app_asar):
+        try:
+            os.remove(backup)  # stale backup next to a stock asar
+        except OSError:
+            pass
+        return "stock"
+    if discord_running(config_dir):
+        log("Discord is running; unpatch postponed to the next cold launch")
+        return "skipped"
+    tmp = app_asar + ".tmp-aequalyn"
+    try:
+        os.rename(app_asar, tmp)
+        try:
+            os.rename(backup, app_asar)
+        except OSError:
+            os.rename(tmp, app_asar)
+            raise
+        os.remove(tmp)
+    except OSError as exc:
+        log("unpatching", res, "failed:", exc)
+        return "failed"
+    log("unpatched", res)
+    return "stock"
+
+
+def config_dirs(branch=None):
+    out = []
+    branches = [branch] if branch in BRANCHES else list(BRANCHES)
+    for b in branches:
+        for sub in BRANCHES[b]:
+            d = os.path.join(CONF, sub)
+            if os.path.isdir(d):
+                out.append(d)
+    return out
+
+
+def main(argv):
+    mode = "patch"
+    branch = None
+    for a in argv[1:]:
+        if a == "--check":
+            mode = "check"
+        elif a == "--unpatch":
+            mode = "unpatch"
+        elif a in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        elif a in LAUNCH_NAMES:
+            branch = LAUNCH_NAMES[a]
+        elif a in BRANCHES:
+            branch = a
+        else:
+            log("unknown argument:", a)
+            return 2
+    if os.environ.get("AEQUALYN_DISCORD_NO_PATCH") == "1" and mode == "patch":
+        return 0
+    dirs = config_dirs(branch)
+    if mode == "patch" and not theme_apps_enabled():
+        log("themeApps off; not patching Discord")
+        return 0
+    if not dirs:
+        if mode == "check":
+            print("discord: not installed (no config dir)")
+        return 0
+    rc = 0
+    for d in dirs:
+        if mode == "check":
+            # state without touching anything (no dist download verdicts)
+            res = find_resources(d)
+            if res is None:
+                state = "not downloaded yet"
+            elif is_our_asar(os.path.join(res, "app.asar")) \
+                    and os.path.isfile(os.path.join(res, "_app.asar")):
+                state = "patched"
+            elif is_our_asar(os.path.join(res, "app.asar")):
+                state = "patched, stock backup missing"
+            else:
+                state = "stock (unpatched)"
+            print("%s: %s (%s)" % (d, state, res or "no app-<version>"))
+            if state.startswith("stock"):
+                rc = 1
+            continue
+        fn = patch_resources if mode == "patch" else unpatch_resources
+        if fn(d) == "failed":
+            rc = 1
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

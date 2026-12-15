@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""python3 tests/test_app_themes.py -- aequalyn-app-themes: Vesktop, Zed and
-VS Code follow the 13-key desktop palette.
+"""python3 tests/test_app_themes.py -- aequalyn-app-themes: Vesktop, Discord,
+Zed and VS Code follow the 13-key desktop palette.
 
 Covers: palette validation (injection rejected), dark/light derivation,
 syntax contrast over every shipped folder theme, and a fake-HOME integration
@@ -56,6 +56,8 @@ ok(dd.light is False and dl.light is True, "dark/light derivation from bgBase")
 ok(m.Derived(m.clean_palette(DARK), "light").light is True, "explicit variant wins")
 css = m.vesktop_css(dd, "Aequalyn")
 ok("--background-primary: #0e1718" in css and "@name Aequalyn" in css, "vesktop css dark")
+os.environ.pop("AEQUALYN_APP_THEMES_ONLY", None)
+ok("discord" in m.only_apps(), "discord is a fan-out target by default")
 ok("--background-primary: #f0f6f7" in m.vesktop_css(dl), "vesktop css light")
 zdoc = m.zed_theme_doc(dd, "Aequalyn")
 zt = zdoc["themes"][0]
@@ -113,6 +115,10 @@ with tempfile.TemporaryDirectory() as td:
     (cfg / "vesktop/settings").mkdir(parents=True)
     (cfg / "zed").mkdir(parents=True)
     (cfg / "Code/User").mkdir(parents=True)
+    # an official Discord that has run (app downloaded) but was never patched:
+    # Vencord's settings get seeded by aequalyn-app-themes
+    (cfg / "discord/app-1.0.174/resources").mkdir(parents=True)
+    (cfg / "discord/app-1.0.174/resources/app.asar").write_bytes(b"STOCK" * 30000)
     (cfg / "aequalyn").mkdir(parents=True)
     (cfg / "vesktop/settings/settings.json").write_text(json.dumps(
         {"useQuickCss": True, "enabledThemes": ["other.css"],
@@ -141,6 +147,11 @@ with tempfile.TemporaryDirectory() as td:
     vs = json.loads((cfg / "vesktop/settings/settings.json").read_text())
     ok(vs["enabledThemes"] == ["other.css", "aequalyn.theme.css"] and vs["plugins"]["X"]["enabled"],
        "vesktop settings merged, others preserved")
+    dcss_p = cfg / "Vencord/themes/aequalyn.theme.css"
+    ok(dcss_p.is_file() and "--background-primary: #0e1718" in dcss_p.read_text(),
+       "discord (Vencord) css written")
+    ds = json.loads((cfg / "Vencord/settings/settings.json").read_text())
+    ok(ds == {"enabledThemes": ["aequalyn.theme.css"]}, "discord settings seeded")
     zs = json.loads((cfg / "zed/settings.json").read_text())
     ok(zs["theme"] == {"mode": "dark", "dark": "Aequalyn", "light": "Aequalyn"}
        and zs["buffer_font_family"] == "Mono", "zed settings (JSONC) merged")
@@ -152,7 +163,8 @@ with tempfile.TemporaryDirectory() as td:
     ok(cs["editor.tokenColorCustomizations"]["keywords"] != "#111111", "vscode tokens applied")
 
     mtimes = {p: p.stat().st_mtime_ns for p in
-              [css_p, cfg / "zed/themes/aequalyn.json", cfg / "Code/User/settings.json"]}
+              [css_p, dcss_p, cfg / "Vencord/settings/settings.json",
+               cfg / "zed/themes/aequalyn.json", cfg / "Code/User/settings.json"]}
     time.sleep(0.02)
     r = run(str(pal))
     ok(r.returncode == 0, "second run exits 0")
@@ -163,6 +175,7 @@ with tempfile.TemporaryDirectory() as td:
     ok(r.returncode == 0, "light run exits 0")
     zdoc2 = json.loads((cfg / "zed/themes/aequalyn.json").read_text())
     ok(zdoc2["themes"][0]["appearance"] == "light", "zed flips to light")
+    ok("--background-primary: #f0f6f7" in dcss_p.read_text(), "discord css flips to light")
     ok(json.loads((cfg / "zed/settings.json").read_text())["theme"]["mode"] == "light",
        "zed mode flips to light")
 
@@ -183,6 +196,11 @@ with tempfile.TemporaryDirectory() as td:
     r = run("--cleanup")
     ok(r.returncode == 0, "cleanup exits 0")
     ok(not css_p.exists(), "cleanup removes vesktop css")
+    ok(not dcss_p.exists(), "cleanup removes discord css")
+    ds = json.loads((cfg / "Vencord/settings/settings.json").read_text())
+    ok("enabledThemes" not in ds, "cleanup discord un-seeds enabledThemes")
+    ok((cfg / "discord/app-1.0.174/resources/app.asar").read_bytes() == b"STOCK" * 30000,
+       "cleanup leaves the stock Discord asar alone")
     vs = json.loads((cfg / "vesktop/settings/settings.json").read_text())
     ok(vs["enabledThemes"] == ["other.css"], "cleanup vesktop restore")
     zs = json.loads((cfg / "zed/settings.json").read_text())
@@ -200,7 +218,39 @@ with tempfile.TemporaryDirectory() as td:
     (cfg / "aequalyn/settings.json").write_text(json.dumps({"appearance": {"themeApps": False}}))
     pal.write_text(json.dumps(DARK))
     r = run(str(pal))
-    ok(r.returncode == 0 and not css_p.exists(), "themeApps off cleans up")
+    ok(r.returncode == 0 and not css_p.exists() and not dcss_p.exists(),
+       "themeApps off cleans up")
+
+# --- discord: existing Vencord settings are merged, then restored --------------
+with tempfile.TemporaryDirectory() as td:
+    home = pathlib.Path(td)
+    cfg = home / ".config"
+    (cfg / "Vencord/settings").mkdir(parents=True)
+    (cfg / "Vencord/settings/settings.json").write_text(json.dumps(
+        {"enabledThemes": ["mine.css"], "notifyAboutUpdates": False}))
+    (cfg / "aequalyn").mkdir(parents=True)
+    (cfg / "aequalyn/settings.json").write_text(json.dumps({"appearance": {"themeApps": True}}))
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(cfg),
+               XDG_DATA_HOME=str(home / ".local/share"),
+               XDG_STATE_HOME=str(home / ".local/state"))
+    pal = home / "pal.json"
+    pal.write_text(json.dumps(DARK))
+
+    def run2(*args):
+        return subprocess.run([sys.executable, str(GEN), *args], env=env,
+                              capture_output=True, text=True)
+
+    r = run2(str(pal))
+    ok(r.returncode == 0, "discord merge run exits 0: " + r.stderr[-200:])
+    ds = json.loads((cfg / "Vencord/settings/settings.json").read_text())
+    ok(ds == {"enabledThemes": ["mine.css", "aequalyn.theme.css"],
+              "notifyAboutUpdates": False}, "discord settings merged, others preserved")
+    r = run2("--cleanup")
+    ok(r.returncode == 0, "discord cleanup exits 0")
+    ds = json.loads((cfg / "Vencord/settings/settings.json").read_text())
+    ok(ds == {"enabledThemes": ["mine.css"], "notifyAboutUpdates": False},
+       "cleanup discord restore")
+    ok(not (cfg / "Vencord/themes/aequalyn.theme.css").exists(), "cleanup discord css gone")
 
 print("app-themes: %s (%d shipped palettes contrast-checked)"
       % ("ok" if not fails else f"{fails} failed", checked))

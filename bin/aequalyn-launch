@@ -106,6 +106,32 @@ def is_chromium(argv0):
     return bool(re.search(r"\belectron\d*\b|\bchromium\b|\bgoogle-chrome\b|/opt/[\w.-]+/(chrome|vivaldi|brave|opera)\b|app\.asar", text))
 
 
+# The official Discord branches: the app-<version> they run from is replaced by
+# Discord's own updater, so the Vencord patch that lets it follow the palette
+# (aequalyn-discord-patch) is re-checked here, at launch, where a fresh
+# download is caught. Already patched costs the helper a couple of stat calls;
+# anything failing leaves the launch itself untouched.
+DISCORD_NAMES = {"discord", "discord-ptb", "discord-canary", "discordptb",
+                 "discordcanary", "Discord", "DiscordPTB", "DiscordCanary"}
+
+
+def maybe_patch_discord(argv0):
+    if os.path.basename(argv0) not in DISCORD_NAMES:
+        return
+    if os.environ.get("AEQUALYN_DISCORD_NO_PATCH") == "1":
+        return
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aequalyn-discord-patch")
+    helper = here if os.path.isfile(here) and os.access(here, os.X_OK) \
+        else shutil.which("aequalyn-discord-patch")
+    if not helper:
+        return
+    try:
+        subprocess.run([helper, os.path.basename(argv0)], timeout=60,
+                       stdout=subprocess.DEVNULL)
+    except Exception:
+        pass  # patching must never keep Discord from starting
+
+
 def terminal(cmd):
     if shutil.which("xdg-terminal-exec"):
         return ["xdg-terminal-exec", *cmd]
@@ -173,6 +199,8 @@ def main(argv):
         return 0
     if cwd and os.path.isdir(cwd):
         os.chdir(cwd)
+    # (after the dry-run return above: a dry run never patches and never execs)
+    maybe_patch_discord(cmd[0])
     try:
         os.execvpe(cmd[0], cmd, env)
     except OSError as e:

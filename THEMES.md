@@ -11,14 +11,24 @@ shell's theme provider live elsewhere. See `aequalyn-themes` and
 - `aequalyn-themes list|set|install|remove` — manage folder themes.
 - `aequalyn-apply-palette` — apply a palette to terminals/lock screen/etc.
 - `aequalyn-app-themes` — apply the same 13-key palette to Vesktop (Vencord
-  `themes/aequalyn.theme.css`), Zed (`themes/aequalyn.json` plus one static
-  file per installed folder theme, selected via `settings.json`) and VS Code
-  & friends (`workbench.colorCustomizations` + token/semantic colours in
-  `User/settings.json`). Called by `aequalyn-apply-palette` and by
-  `aequalyn-theme`; gated by `appearance.themeApps` (off cleans up and
-  restores the backed-up settings in
-  `~/.local/state/aequalyn/app-themes-backup.json`). `--cleanup` forces
-  cleanup, `--all-installed` regenerates the static Zed picker files.
+  `themes/aequalyn.theme.css`), the official Discord (the same CSS in
+  `~/.config/Vencord/themes/`, enabled in `~/.config/Vencord/settings/`; the
+  Flatpak client's Vencord dir too when present), Zed (`themes/aequalyn.json`
+  plus one static file per installed folder theme, selected via
+  `settings.json`) and VS Code & friends (`workbench.colorCustomizations` +
+  token/semantic colours in `User/settings.json`). Called by
+  `aequalyn-apply-palette` and by `aequalyn-theme`; gated by
+  `appearance.themeApps` (off cleans up and restores the backed-up settings
+  in `~/.local/state/aequalyn/app-themes-backup.json`, and unpatches Discord
+  via `aequalyn-discord-patch --unpatch`). `--cleanup` forces cleanup,
+  `--all-installed` regenerates the static Zed picker files.
+- `aequalyn-discord-patch` — get Vencord into the official Discord so the
+  fan-out above can theme it, the way the official Vencord Installer does:
+  the dist files in `~/.config/Vencord/dist/` plus a tiny `app.asar`
+  requiring them (`app.asar` → `_app.asar`). Discord's updater replaces
+  `app-<version>` wholesale, so `aequalyn-launch` re-checks (and re-patches)
+  at every Discord launch; fail-soft to stock when offline or Discord is
+  already running. `AEQUALYN_DISCORD_NO_PATCH=1` opts out.
 - `aequalyn-wallpaper ...` — wallpaper modes (static, theme, slideshow, daytime,
   workspace, live).
 

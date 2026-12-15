@@ -183,7 +183,7 @@ if [[ "$(setting '.appearance.themeApps' 'true')" == "true" && -f "$APPS_CONF" ]
         || warn "matugen failed on app templates"
 fi
 
-# 3b. Vesktop / Zed / VS Code follow the wallpaper palette too. The core
+# 3b. Vesktop / Discord / Zed / VS Code follow the wallpaper palette too. The core
 # matugen run above (step 2) rendered the same 13-key palette the shell
 # reads, so feed that file to the app generator. With the shell running it
 # also applies via aequalyn-apply-palette; writes are change-checked, so
