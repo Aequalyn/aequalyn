@@ -1,8 +1,10 @@
 # Sessions
 
-Aequalyn is one desktop on three Wayland compositors, plus a console for games. The login
-screen lists four entries; pick one there, and pick another next time. Nothing has to be
-reinstalled: every session and its packages are installed on every system.
+Aequalyn is one desktop on three Wayland compositors, plus a console for games. Each system
+installs one compositor standalone — the one chosen in the installer, which is also the
+session it boots into — and, only if chosen, the gaming session beside it. The login screen
+lists what was installed; anything else can be added later, without reinstalling, with
+`aequalyn install compositor <hyprland|niri|labwc|gaming>`.
 
 | Login entry | Compositor | What it is |
 | --- | --- | --- |
@@ -45,7 +47,8 @@ What differs:
 
 ## Hyprland
 
-The default, and the session everything is made on first. Hyprland's Lua config is
+The preselected default in the installer, and the session everything is made on first.
+Hyprland's Lua config is
 `~/.config/hypr/hyprland.lua`; Aequalyn's parts of it sit in `~/.config/hypr/aequalyn/` and
 are replaced by updates, while your own lines go in `~/.config/hypr/aequalyn/user.lua`.
 
@@ -112,6 +115,18 @@ Aequalyn writes from your settings (`aequalyn-labwc-apply`).
 ## Changing the session
 
 At the login screen, pick the entry before you sign in; it is remembered for the next time.
-The installer's `compositor` option (`hyprland`, `niri` or `labwc` in `install.toml`) only
-chooses which one is used when you are signed in automatically. `aequalyn-update` keeps all
-of them up to date together.
+Only the sessions that were installed are listed: the installer installs exactly one
+compositor — the `compositor` option (`hyprland`, `niri` or `labwc` in `install.toml`),
+which is also the session used when you are signed in automatically — and the gaming
+session only when it was chosen too.
+
+To run a different one, install it afterwards instead of reinstalling the system:
+
+```sh
+sudo aequalyn install compositor <hyprland|niri|labwc|gaming>
+```
+
+This adds that compositor's packages and login entry; for a daily compositor it also makes
+it the autologin session. The gaming session runs on Hyprland, so installing it brings the
+Hyprland packages along too. Every runner's configs and shell are already on the system, so
+nothing else is needed, and `aequalyn-update` keeps whatever is installed up to date.
