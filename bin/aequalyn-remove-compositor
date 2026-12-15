@@ -5,14 +5,15 @@
 #   sudo aequalyn remove compositor <hyprland|niri|labwc|gaming>
 #
 # Uninstalls that runner's packages (except ones still needed by the
-# sessions that stay), removes its login entry, and -- for a daily runner
-# that autologin pointed at -- repoints autologin at the next daily one.
-# The session's configs and shell in the user's home are kept, so pulling
-# it again later reuses them.
+# sessions that stay) and removes its login entry. The session's configs
+# and shell in the user's home are kept, so pulling it again later reuses
+# them.
 #
 # Safety, by construction:
-#   - the compositor(s) the ISO installer put in ($BASE_FILE) can never be
-#     removed, nor the packages they need;
+#   - the session autologin boots into can never be removed;
+#   - the compositor(s) the ISO installer put in ($BASE_FILE) can be
+#     removed only once autologin boots into another installed one --
+#     protection then transfers to that boot compositor;
 #   - the last daily compositor left can never be removed;
 #   - removing the gaming session also removes Hyprland again when it was
 #     only installed for gaming (not a daily compositor of this system).
@@ -159,13 +160,30 @@ if [[ "$NAME" == "gaming" ]]; then
     exit 0
 fi
 
-# A daily compositor.
-if in_list "$BASE" "$NAME"; then
-    err "$NAME was installed by the ISO installer and can never be removed"
-    err "(base compositors: $BASE -- remove the others, or reinstall to change the base)"
+# A daily compositor. The session autologin boots into can never be
+# removed. An ISO-installed (base) compositor can be removed only once
+# autologin boots into another installed one -- protection then transfers
+# to that boot compositor (recorded in $BASE_FILE below). With no
+# autologin config, protection transfers to the first remaining one.
+REMAINING=$(normalize $(for c in $DAILY; do [[ "$c" != "$NAME" ]] && echo "$c"; done))
+AUTO=$(autologin_daily)
+if [[ -n "$AUTO" && "$AUTO" == "$NAME" ]]; then
+    err "$NAME is the session autologin boots into; boot into another installed compositor first"
+    err "(pull one with: sudo aequalyn install compositor <name> -- it becomes the boot session)"
     exit 1
 fi
-REMAINING=$(normalize $(for c in $DAILY; do [[ "$c" != "$NAME" ]] && echo "$c"; done))
+TRANSFER=""
+if in_list "$BASE" "$NAME"; then
+    if [[ -n "$AUTO" ]] && in_list "$REMAINING" "$AUTO"; then
+        TRANSFER=$AUTO
+    elif [[ -n "$REMAINING" ]]; then
+        TRANSFER=$(echo $REMAINING | awk '{print $1}')
+    else
+        err "$NAME was installed by the ISO installer and can never be removed"
+        err "(base compositors: $BASE -- remove the others, or reinstall to change the base)"
+        exit 1
+    fi
+fi
 if [[ -z "$REMAINING" ]]; then
     err "$NAME is the last daily compositor left; a system must keep at least one"
     exit 1
@@ -182,10 +200,8 @@ REMOVE_PKGS=($(subtract $(list_pkgs compositor-$NAME)))
 pacman_remove "${REMOVE_PKGS[@]}"
 remove_entry "$(entry_for $NAME)"
 write_state "$DAILY_FILE" "$REMAINING"
-# Autologin pointed at the removed runner: repoint at the next daily one.
-if [[ -f "$AUTOLOGIN_CONF" ]] && grep -q "^Session=$(entry_for $NAME)$" "$AUTOLOGIN_CONF"; then
-    primary=$(echo $REMAINING | awk '{print $1}')
-    sed -i "s|^Session=.*|Session=$(entry_for $primary)|" "$AUTOLOGIN_CONF"
-    say "autologin now boots into $primary"
+if [[ -n "$TRANSFER" ]]; then
+    write_state "$BASE_FILE" "$TRANSFER"
+    say "$TRANSFER is now the protected base compositor"
 fi
 say "$NAME removed; $REMAINING remains (its configs in your home were kept)"

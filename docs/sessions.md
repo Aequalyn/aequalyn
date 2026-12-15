@@ -129,4 +129,7 @@ sudo aequalyn install compositor <hyprland|niri|labwc|gaming>
 This adds that compositor's packages and login entry; for a daily compositor it also makes
 it the autologin session. The gaming session runs on Hyprland, so installing it brings the
 Hyprland packages along too. Its configs and shell are staged into your home by the same
-command, and `aequalyn-update` keeps whatever is installed up to date.
+command, and `aequalyn-update` keeps whatever is installed up to date. Removing one again
+works the same way with `sudo aequalyn remove compositor <hyprland|niri|labwc|gaming>`,
+except the boot session and the last daily one can never be removed, and the ISO-installed
+one only once another compositor is the boot session (protection then transfers to it).
