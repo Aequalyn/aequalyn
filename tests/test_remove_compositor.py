@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""python3 tests/test_remove_compositor.py -- aequalyn remove compositor: packages and
+greeter entries go, shared packages of remaining sessions stay, the ISO compositor and
+the last daily one can never be removed, and removing gaming takes Hyprland with it
+only when Hyprland is not a daily compositor of this system."""
+import os, pathlib, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+fails = 0
+
+
+def ok(cond, what):
+    global fails
+    if not cond:
+        fails += 1
+        print("FAIL", what)
+
+
+def run(name, have=(), base=None, daily=None, autologin="aequalyn", entries=()):
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        (t / "bin").mkdir()
+        (t / "aq/packages").mkdir(parents=True)
+        (t / "aq/packages/compositor-hyprland.packages").write_text("hyprland\nportal-hyprland\n")
+        (t / "aq/packages/compositor-niri.packages").write_text("niri\nswayidle\nxwayland-satellite\n")
+        (t / "aq/packages/compositor-labwc.packages").write_text("labwc\nlibinput\nswayidle\nwtype\n")
+        (t / "aq/packages/gaming-session.packages").write_text("gamescope\npython-evdev\nwtype\n")
+        (t / "have").write_text("".join(p + "\n" for p in have))
+        (t / "removed").write_text("")
+        if base is not None:
+            (t / "base").write_text(base + "\n")
+        if daily is not None:
+            (t / "daily").write_text(daily + "\n")
+        if autologin:
+            (t / "autologin.conf").write_text(f"[Autologin]\nUser=u\nSession={autologin}\nRelogin=false\n")
+        for e in entries:
+            d = t / "sessions"; d.mkdir(exist_ok=True)
+            (d / f"{e}.desktop").write_text("[Desktop Entry]\n")
+            ed = t / "etc-sessions"; ed.mkdir(exist_ok=True)
+            (ed / f"{e}.desktop").write_text("[Desktop Entry]\n")
+        (t / "udev").mkdir(exist_ok=True)
+        (t / "udev/71-aequalyn-pad.rules").write_text("# pad\n")
+        stub = f'''echo "$*" >> {t}/calls
+case "$1" in
+  -Qq) grep -qx -- "$2" {t}/have ;;
+  -Qg) exit 1 ;;
+  -Rns|-R)
+    shift; for p in "$@"; do case "$p" in --*) ;; *) echo "$p" >> {t}/removed; sed -i "/^$p$/d" {t}/have ;; esac; done ;;
+esac'''
+        for k, v in (("pacman", stub), ("sleep", "exit 0")):
+            (t / "bin" / k).write_text("#!/bin/bash\n" + v + "\n")
+            (t / "bin" / k).chmod(0o755)
+        r = subprocess.run(["unshare", "-r", "bash", str(ROOT / "bin/aequalyn-remove-compositor"), name],
+                           capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, PATH=f"{t}/bin:/usr/bin",
+                                    AEQUALYN_ROOT=str(t / "aq"),
+                                    AEQUALYN_BASE_COMPOSITORS=str(t / "base"),
+                                    AEQUALYN_DAILY_COMPOSITORS=str(t / "daily"),
+                                    AEQUALYN_SESSIONS_DIR=str(t / "sessions"),
+                                    AEQUALYN_ETC_SESSIONS_DIR=str(t / "etc-sessions"),
+                                    AEQUALYN_UDEV_DIR=str(t / "udev"),
+                                    AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf")))
+        removed = set((t / "removed").read_text().split())
+        sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
+        auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else ""
+        daily_after = (t / "daily").read_text().strip() if (t / "daily").exists() else None
+        return r.returncode, removed, sess, auto, daily_after, r.stdout + r.stderr
+
+
+# pulled niri on a hyprland base: removable, entry gone, autologin stays hyprland
+rc, rem, sess, auto, daily, out = run("niri", have=("hyprland", "niri", "xwayland-satellite", "swayidle"),
+                                     base="hyprland", daily="hyprland niri", entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 0 and {"niri", "xwayland-satellite", "swayidle"} <= rem,
+   "remove pulled niri: its packages go (nothing remaining needs swayidle)")
+ok(sess == {"aequalyn.desktop"} and daily == "hyprland" and "Session=aequalyn\n" in auto,
+   "remove pulled niri: entry gone, daily shrinks, autologin unchanged")
+
+# the ISO compositor can never be removed
+rc, rem, sess, auto, daily, out = run("hyprland", have=("hyprland", "niri"), base="hyprland",
+                                      daily="hyprland niri", entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 1 and not rem and sess == {"aequalyn.desktop", "aequalyn-niri.desktop"},
+   "remove the ISO compositor: refused, nothing touched")
+
+# the last daily one can never be removed either (even a pulled one on a system
+# whose ISO compositor is somehow already gone -- belt and braces)
+rc, rem, sess, auto, daily, out = run("niri", have=("niri",), base="niri", daily="niri",
+                                      autologin="aequalyn-niri", entries=("aequalyn-niri",))
+ok(rc == 1 and not rem, "remove the only daily compositor: refused")
+
+# removing the autologin daily (a pulled one) repoints autologin at what remains
+rc, rem, sess, auto, daily, out = run("niri", have=("hyprland", "niri"), base="hyprland",
+                                      daily="hyprland niri", autologin="aequalyn-niri",
+                                      entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 0 and "Session=aequalyn\n" in auto and daily == "hyprland",
+   "remove the autologin runner: autologin repoints at the remaining daily")
+
+# shared packages of a remaining session stay: swayidle is in both lists
+rc, rem, sess, auto, daily, out = run("niri", have=("niri", "labwc", "swayidle", "libinput"), base="labwc",
+                                      daily="niri labwc", autologin="aequalyn-labwc",
+                                      entries=("aequalyn-niri", "aequalyn-labwc"))
+ok(rc == 0 and "niri" in rem and "swayidle" not in rem and "libinput" not in rem,
+   "remove niri with labwc staying: shared swayidle/libinput are kept")
+
+# gaming on a niri base (hyprland present only for gaming): removing gaming takes hyprland
+rc, rem, sess, auto, daily, out = run("gaming", have=("niri", "hyprland", "portal-hyprland", "gamescope", "python-evdev", "wtype"),
+                                      base="niri", daily="niri", autologin="aequalyn-niri",
+                                      entries=("aequalyn-niri", "aequalyn-gaming", "aequalyn"))
+ok(rc == 0 and {"gamescope", "python-evdev", "hyprland", "portal-hyprland"} <= rem
+   and sess == {"aequalyn-niri.desktop"} and daily == "niri",
+   "remove gaming (niri base): gaming + hyprland packages and entries go, niri stays")
+
+# gaming on a hyprland base: hyprland stays
+rc, rem, sess, auto, daily, out = run("gaming", have=("hyprland", "gamescope", "python-evdev"),
+                                      base="hyprland", daily="hyprland", entries=("aequalyn", "aequalyn-gaming"))
+ok(rc == 0 and {"gamescope", "python-evdev"} <= rem and "hyprland" not in rem
+   and sess == {"aequalyn.desktop"},
+   "remove gaming (hyprland base): only gaming packages go")
+
+# gaming on labwc base: wtype (shared with labwc) stays
+rc, rem, sess, auto, daily, out = run("gaming", have=("labwc", "wtype", "gamescope"), base="labwc",
+                                      daily="labwc", autologin="aequalyn-labwc",
+                                      entries=("aequalyn-labwc", "aequalyn-gaming"))
+ok(rc == 0 and "gamescope" in rem and "wtype" not in rem and "labwc" not in rem,
+   "remove gaming (labwc base): shared wtype and labwc stay")
+
+# not-installed and invalid names
+ok(run("gaming", have=("niri",), base="niri", daily="niri")[0] == 1, "remove gaming when not installed: refused")
+ok(run("wayland")[0] == 2 and run("")[0] == 2, "an unknown compositor name is a usage error")
+
+# no state files (pre-record install): autologin hyprland derives the base;
+# niri (also installed) is removable, hyprland is not
+rc, rem, sess, auto, daily, out = run("niri", have=("hyprland", "niri"), entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 0 and "niri" in rem, "no state files: derived base (autologin) protected, the other removable")
+rc, rem, sess, auto, daily, out = run("hyprland", have=("hyprland", "niri"), entries=("aequalyn", "aequalyn-niri"))
+ok(rc == 1 and not rem, "no state files: the autologin compositor cannot be removed")
+
+print("remove compositor:", fails, "failures")
+sys.exit(1 if fails else 0)

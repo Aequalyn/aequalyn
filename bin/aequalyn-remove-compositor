@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# aequalyn-remove-compositor -- remove a compositor (or the gaming session)
+# pulled after install:
+#
+#   sudo aequalyn remove compositor <hyprland|niri|labwc|gaming>
+#
+# Uninstalls that runner's packages (except ones still needed by the
+# sessions that stay), removes its login entry, and -- for a daily runner
+# that autologin pointed at -- repoints autologin at the next daily one.
+# The session's configs and shell in the user's home are kept, so pulling
+# it again later reuses them.
+#
+# Safety, by construction:
+#   - the compositor(s) the ISO installer put in ($BASE_FILE) can never be
+#     removed, nor the packages they need;
+#   - the last daily compositor left can never be removed;
+#   - removing the gaming session also removes Hyprland again when it was
+#     only installed for gaming (not a daily compositor of this system).
+# AEQUALYN_ROOT, AEQUALYN_BASE_COMPOSITORS, AEQUALYN_DAILY_COMPOSITORS,
+# AEQUALYN_SESSIONS_DIR, AEQUALYN_ETC_SESSIONS_DIR, AEQUALYN_UDEV_DIR and
+# AEQUALYN_AUTOLOGIN_CONF point elsewhere, for testing.
+set -euo pipefail
+umask 022
+
+ROOT=${AEQUALYN_ROOT:-/usr/share/aequalyn}
+BASE_FILE=${AEQUALYN_BASE_COMPOSITORS:-/etc/aequalyn/base-compositors}
+DAILY_FILE=${AEQUALYN_DAILY_COMPOSITORS:-/etc/aequalyn/daily-compositors}
+SESSIONS_DIR=${AEQUALYN_SESSIONS_DIR:-/usr/share/wayland-sessions}
+ETC_SESSIONS_DIR=${AEQUALYN_ETC_SESSIONS_DIR:-/etc/wayland-sessions}
+UDEV_DIR=${AEQUALYN_UDEV_DIR:-/etc/udev/rules.d}
+AUTOLOGIN_CONF=${AEQUALYN_AUTOLOGIN_CONF:-/etc/sddm.conf.d/aequalyn-autologin.conf}
+say() { printf '[aequalyn-remove-compositor] %s\n' "$*"; }
+err() { printf '[aequalyn-remove-compositor] %s\n' "$*" >&2; }
+
+NAME=${1:-}
+case "$NAME" in
+    hyprland|niri|labwc|gaming) ;;
+    *) err "usage: sudo aequalyn remove compositor <hyprland|niri|labwc|gaming>"; exit 2 ;;
+esac
+[[ $EUID -eq 0 ]] || { err "needs root (sudo aequalyn remove compositor $NAME)"; exit 1; }
+
+list_pkgs() { sed -e 's/#.*//' -e 's/[[:space:]]//g' "$ROOT/packages/$1.packages" 2>/dev/null | grep -v '^$' || true; }
+pkg_in() { pacman -Qq "$1" >/dev/null 2>&1; }
+gaming_installed() { pkg_in gamescope || [[ -f "$SESSIONS_DIR/aequalyn-gaming.desktop" ]]; }
+autologin_daily() {
+    local s
+    s=$(sed -n 's/^Session=//p' "$AUTOLOGIN_CONF" 2>/dev/null | head -n1 || true)
+    case "$s" in
+        aequalyn) echo hyprland ;;
+        aequalyn-niri) echo niri ;;
+        aequalyn-labwc) echo labwc ;;
+    esac
+}
+# The daily runners actually installed, derived from packages when no state
+# file exists yet. Hyprland present only for gaming (autologin is another
+# runner and the gaming session is installed) does not count as daily.
+installed_daily() {
+    local auto c out=""
+    auto=$(autologin_daily)
+    for c in hyprland niri labwc; do
+        pkg_in "$c" || continue
+        if [[ "$c" == "hyprland" && "$auto" != "hyprland" ]] && gaming_installed; then continue; fi
+        out+="$c "
+    done
+    echo "${out% }"
+}
+normalize() { # <words...> -> deduped hyprland niri labwc order, both expands
+    local sel=() c out=""
+    for c in "$@"; do
+        case "$c" in
+            both) sel+=(hyprland niri labwc) ;;
+            hyprland|niri|labwc) sel+=("$c") ;;
+        esac
+    done
+    for c in hyprland niri labwc; do
+        case " ${sel[*]} " in *" $c "*) out+="$c " ;; esac
+    done
+    echo "${out% }"
+}
+write_state() { # <file> <words normalized>
+    mkdir -p "$(dirname "$1")"
+    printf '%s\n' "$2" > "$1"
+    chmod 644 "$1" 2>/dev/null || true
+}
+# Prime the state files on first use (installs predating them): the ISO
+# compositor is the one autologin boots into (or the first installed).
+prime_state() {
+    if [[ ! -f "$BASE_FILE" ]]; then
+        local auto
+        auto=$(autologin_daily)
+        [[ -n "$auto" ]] || auto=$(installed_daily | awk '{print $1}')
+        write_state "$BASE_FILE" "$(normalize "${auto:-hyprland}")"
+        say "recorded the ISO compositor as ${auto:-hyprland} (no record existed)"
+    fi
+    if [[ ! -f "$DAILY_FILE" ]]; then
+        write_state "$DAILY_FILE" "$(normalize $(installed_daily))"
+    fi
+}
+prime_state
+BASE=$(normalize $(cat "$BASE_FILE" 2>/dev/null))
+DAILY=$(normalize $(cat "$DAILY_FILE" 2>/dev/null))
+[[ -n "$BASE" ]] || BASE=$DAILY
+[[ -n "$DAILY" ]] || DAILY=$BASE
+in_list() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac; }
+
+entry_for() {
+    case "$1" in
+        hyprland) echo aequalyn ;;
+        niri)     echo aequalyn-niri ;;
+        labwc)    echo aequalyn-labwc ;;
+        gaming)   echo aequalyn-gaming ;;
+    esac
+}
+remove_entry() {
+    rm -f "$SESSIONS_DIR/$1.desktop"
+    [[ "$1" == "aequalyn-labwc" ]] && rm -f "$ETC_SESSIONS_DIR/$1.desktop"
+    return 0
+}
+pacman_remove() { # <pkgs...> -- only the ones still installed; per-package fallback
+    (($#)) || return 0
+    local present=() p
+    for p in "$@"; do pkg_in "$p" && present+=("$p"); done
+    (( ${#present[@]} )) || return 0
+    for _ in {1..120}; do [[ -e /var/lib/pacman/db.lck ]] || break; sleep 5; done
+    say "removing: ${present[*]}"
+    if ! pacman -Rns --noconfirm "${present[@]}"; then
+        say "not all at once: one by one (a package still needed by a remaining session stays)"
+        for p in "${present[@]}"; do
+            pacman -Rns --noconfirm "$p" >/dev/null 2>&1 || say "kept (still needed): $p"
+        done
+    fi
+}
+subtract() { # <all words...> -- prints those not in $KEEP_SET (whitespace-normalized)
+    local keep=" $(echo $KEEP_SET) "
+    for p in "$@"; do case "$keep" in *" $p "*) ;; *) echo "$p" ;; esac; done
+}
+
+if [[ "$NAME" == "gaming" ]]; then
+    gaming_installed || { err "the gaming session is not installed"; exit 1; }
+    KEEP_SET=""
+    for c in $DAILY; do KEEP_SET+=" $(list_pkgs compositor-$c)"; done
+    REMOVE_PKGS=($(subtract $(list_pkgs gaming-session)))
+    HYPR_REMOVED=false
+    if ! in_list "$DAILY" hyprland; then
+        # Hyprland was only here for gaming: it goes with the session.
+        KEEP_SET+=" $(list_pkgs gaming-session)"
+        REMOVE_PKGS+=($(subtract $(list_pkgs compositor-hyprland)))
+        HYPR_REMOVED=true
+    fi
+    pacman_remove "${REMOVE_PKGS[@]}"
+    remove_entry aequalyn-gaming
+    rm -f "$UDEV_DIR/71-aequalyn-pad.rules"
+    if [[ $HYPR_REMOVED == "true" ]]; then
+        remove_entry aequalyn
+        say "gaming session and the Hyprland it brought removed; $DAILY remains"
+    else
+        say "gaming session removed; $DAILY remains"
+    fi
+    exit 0
+fi
+
+# A daily compositor.
+if in_list "$BASE" "$NAME"; then
+    err "$NAME was installed by the ISO installer and can never be removed"
+    err "(base compositors: $BASE -- remove the others, or reinstall to change the base)"
+    exit 1
+fi
+REMAINING=$(normalize $(for c in $DAILY; do [[ "$c" != "$NAME" ]] && echo "$c"; done))
+if [[ -z "$REMAINING" ]]; then
+    err "$NAME is the last daily compositor left; a system must keep at least one"
+    exit 1
+fi
+if ! in_list "$DAILY" "$NAME" && ! pkg_in "$NAME"; then
+    err "$NAME is not installed"
+    exit 1
+fi
+KEEP_SET=""
+for c in $REMAINING; do KEEP_SET+=" $(list_pkgs compositor-$c)"; done
+# The gaming session runs on Hyprland: while it stays, Hyprland's packages stay.
+if gaming_installed; then KEEP_SET+=" $(list_pkgs compositor-hyprland) $(list_pkgs gaming-session)"; fi
+REMOVE_PKGS=($(subtract $(list_pkgs compositor-$NAME)))
+pacman_remove "${REMOVE_PKGS[@]}"
+remove_entry "$(entry_for $NAME)"
+write_state "$DAILY_FILE" "$REMAINING"
+# Autologin pointed at the removed runner: repoint at the next daily one.
+if [[ -f "$AUTOLOGIN_CONF" ]] && grep -q "^Session=$(entry_for $NAME)$" "$AUTOLOGIN_CONF"; then
+    primary=$(echo $REMAINING | awk '{print $1}')
+    sed -i "s|^Session=.*|Session=$(entry_for $primary)|" "$AUTOLOGIN_CONF"
+    say "autologin now boots into $primary"
+fi
+say "$NAME removed; $REMAINING remains (its configs in your home were kept)"

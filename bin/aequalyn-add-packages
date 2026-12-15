@@ -22,8 +22,68 @@ SESSIONS_DIR=${AEQUALYN_SESSIONS_DIR:-/usr/share/wayland-sessions}
 ETC_SESSIONS_DIR=${AEQUALYN_ETC_SESSIONS_DIR:-/etc/wayland-sessions}
 UDEV_DIR=${AEQUALYN_UDEV_DIR:-/etc/udev/rules.d}
 AUTOLOGIN_CONF=${AEQUALYN_AUTOLOGIN_CONF:-/etc/sddm.conf.d/aequalyn-autologin.conf}
+BASE_FILE=${AEQUALYN_BASE_COMPOSITORS:-/etc/aequalyn/base-compositors}
+DAILY_FILE=${AEQUALYN_DAILY_COMPOSITORS:-/etc/aequalyn/daily-compositors}
 COMPOSITOR_PULL=""
 say() { printf '[aequalyn-add-packages] %s\n' "$*"; }
+
+# Which daily compositors are installed, and which of those came from the
+# ISO (never removable -- see aequalyn-remove-compositor). The installer
+# writes both at install time; prime them here on older installs from the
+# autologin session and the installed packages.
+normalize() {
+    local sel=() c out=""
+    for c in "$@"; do
+        case "$c" in
+            both)                sel+=(hyprland niri labwc) ;;
+            hyprland|niri|labwc) sel+=("$c") ;;
+        esac
+    done
+    for c in hyprland niri labwc; do
+        case " ${sel[*]} " in *" $c "*) out+="$c " ;; esac
+    done
+    echo "${out% }"
+}
+autologin_daily() {
+    local s
+    s=$(sed -n 's/^Session=//p' "$AUTOLOGIN_CONF" 2>/dev/null | head -n1 || true)
+    case "$s" in
+        aequalyn) echo hyprland ;;
+        aequalyn-niri) echo niri ;;
+        aequalyn-labwc) echo labwc ;;
+    esac
+}
+installed_daily() {
+    local auto c out=""
+    auto=$(autologin_daily)
+    for c in hyprland niri labwc; do
+        pacman -Qq "$c" >/dev/null 2>&1 || continue
+        if [[ "$c" == "hyprland" && "$auto" != "hyprland" ]] \
+           && { pacman -Qq gamescope >/dev/null 2>&1 || [[ -f "$SESSIONS_DIR/aequalyn-gaming.desktop" ]]; }; then
+            continue
+        fi
+        out+="$c "
+    done
+    echo "${out% }"
+}
+write_state() {
+    mkdir -p "$(dirname "$1")"
+    printf '%s\n' "$2" > "$1"
+    chmod 644 "$1" 2>/dev/null || true
+}
+prime_base() {
+    [[ -f "$BASE_FILE" ]] && return 0
+    local auto
+    auto=$(autologin_daily)
+    [[ -n "$auto" ]] || auto=$(installed_daily | awk '{print $1}')
+    write_state "$BASE_FILE" "$(normalize "${auto:-hyprland}")"
+}
+record_daily() {
+    [[ "$COMPOSITOR_PULL" == "gaming" ]] && return 0
+    local cur
+    cur=$(normalize $(cat "$DAILY_FILE" 2>/dev/null) $(installed_daily))
+    write_state "$DAILY_FILE" "$cur"
+}
 
 # Stage the pulled session's home trees (shell variant, compositor config,
 # gaming config) into the user's ~/.config via install.sh limited to that
@@ -50,7 +110,9 @@ stage_compositor_home() {
 # with a pulled compositor, installed only once its packages really landed.
 finish_compositor_pull() {
     local entry="" sess=""
+    prime_base || true
     stage_compositor_home
+    record_daily || true
     case "$COMPOSITOR_PULL" in
         gaming)
             entry=aequalyn-gaming

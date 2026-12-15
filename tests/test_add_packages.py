@@ -53,7 +53,8 @@ esac'''}
         r = subprocess.run(["unshare", "-r", "bash", str(ROOT / "bin/aequalyn-add-packages"), *args], capture_output=True, text=True, timeout=60,
                            env=dict(os.environ, PATH=f"{t}/bin:/usr/bin", AEQUALYN_PENDING=str(t / "pending"), AEQUALYN_ROOT=str(t / "aq"),
                                     AEQUALYN_SESSIONS_DIR=str(t / "sessions"), AEQUALYN_ETC_SESSIONS_DIR=str(t / "etc-sessions"),
-                                    AEQUALYN_UDEV_DIR=str(t / "udev"), AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf")))
+                                    AEQUALYN_UDEV_DIR=str(t / "udev"), AEQUALYN_AUTOLOGIN_CONF=str(t / "autologin.conf"),
+                                    AEQUALYN_BASE_COMPOSITORS=str(t / "base-compositors"), AEQUALYN_DAILY_COMPOSITORS=str(t / "daily-compositors")))
         left = (t / "pending").read_text().split() if (t / "pending").exists() else None
         sess = {p.name for p in (t / "sessions").glob("*.desktop")} if (t / "sessions").exists() else set()
         auto = (t / "autologin.conf").read_text() if (t / "autologin.conf").exists() else None

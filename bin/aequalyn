@@ -9,6 +9,10 @@
 #                                  pull a runner (or the gaming session) the
 #                                  installer did not install; bare
 #                                  `aequalyn install` opens the installer
+#   aequalyn remove compositor <hyprland|niri|labwc|gaming>
+#                                  remove one again (never the compositor
+#                                  the ISO installed, never the last daily
+#                                  one left)
 #   aequalyn                       list the available commands
 set -euo pipefail
 
@@ -17,6 +21,7 @@ if [[ $# -eq 0 || "$1" == "-h" || "$1" == "--help" ]]; then
     compgen -c aequalyn- | sort -u | sed 's/^aequalyn-/  /'
     printf '  atelier\n'
     printf '  install compositor <hyprland|niri|labwc|gaming>\n'
+    printf '  remove compositor <hyprland|niri|labwc|gaming>\n'
     exit 0
 fi
 
@@ -27,6 +32,10 @@ fi
 if [[ "$sub" == "install" && "${1:-}" == "compositor" ]]; then
     shift
     exec aequalyn-add-packages --compositor "${1:-}"
+fi
+if [[ "$sub" == "remove" && "${1:-}" == "compositor" ]]; then
+    shift
+    exec aequalyn-remove-compositor "${1:-}"
 fi
 command -v "aequalyn-$sub" >/dev/null 2>&1 || { printf 'aequalyn: unknown command: %s\n' "$sub" >&2; exit 1; }
 exec "aequalyn-$sub" "$@"
