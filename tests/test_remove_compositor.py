@@ -269,5 +269,13 @@ rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, share
     current="gaming", entries=("aequalyn", "aequalyn-gaming"))
 ok(rc == 1 and not rem, "sitting in gaming: removing gaming refused")
 
+# never gaming-only, never nothing: with no daily compositor installed,
+# gaming removal refuses too (it would take the Hyprland it runs on with it)
+rc, rem, sess, auto, daily, out, base_after, home_files, backups, members, shared = run(
+    "gaming", have=("hyprland", "gamescope"), base="", daily="",
+    entries=("aequalyn-gaming",))
+ok(rc == 1 and not rem and sess == {"aequalyn-gaming.desktop"},
+   "no daily installed: removing gaming refused (never left with nothing)")
+
 print("remove compositor:", fails, "failures")
 sys.exit(1 if fails else 0)

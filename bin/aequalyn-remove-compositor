@@ -246,6 +246,10 @@ if [[ "$NAME" == "gaming" ]]; then
         exit 1
     fi
     gaming_installed || { err "the gaming session is not installed"; exit 1; }
+    if [[ -z "$DAILY" ]]; then
+        err "no daily compositor is installed; install one first (sudo aequalyn install compositor <name>)"
+        exit 1
+    fi
     KEEP_SET=""
     for c in $DAILY; do KEEP_SET+=" $(list_pkgs compositor-$c)"; done
     REMOVE_PKGS=($(subtract $(list_pkgs gaming-session)))
