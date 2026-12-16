@@ -106,6 +106,7 @@
     "animationsEnabled": true,
     "layout": "dwindle",
     "naturalScroll": true,
+    "tapToClick": true,
     "kbLayout": "us",
     "followMouse": 1,
     "sensitivity": 0

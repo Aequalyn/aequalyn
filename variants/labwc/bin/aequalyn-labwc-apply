@@ -54,6 +54,7 @@ border = num("borderSize", "borderSize", 2, 0, 20)
 rounding = num("rounding", "rounding", 12, 0, 64)
 kb_layout = str(get("kbLayout", "kbLayout", "us"))
 natural = boolean("naturalScroll", "naturalScroll", True)
+tap = boolean("tapToClick", "tapToClick", True)
 
 term = os.environ.get("XDG_TERMINAL", "kitty")
 files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
@@ -267,6 +268,12 @@ lines = [
     '  <keyboard>',
     keybinds_xml,
     '  </keyboard>',
+    '  <libinput>',
+    '    <device category="touchpad">',
+    f'      <naturalScroll>{"yes" if natural else "no"}</naturalScroll>',
+    f'      <tap>{"yes" if tap else "no"}</tap>',
+    '    </device>',
+    '  </libinput>',
     '  <windowRules />',
     '</labwc_config>',
 ]

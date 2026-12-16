@@ -19,20 +19,26 @@ try:
     # never the running compositor: the tool asks it to reload its config
     assert "NIRI_SOCKET" not in env
 
-    # 1. The session start seeds both files (the lines of its niri branch).
+    # 1. The session start seeds the files (the lines of its niri branch).
     src = (ROOT / "bin/aequalyn-session-start").read_text()
-    m = re.search(r'^[ \t]*NIRI_GEN=.*?> "\$NIRI_GEN/cursor\.kdl"', src, re.M | re.S)
+    m = re.search(r'^[ \t]*NIRI_GEN=.*?> "\$NIRI_GEN/input\.kdl"', src, re.M | re.S)
     assert m, "aequalyn-session-start no longer seeds the niri include files"
     seed = ["bash", "-c", 'set -uo pipefail\nXDG_CONFIG_HOME="$1"\n' + m.group(0), "bash", str(d)]
     subprocess.run(seed, check=True)
-    user_keys, cursor = gen / "user-keys.kdl", gen / "cursor.kdl"
-    assert user_keys.exists() and cursor.exists(), "the include files were not seeded"
+    user_keys, cursor, inp = gen / "user-keys.kdl", gen / "cursor.kdl", gen / "input.kdl"
+    assert user_keys.exists() and cursor.exists() and inp.exists(), "the include files were not seeded"
     seeded = cursor.read_text()
     assert re.search(r"cursor\s*\{\s*\}", seeded), "cursor.kdl is not an empty cursor block: " + seeded
+    seeded_input = inp.read_text()
+    assert re.search(r"^\s+tap\s*$", seeded_input, re.M) \
+        and re.search(r"^\s+natural-scroll\s*$", seeded_input, re.M), \
+        "input.kdl is not seeded with tap and natural-scroll: " + seeded_input
     # a file that is there is the person's: seeding leaves it alone
     user_keys.write_text('// mine\nbinds { Mod+T spawn-sh "kitty"; }\n')
+    inp.write_text('// mine\ninput {\n    touchpad {\n    }\n}\n')
     subprocess.run(seed, check=True)
     assert user_keys.read_text() == '// mine\nbinds { Mod+T spawn-sh "kitty"; }\n', "user-keys.kdl was overwritten"
+    assert inp.read_text() == '// mine\ninput {\n    touchpad {\n    }\n}\n', "input.kdl was overwritten"
 
     # 2. aequalyn-niri-cursor: nothing set is an empty block, not a deleted file.
     def apply(*args):
@@ -56,6 +62,40 @@ try:
     assert apply("--hide-after", "0").stdout.strip() == "ok"
     assert cursor.exists() and re.search(r"cursor\s*\{\s*\}", cursor.read_text()), cursor.read_text()
 
+    # 2b. aequalyn-niri-apply writes input.kdl from the Input settings: taps and
+    # natural scrolling are on by default and follow the settings when turned off.
+    import json as _json
+    NIRI_APPLY = ROOT / "variants/niri/bin/aequalyn-niri-apply"
+    aequalyn_dir = d / "aequalyn"
+    aequalyn_dir.mkdir(parents=True, exist_ok=True)
+
+    def write_settings(niri_settings):
+        (aequalyn_dir / "settings.json").write_text(_json.dumps({"niri": niri_settings}))
+
+    def run_apply():
+        return subprocess.run([str(NIRI_APPLY)], env=env, capture_output=True, text=True)
+
+    write_settings({})
+    r = run_apply()
+    assert r.returncode == 0, r.stderr
+    text = inp.read_text()
+    assert re.search(r"^\s+tap\s*$", text, re.M) \
+        and re.search(r"^\s+natural-scroll\s*$", text, re.M), "default input.kdl: " + text
+    write_settings({"tapToClick": False, "naturalScroll": False})
+    r = run_apply()
+    assert r.returncode == 0, r.stderr
+    text = inp.read_text()
+    assert not re.search(r"^\s+tap\s*$", text, re.M) \
+        and not re.search(r"^\s+natural-scroll\s*$", text, re.M), "turned-off input.kdl: " + text
+    assert re.search(r"input\s*\{\s*touchpad\s*\{\s*\}\s*\}", text), "empty touchpad block: " + text
+    write_settings({"tapToClick": True, "naturalScroll": False})
+    r = run_apply()
+    assert r.returncode == 0, r.stderr
+    text = inp.read_text()
+    assert re.search(r"^\s+tap\s*$", text, re.M) \
+        and not re.search(r"^\s+natural-scroll\s*$", text, re.M), "tap-only input.kdl: " + text
+    write_settings({})
+
     # 3. aequalyn-niri-binds: a bind is written as niri loads it (the shape of
     #    keys.kdl), and a line written the old way is put right.
     BINDS = ROOT / "variants/niri/bin/aequalyn-niri-binds"
@@ -77,11 +117,12 @@ try:
     binds("list")
     assert user_keys.read_text() == '// mine\nbinds { Mod+Shift+E quit; }\n', "a line that is not ours was changed"
 
-    # 4. niri itself: a config with both includes loads without a warning.
+    # 4. niri itself: a config with the includes loads without a warning.
     if shutil.which("niri"):
         (d / "niri/config.kdl").write_text(
             'include optional=true "aequalyn/user-keys.kdl"\n'
-            'include optional=true "aequalyn/cursor.kdl"\n')
+            'include optional=true "aequalyn/cursor.kdl"\n'
+            'include optional=true "aequalyn/input.kdl"\n')
         binds("reset")
         binds("add", "Mod+T", "kitty")
         r = subprocess.run(["niri", "validate", "--config", str(d / "niri/config.kdl")],
