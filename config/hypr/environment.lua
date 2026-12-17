@@ -20,6 +20,8 @@ local new_path = USER_BIN .. ":" .. SHARE_BIN
 if #rest > 0 then new_path = new_path .. ":" .. table.concat(rest, ":") end
 if new_path ~= CURRENT_PATH then hl.env("PATH", new_path) end
 
+-- Java knows few window managers by name; under any other its windows stay empty or offset
+hl.env("_JAVA_AWT_WM_NONREPARENTING", "1")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")

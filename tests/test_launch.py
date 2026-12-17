@@ -74,5 +74,37 @@ ok(dry(1.5, ["discord", "--ozone-platform=x11"]) == ["discord", "--ozone-platfor
 ok(dry(1.5, ["kitty"]) == ["kitty"], "other apps above 1 run as they are")
 ok(dry(1, ["discord"]) == ["discord"], "at 1 nothing changes")
 ok(dry(0.75, ["discord"])[:2] == ["discord", "--ozone-platform=x11"], "below 1 an Electron app still goes through XWayland")
+# Java: the JetBrains IDEs (the <ide>-jre packages) the right size at any scale
+import tempfile
+def java(scale, cmd, **env):
+    launch.screen_scale = lambda: scale
+    keep = dict(os.environ)
+    os.environ.update({"AEQUALYN_LAUNCH_DRY_RUN": "1", "WAYLAND_DISPLAY": "wayland-1", "DISPLAY": ":0"})
+    for k in ("HYPRLAND_INSTANCE_SIGNATURE", "_JAVA_OPTIONS", "_JAVA_AWT_WM_NONREPARENTING"):
+        os.environ.pop(k, None)
+    os.environ.update(env)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        launch.main(["--", *cmd])
+    os.environ.clear(); os.environ.update(keep)
+    return json.loads(out.getvalue())
+with tempfile.TemporaryDirectory() as d:
+    ide = pathlib.Path(d, "clion")
+    (ide / "bin").mkdir(parents=True); (ide / "jbr").mkdir()
+    (ide / "product-info.json").write_text("{}")
+    (ide / "bin/clion").write_bytes(b"\x7fELF"); (ide / "bin/clion").chmod(0o755)
+    link = pathlib.Path(d, "start"); link.symlink_to(ide / "bin/clion")
+    hypr = {"HYPRLAND_INSTANCE_SIGNATURE": "x"}
+    r = java(0.75, [str(link)], **hypr)
+    ok("toolkit.name=XToolkit" in r["env"]["_JAVA_OPTIONS"] and "uiScale=-1" in r["env"]["_JAVA_OPTIONS"], "an IDE below 1 on Hyprland is drawn at the screen's own pixels")
+    ok(r["cmd"] == [str(link)] and "QT_SCALE_FACTOR" not in r["env"], "and gets no options for other kinds of app")
+    ok("uiScale=1.3333" in java(0.75, [str(link)])["env"]["_JAVA_OPTIONS"], "on niri and labwc it is drawn larger")
+    r = java(1.5, [str(link)], **hypr)
+    ok("toolkit.name=WLToolkit" in r["env"]["_JAVA_OPTIONS"] and "uiScale=-1" in r["env"]["_JAVA_OPTIONS"], "above 1 it follows the screen on Wayland")
+    ok("_JAVA_OPTIONS" not in java(1, [str(link)], **hypr)["env"], "at 1 its own options stay")
+    ok(java(0.75, [str(link)], _JAVA_OPTIONS="-Xmx1g", **hypr)["env"]["_JAVA_OPTIONS"].startswith("-Xmx1g "), "options you set stay")
+    ok(java(1, ["java", "-jar", "a.jar"])["env"] == {"_JAVA_AWT_WM_NONREPARENTING": "1"}, "any Java app: no waiting for a window frame")
+    r = java(0.75, ["env", "BAMF_DESKTOP_FILE_HINT=/x.desktop", "discord"], **hypr)
+    ok(r["cmd"][:4] == ["env", "BAMF_DESKTOP_FILE_HINT=/x.desktop", "discord", "--ozone-platform=x11"], "a snap started through env gets its options after its own name")
 print("launch:", "ok" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

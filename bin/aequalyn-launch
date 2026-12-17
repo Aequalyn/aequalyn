@@ -16,6 +16,12 @@ programs menu) starts apps through this, and on such a screen it scales the app 
     fill only part of their window), drawn larger on niri and labwc
   - Qt apps: QT_SCALE_FACTOR
   - GTK apps: GDK_DPI_SCALE (their text, which their layout follows)
+  - Java apps: the JetBrains IDEs (CLion, WebStorm, IntelliJ, ... with their own Java, the
+    <ide>-jre packages) through XWayland on Hyprland, which draws it at the screen's own
+    pixels; on niri and labwc on Wayland, drawn larger
+
+Above 1 the JetBrains IDEs run on Wayland and follow the screen's scale; a fixed
+sun.java2d.uiScale in their options, right at one scale only, is left out of it at any other.
 
 Above 1 (1.25, 1.5, 2), Chromium and Electron apps start on Wayland, which draws them sharp at
 any scale: through XWayland, Hyprland and labwc would stretch them, which blurs them. At exactly
@@ -106,6 +112,73 @@ def is_chromium(argv0):
     return bool(re.search(r"\belectron\d*\b|\bchromium\b|\bgoogle-chrome\b|/opt/[\w.-]+/(chrome|vivaldi|brave|opera)\b|app\.asar", text))
 
 
+# ---- Java -------------------------------------------------------------------------
+
+def program(cmd):
+    """where the program is in the command: after `env` and its VAR=value (snaps start so)"""
+    i = 0
+    if os.path.basename(cmd[0]) == "env":
+        i = 1
+        while i < len(cmd) and re.match(r"[A-Za-z_]\w*=", cmd[i]):
+            i += 1
+        if i >= len(cmd) or cmd[i].startswith("-"):
+            return 0
+    return i
+
+
+def java_kind(cmd):
+    """"jetbrains" (their IDEs and Android Studio: their own Java, which can draw on Wayland),
+    "java" (any other Java app), or "" """
+    name = os.path.basename(cmd[0])
+    if name in ("flatpak", "snap"):
+        return "jetbrains" if any(re.match(r"com\.jetbrains\.|com\.google\.AndroidStudio", a) for a in cmd[1:]) else ""
+    if name == "jetbrains-toolbox":
+        return "jetbrains"          # the IDEs it starts inherit its settings
+    path = shutil.which(cmd[0]) or cmd[0]
+    real = os.path.realpath(path)
+    for d in (os.path.dirname(real), os.path.dirname(os.path.dirname(real))):
+        if os.path.isfile(os.path.join(d, "product-info.json")) and os.path.isdir(os.path.join(d, "jbr")):
+            return "jetbrains"
+    if name in ("java", "javaws") or real.startswith("/usr/lib/jvm/") or any(x.endswith(".jar") for x in cmd[1:]):
+        return "java"
+    try:
+        with open(real, "rb") as f:
+            head = f.read(65536)
+    except OSError:
+        return ""
+    if not head.startswith(b"#!"):
+        return ""
+    text = head.decode("utf-8", "replace")
+    m = re.search(r"(/[\w./-]+)/bin/[\w.-]+(?:\.sh)?\b", text)      # a small starter for an IDE elsewhere
+    if m and os.path.isfile(m.group(1) + "/product-info.json") and os.path.isdir(m.group(1) + "/jbr"):
+        return "jetbrains"
+    return "java" if re.search(r"\bjava\b[^\n]*(-jar|-cp|-classpath|\$)|\bJAVA_HOME\b", text) else ""
+
+
+def java_env(env, kind, scale):
+    """the Java settings for this screen. _JAVA_OPTIONS is read last, so it also wins over a
+    scale written down in an IDE's own options, without changing that file"""
+    # Java knows few window managers by name; under any other it waits for a frame that
+    # never comes and the window stays empty or offset
+    env["_JAVA_AWT_WM_NONREPARENTING"] = "1"
+    if 0.995 <= scale <= 1.005 or scale <= 0:
+        return
+    f = round(1.0 / scale, 4)
+    own = "-Dsun.java2d.uiScale=-1"              # no fixed scale: the screen's
+    opts = []
+    if kind == "jetbrains":
+        if scale > 1:
+            opts = ["-Dawt.toolkit.name=WLToolkit", own] if env.get("WAYLAND_DISPLAY") else [own]
+        elif env.get("HYPRLAND_INSTANCE_SIGNATURE") and env.get("DISPLAY"):
+            opts = ["-Dawt.toolkit.name=XToolkit", own]
+        else:
+            opts = ["-Dawt.toolkit.name=WLToolkit", "-Dsun.java2d.uiScale.enabled=true", "-Dsun.java2d.uiScale=%s" % f]
+    elif scale < 1 and not env.get("HYPRLAND_INSTANCE_SIGNATURE") and f >= 1.75:
+        opts = ["-Dsun.java2d.uiScale=%d" % round(f)]      # X11 Java takes whole numbers only
+    if opts:
+        env["_JAVA_OPTIONS"] = " ".join([*filter(None, [env.get("_JAVA_OPTIONS", "")]), *opts])
+
+
 # The official Discord branches: the app-<version> they run from is replaced by
 # Discord's own updater, so the Vencord patch that lets it follow the palette
 # (aequalyn-discord-patch) is re-checked here, at launch, where a fresh
@@ -164,8 +237,14 @@ def main(argv):
         return 2
     env = dict(os.environ)
     scale = screen_scale()
+    # `env VAR=value app` (snaps): the app is what is looked at and given options
+    at = program(cmd)
+    before, cmd = cmd[:at], cmd[at:]
+    java = java_kind(cmd)
     has_ozone = any(a.startswith("--ozone-platform") for a in cmd[1:])
-    if scale > 1.005 and env.get("WAYLAND_DISPLAY") and not has_ozone and (is_browser(cmd[0]) or is_chromium(cmd[0])):
+    if java:
+        java_env(env, java, scale)
+    elif scale > 1.005 and env.get("WAYLAND_DISPLAY") and not has_ozone and (is_browser(cmd[0]) or is_chromium(cmd[0])):
         # Above 1 on Wayland Chromium follows the screen's scale itself and stays sharp
         cmd = [cmd[0], "--ozone-platform=wayland", *cmd[1:]]
     elif 0 < scale < 0.995:
@@ -191,16 +270,17 @@ def main(argv):
         else:
             env["QT_SCALE_FACTOR"] = str(f)
             env["GDK_DPI_SCALE"] = str(f)
+    cmd = before + cmd
     if term:
         cmd = terminal(cmd)
     if os.environ.get("AEQUALYN_LAUNCH_DRY_RUN") == "1":
-        extra = {k: env[k] for k in ("QT_SCALE_FACTOR", "GDK_DPI_SCALE") if env.get(k) != os.environ.get(k)}
+        extra = {k: env[k] for k in ("QT_SCALE_FACTOR", "GDK_DPI_SCALE", "_JAVA_OPTIONS", "_JAVA_AWT_WM_NONREPARENTING") if env.get(k) != os.environ.get(k)}
         print(json.dumps({"scale": scale, "env": extra, "cmd": cmd, "cwd": cwd}))
         return 0
     if cwd and os.path.isdir(cwd):
         os.chdir(cwd)
     # (after the dry-run return above: a dry run never patches and never execs)
-    maybe_patch_discord(cmd[0])
+    maybe_patch_discord(cmd[at])
     try:
         os.execvpe(cmd[0], cmd, env)
     except OSError as e:
