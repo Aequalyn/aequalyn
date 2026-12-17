@@ -18,16 +18,16 @@ The project is split across github.com/Aequalyn:
 - `aequalyn-iso` (archiso profile, live session, build/test scripts)
 - `aequalyn-pkgs` (package lists, profiles, PKGBUILDs, aur-cache)
 - `aequalyn-store` (marketplace plugin, git install pipeline, GitHub Pages catalog)
-- `aequalyn-lockscreens` (SDDM lock screen themes)
+- `aequalyn-lockscreens` (retired: the login screens of others, kept only so older installs can update)
 
 `aequalyn-iso-make` assembles the sibling checkouts into the single tree described below (the layout the installer sees in `/opt/aequalyn`); paths in this file refer to that assembled tree unless noted.
 
 ## Repository layout (core repo)
 
-- `bin/` — 66 installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import-settings`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-app-themes` (Vesktop/Discord/Zed/VS Code fan-out, gated by `themeApps`), `aequalyn-discord-patch` (Vencord-patches the official Discord at launch, re-checked by `aequalyn-launch`), `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-snapshot-manager`/`restore-run`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
+- `bin/` — 72 installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import-settings`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-app-themes` (Vesktop/Discord/Zed/VS Code fan-out, gated by `themeApps`), `aequalyn-discord-patch` (Vencord-patches the official Discord at launch, re-checked by `aequalyn-launch`), `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-snapshot-manager`/`restore-run`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
 - `config/` — templates copied to `~/.config`: Hyprland Lua (`hyprland.lua` + modules), matugen, kitty, foot, fuzzel, qt6ct, btop, fastfetch, gtk-3/4, hyprlock, nautilus-python, quickshell seeds, `aequalyn/settings.json`, `aequalyn/layouts.json`.
-- `docs/` — `architecture.md`, `quickshell-base.md` (stale upstream doc; replace/remove), `floating.md`, layout screenshots.
-- `migrations/` — 16 dated shell migrations (`20261116-2.sh` … `20261122-6.sh`), run as root by `aequalyn-update` in sorted order, recorded in `/var/lib/aequalyn/migrations.done`. Exit `0` done, `3` retry later, other stops update.
+- `docs/` — `architecture.md`, `quickshell-base.md` (stale upstream doc; replace/remove), `floating.md`, `boot.md` (aequalyn-boot: start-up targets and tuning), layout screenshots.
+- `migrations/` — 65 dated shell migrations (`20261116-2.sh` … `20261217-1.sh`), run as root by `aequalyn-update` in sorted order, recorded in `/var/lib/aequalyn/migrations.done`. Exit `0` done, `3` retry later, other stops update.
 - `tests/` — `test_layouts.py`, `test_hypr.py` (needs `lupa`), `test_floating.py` (uses system `lua`).
 - `assets/` — default wallpaper `beach.jpg`, webapp icons, SDDM theme assets.
 - `scripts/` — `layouts-json.py` (regenerates `config/aequalyn/layouts.json` from `geometry.lua`).
@@ -144,7 +144,7 @@ Notes: apps-menu and settings buttons are draggable bar items (`appsmenu`, `sett
 - **Power menu:** `aequalyn-shell/variants/<session>/plugins/powerMenu/` (IPC `power`), bar plugin `power`.
 - **Monitor manager:** Hyprland monitor state and Aequalyn Lua monitor persistence (`monitors.lua`).
 - **Store:** `aequalyn-shell/variants/<session>/plugins/store/` (Store.qml own window, IPC target `store`); opened via control center card, `Super + Alt + S`, or deep link `aequalyn://store/<kind>/<id>`. Installs pinned to one commit; see `aequalyn-market`.
-- **Lock screens:** SDDM themes from `aequalyn-lockscreens`; installed to `/usr/share/sddm/themes/`; set via Control center → Login screen or `/etc/sddm.conf`.
+- **Login screens:** Aequalyn's own ten, in `assets/sddm`, installed to `/usr/share/sddm/themes/`; set via Control center → Login screen or `/etc/sddm.conf`.
 
 ### Testing installs/ISO
 

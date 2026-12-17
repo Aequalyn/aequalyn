@@ -3,7 +3,8 @@
 A version marks a **publish**: an update people get through `aequalyn-update`, or an ISO. It
 is not given to every commit. Aequalyn has one version for all of its repositories
 (aequalyn, aequalyn-shell, aequalyn-installer, aequalyn-site, aequalyn-iso, aequalyn-pkgs,
-aequalyn-themes, aequalyn-market, aequalyn-lockscreens, .github): they ship together, so
+aequalyn-themes, aequalyn-market, aequalyn-lockscreens (retired, tagged so that older installs
+can still update), .github): they ship together, so
 their commits are read as one timeline, and a publish holds every commit made in any of them
 since the publish before it.
 
@@ -79,7 +80,7 @@ Updates in the Control Center, or `aequalyn-update --channel stable|edge`):
 
 - **stable** (the default), for everyone: the newest release, its tag on every repository.
   It never mixes in `main`: if a repository it updates lacks the tag, it stops before
-  changing anything. Until the first release it is `main`, like edge.
+  changing anything. Before the first release (0.1.0.0) it was `main`, like edge.
 - **edge**, for development: `main` of every repository, every commit as soon as it is
   pushed, released or not, bugs included: a build between two versions, `0.1.2.1+4`.
 

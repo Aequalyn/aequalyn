@@ -17,8 +17,8 @@ turns the same machine into a console for the controller.
 - **Control center** (`Super + ,`) — every setting with a search over all of them, in five
   groups: **Look** (wallpaper, theme, theme picker, text, cursor, login screen), **Desktop**
   (bar, dock, media, clipboard, showcase), **Windows** (arranging, look, switcher),
-  **Devices** (screens, sound, keyboard and mouse, shortcuts, Bluetooth, Wi-Fi) and
-  **System** (lock and sleep, clock, plugins, updates, backup, about). Backed by
+  **Devices** (screens, sound, keyboard and mouse, shortcuts, Bluetooth, Wi-Fi, VPN) and
+  **System** (lock and sleep, clock, language, updates, backup, firewall, about). Backed by
   `~/.config/aequalyn/settings.json`.
 - **Store** (`Super + Alt + S`) — plugins, themes, cursors, wallpapers and looks, apps from
   Arch, the AUR, Flathub and Snap, web apps, AI tools and AppImages. What others made comes
@@ -30,8 +30,9 @@ turns the same machine into a console for the controller.
   desktop widgets, media, window switcher, cursor effects, calculator, emoji, notes, timer,
   weather, system monitor and more. Others' plugins may bring a bar widget of their own. A
   watchdog restarts what crashes or hangs and turns off what keeps failing.
-- **Lock screen and login screen** — thirty lock screen designs, and SDDM
-  [login themes](https://github.com/Aequalyn/aequalyn-lockscreens). Lock, display-off and suspend each have their own timeout (Lock and sleep);
+- **Lock screen and login screen** — thirty lock screen designs, and ten
+  login screens for SDDM, Aequalyn's own (`assets/sddm`), in your theme's colours. Lock,
+  display-off and suspend each have their own timeout (Lock and sleep);
   `Super + Shift + C` toggles Caffeine.
 - **Themes and wallpapers** (`Super + T`, `Super + W`) — eight layouts per collection (slices,
   showcase, carousel, grid, filmstrip, radial, list, spotlight) with the whole shell previewing the theme
@@ -58,6 +59,12 @@ turns the same machine into a console for the controller.
   `~/Videos`; `Super + Alt + X` copies text off the screen.
 - **Bluetooth** — adapter power, scanning, connect / disconnect / forget, and the **audio
   profile** (A2DP or HSP/HFP) of a connected headset.
+- **Networks** — Wi-Fi with captive portals, hidden and enterprise networks (eduroam, also
+  from the setup file a school gives out), a speed test, and **VPNs**: WireGuard and OpenVPN
+  from a provider's file, with a switch in the quick panel and a lock on the bar while one is
+  on.
+- **A fast start** — `aequalyn-boot` measures every start against its targets and keeps the
+  boot image to the graphics driver the screens need ([docs/boot.md](docs/boot.md)).
 - **Snapshots** — `snapper` on Btrfs plus
   [`limine-mkinitcpio-hook`](https://aur.archlinux.org/packages/limine-mkinitcpio-hook) and
   [`limine-snapper-sync`](https://aur.archlinux.org/packages/limine-snapper-sync), so
@@ -75,7 +82,7 @@ turns the same machine into a console for the controller.
 
 The full change log is the git history of this and the sibling repos
 (`aequalyn-shell`, `aequalyn-installer`, `aequalyn-iso`, `aequalyn-pkgs`,
-`aequalyn-themes`, `aequalyn-lockscreens`, `aequalyn-market`).
+`aequalyn-themes`, `aequalyn-market`).
 
 ## Repositories
 
@@ -86,7 +93,6 @@ Aequalyn is split across the [Aequalyn](https://github.com/Aequalyn) organisatio
 | [aequalyn](https://github.com/Aequalyn/aequalyn) | `aequalyn-*` commands, default config, `install.sh` | `~/.local/bin`, `~/.config` |
 | [aequalyn-shell](https://github.com/Aequalyn/aequalyn-shell) | Quickshell desktop: bar, up to 16 docks, control center, Store, lock screen, plugins | `~/.config/quickshell` |
 | [aequalyn-themes](https://github.com/Aequalyn/aequalyn-themes) | Folder themes (palette + backgrounds) | `~/.local/share/aequalyn/themes` |
-| [aequalyn-lockscreens](https://github.com/Aequalyn/aequalyn-lockscreens) | Login screens for SDDM | `/usr/share/sddm/themes` |
 | [aequalyn-market](https://github.com/Aequalyn/aequalyn-market) | The Store's catalog of what others made | read by `aequalyn-store` |
 | [aequalyn-installer](https://github.com/Aequalyn/aequalyn-installer) | `aequalyn-install` wizard, `aequalyn-detect`, `install.toml` | live ISO `/opt/aequalyn/installer` |
 | [aequalyn-iso](https://github.com/Aequalyn/aequalyn-iso) | archiso profile, `aequalyn-iso-make`, `aequalyn-iso-test` | — |
@@ -165,7 +171,7 @@ Control Center's Updates page):
 
 - **stable** (the default), for everyone: the newest release (every `A.B.0.0`, and any
   version marked released, as for an ISO), its tag on every repository (see Versions
-  below). Until the first release, stable is `main`.
+  below). The first one is 0.1.0.0.
 - **edge**, for development: `main` of every repository, as soon as it is pushed.
 
 Switching to edge saves your settings first; switching back to stable returns to the
@@ -176,6 +182,10 @@ service, fixing config) live in `migrations/`, named by date and number, for
 example `migrations/20261116-2.sh`. `aequalyn-update` downloads the newest
 Aequalyn, then runs every migration not yet recorded in
 `/var/lib/aequalyn/migrations.done`, in name order, as root. Each one runs once.
+
+The Hyprland files people may edit (`environment.lua`, `input.lua`, `keybinds.lua`) are brought
+up to date only while they are still exactly a version Aequalyn shipped
+(`config/hypr-shipped.txt`); one you changed is left as it is.
 
 A migration exits `0` when done, or `3` to be tried again on the next update
 (for example while a package it needs is still missing). Any other exit code
@@ -403,5 +413,7 @@ See [LICENSE](LICENSE) for the full text.
 - `PLUGINS.md` — plugins (core side).
 - `THEMES.md` — themes (core side).
 - `docs/sessions.md` — the Hyprland, niri and labwc sessions, what they share and what differs.
+- `docs/login-screens.md` — the ten login screens, and adding your own.
+- `docs/boot.md` — how long starting takes, and how it is kept short.
 - `docs/virtual-machines.md` — running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation.
 - `docs/architecture.md`, `docs/lock.md`, `docs/floating.md`, `docs/quickshell-base.md` — how it works inside.
