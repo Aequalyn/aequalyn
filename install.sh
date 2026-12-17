@@ -406,20 +406,17 @@ fi
 # The other files are yours to edit, so an update leaves them alone; but one that is still,
 # byte for byte, a version Aequalyn once shipped was never edited: it gets the newest, or no
 # fix in it would ever reach an installed system. A changed file stays as it is.
-once_shipped() { # once_shipped <path in the repository> <file>
-    local have commit
+once_shipped() { # once_shipped <name> <file>: config/hypr-shipped.txt, as a system has no history to look in
+    local have
     have=$(git hash-object "$2" 2>/dev/null) || return 1
-    while read -r commit; do
-        [[ "$(git -c safe.directory='*' -C "$ROOT" rev-parse "$commit:$1" 2>/dev/null)" == "$have" ]] && return 0
-    done < <(git -c safe.directory='*' -C "$ROOT" log --format=%H -- "$1" 2>/dev/null)
-    return 1
+    grep -qxF "$have $1" "$ROOT/config/hypr-shipped.txt" 2>/dev/null
 }
 if [[ "$SKIP_HYPR" -eq 1 && -f "$TARGET/.config/hypr/hyprland.lua" ]]; then
     for f in environment.lua input.lua keybinds.lua; do
         _have="$TARGET/.config/hypr/$f"
         [[ -f "$_have" && ! -L "$_have" && -f "$ROOT/config/hypr/$f" ]] || continue
         cmp -s "$_have" "$ROOT/config/hypr/$f" && continue
-        if once_shipped "config/hypr/$f" "$_have"; then
+        if once_shipped "$f" "$_have"; then
             cp "$ROOT/config/hypr/$f" "$_have"
             info "$f: brought up to date (you had not changed it)"
         fi
