@@ -51,7 +51,6 @@ main() {
     AEQUALYN_GIT=${AEQUALYN_GIT:-https://github.com/Aequalyn}
     SYSTEM_URL="$AEQUALYN_GIT/aequalyn.git"
     SHELL_URL="$AEQUALYN_GIT/aequalyn-shell.git"
-    LOCKSCREENS_URL="$AEQUALYN_GIT/aequalyn-lockscreens.git"
     # Clones of the repositories that are only partly installed (themes, package
     # lists) or have no clone of their own (the installer), refreshed from here.
     SRC_DIR=${AEQUALYN_SRC:-/var/lib/aequalyn/src}
@@ -111,7 +110,6 @@ main() {
             # checked before anything is changed. Coming from edge, it goes back to it.
             _missing=""
             _repos="aequalyn aequalyn-shell aequalyn-themes aequalyn-pkgs aequalyn-installer"
-            [[ -f /usr/share/aequalyn/lockscreens.enabled ]] && _repos+=" aequalyn-lockscreens"
             for _r in $_repos; do
                 git ls-remote --exit-code --tags --refs "$AEQUALYN_GIT/$_r.git" "refs/tags/$TAG" >/dev/null 2>&1 \
                     || _missing+=" $_r"
@@ -331,38 +329,8 @@ main() {
         apply_sources
     fi
 
-    # Optional SDDM lock-screen themes: only sync if the user opted in (marker present).
-    if [[ -f /usr/share/aequalyn/lockscreens.enabled ]]; then
-        step="getting the newest lock screens"
-        LOCKSCREENS_DIR="$AQ_ROOT/lockscreens"
-        if [[ $DO_PULL -eq 1 ]]; then
-            if [[ -d "$LOCKSCREENS_DIR/.git" ]]; then
-                sync_clone "$LOCKSCREENS_DIR" "$LOCKSCREENS_URL" "lock screens"
-            else
-                $SUDO rm -rf "$LOCKSCREENS_DIR.new"
-                $SUDO git clone -q --depth 1 --branch "$REF" "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR.new"
-                $SUDO rm -rf "$LOCKSCREENS_DIR"
-                $SUDO mv "$LOCKSCREENS_DIR.new" "$LOCKSCREENS_DIR"
-            fi
-        fi
-        if [[ -d "$LOCKSCREENS_DIR" ]]; then
-            step="applying lock screens"
-            $SUDO mkdir -p /usr/share/sddm/themes /usr/share/fonts/qylock
-            for t in "$LOCKSCREENS_DIR"/*/; do
-                [[ -d "$t" ]] || continue
-                name=$(basename "$t")
-                $SUDO rm -rf "/usr/share/sddm/themes/$name"
-                $SUDO cp -r "$t" "/usr/share/sddm/themes/$name"
-            done
-            find "$LOCKSCREENS_DIR" -type f \( -name "*.ttf" -o -name "*.otf" \) -exec $SUDO cp -n {} /usr/share/fonts/qylock/ \; 2>/dev/null || true
-            $SUDO fc-cache -f 2>/dev/null || true
-            printf '1\n' | $SUDO tee /usr/share/aequalyn/lockscreens.enabled >/dev/null
-        fi
-    fi
-
     # The login screens that come with Aequalyn (assets/sddm: Aequalyn Main and the other
-    # Aequalyn ones), refreshed on every update. After the optional pack above, so a stale copy
-    # there never takes the place of the built-in one.
+    # Aequalyn ones), refreshed on every update.
     if [[ -d "$AQ_ROOT/assets/sddm" ]]; then
         step="applying the login screens"
         $SUDO mkdir -p /usr/share/sddm/themes /usr/share/fonts/aequalyn

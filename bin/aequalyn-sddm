@@ -7,7 +7,6 @@
 #   aequalyn-sddm autologin on|off           enable/disable auto-login (through the gate)
 #   aequalyn-sddm autologin status           "on" or "off"
 #   aequalyn-sddm preview <name> [seconds]   run the greeter in a window (no root)
-#   aequalyn-sddm install                    install the theme pack (through the gate)
 #   aequalyn-sddm palette on|off|status|sync the Aequalyn login screens in the theme's colours
 #                                            (on by default; sync is what a theme change runs:
 #                                            it asks the gate only when the colours changed)
@@ -48,33 +47,6 @@ session_name() {
 }
 
 # ---- root bodies, shared by the gate and a manual sudo ----------------------
-do_install() {
-    AQ_ROOT=${AEQUALYN_ROOT:-/usr/share/aequalyn}
-    LOCKSCREENS_DIR="$AQ_ROOT/lockscreens"
-    LOCKSCREENS_URL="https://github.com/Aequalyn/aequalyn-lockscreens.git"
-    mkdir -p "$AQ_ROOT"
-    if [[ -d "$LOCKSCREENS_DIR/.git" ]]; then
-        git -C "$LOCKSCREENS_DIR" fetch -q --depth 1 origin main 2>/dev/null || true
-        git -C "$LOCKSCREENS_DIR" reset -q --hard origin/main 2>/dev/null || true
-    else
-        rm -rf "$LOCKSCREENS_DIR"
-        git clone -q --depth 1 "$LOCKSCREENS_URL" "$LOCKSCREENS_DIR" 2>/dev/null || { echo "clone failed" >&2; exit 1; }
-    fi
-    [[ -d "$LOCKSCREENS_DIR" ]] || { echo "no lockscreens dir" >&2; exit 1; }
-    mkdir -p "$THEMES_DIR" /usr/share/fonts/qylock
-    for t in "$LOCKSCREENS_DIR"/*/; do
-        [[ -d "$t" ]] || continue
-        n=$(basename "$t")
-        rm -rf "$THEMES_DIR/$n"
-        cp -r "$t" "$THEMES_DIR/$n"
-    done
-    find "$LOCKSCREENS_DIR" -type f \( -name "*.ttf" -o -name "*.otf" \) -exec cp -n {} /usr/share/fonts/qylock/ \; 2>/dev/null || true
-    fc-cache -f 2>/dev/null || true
-    mkdir -p /usr/share/aequalyn
-    printf '1\n' > /usr/share/aequalyn/lockscreens.enabled
-    echo "installed"
-}
-
 do_apply() { # <name>
     local name=$1
     [[ -d "$THEMES_DIR/$name" ]] || { echo "aequalyn-sddm: unknown theme: $name" >&2; exit 1; }
@@ -143,11 +115,6 @@ gate_root_home() {
 }
 
 case "${1:-}" in
-    gate-install)
-        [[ ${EUID} -eq 0 ]] || { echo "needs root" >&2; exit 1; }
-        do_install
-        exit 0
-        ;;
     gate-apply)
         export PATH=/usr/bin:/usr/local/bin
         [[ ${EUID} -eq 0 ]] || { echo "needs root" >&2; exit 1; }
@@ -210,11 +177,6 @@ gate_run() { # <action>
 
 cmd=${1:-}
 case "$cmd" in
-    install)
-        if [[ ${EUID} -eq 0 ]]; then do_install
-        else gate_run sddm-install
-        fi
-        ;;
     list)
         for d in "$THEMES_DIR"/*/; do
             [[ -d "$d" ]] || continue

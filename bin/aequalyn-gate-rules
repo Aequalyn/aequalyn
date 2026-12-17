@@ -22,7 +22,6 @@ ALLOWED=${AEQUALYN_GATE_ALLOWED:-/etc/sudoers.d/aequalyn-gate-allowed}
 # not here on purpose: they keep their password.
 ALLOWABLE=(
     "/usr/local/bin/aequalyn-sddm gate-autologin"
-    "/usr/local/bin/aequalyn-sddm gate-install"
     "/usr/local/bin/aequalyn-sddm gate-apply"
     "/usr/local/bin/aequalyn-browser-theme gate-publish"
     "/usr/local/bin/aequalyn-browser-theme gate-clear"
