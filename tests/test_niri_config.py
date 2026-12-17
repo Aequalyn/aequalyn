@@ -80,20 +80,26 @@ try:
     assert r.returncode == 0, r.stderr
     text = inp.read_text()
     assert re.search(r"^\s+tap\s*$", text, re.M) \
-        and re.search(r"^\s+natural-scroll\s*$", text, re.M), "default input.kdl: " + text
-    write_settings({"tapToClick": False, "naturalScroll": False})
+        and re.search(r"^\s+natural-scroll\s*$", text, re.M) \
+        and 'click-method "button-areas"' in text, "default input.kdl: " + text
+    write_settings({"tapToClick": False, "naturalScroll": False, "clickfingerBehavior": False})
     r = run_apply()
     assert r.returncode == 0, r.stderr
     text = inp.read_text()
     assert not re.search(r"^\s+tap\s*$", text, re.M) \
-        and not re.search(r"^\s+natural-scroll\s*$", text, re.M), "turned-off input.kdl: " + text
-    assert re.search(r"input\s*\{\s*touchpad\s*\{\s*\}\s*\}", text), "empty touchpad block: " + text
+        and not re.search(r"^\s+natural-scroll\s*$", text, re.M) \
+        and 'click-method "button-areas"' in text, "turned-off input.kdl: " + text
     write_settings({"tapToClick": True, "naturalScroll": False})
     r = run_apply()
     assert r.returncode == 0, r.stderr
     text = inp.read_text()
     assert re.search(r"^\s+tap\s*$", text, re.M) \
         and not re.search(r"^\s+natural-scroll\s*$", text, re.M), "tap-only input.kdl: " + text
+    write_settings({"clickfingerBehavior": True})
+    r = run_apply()
+    assert r.returncode == 0, r.stderr
+    text = inp.read_text()
+    assert 'click-method "clickfinger"' in text, "clickfinger input.kdl: " + text
     write_settings({})
 
     # 3. aequalyn-niri-binds: a bind is written as niri loads it (the shape of

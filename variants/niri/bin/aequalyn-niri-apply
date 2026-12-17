@@ -81,6 +81,7 @@ animations = boolean("animationsEnabled", "animationsEnabled", True)
 mode = str(get("layout", "layout", "scrolling"))
 tap_to_click = boolean("tapToClick", "tapToClick", True)
 natural_scroll = boolean("naturalScroll", "naturalScroll", True)
+clickfinger = boolean("clickfingerBehavior", "clickfingerBehavior", False)
 
 # The chosen layout (or the scrolling default) drives the width of new columns.
 width = 0.42
@@ -142,6 +143,10 @@ if tap_to_click:
     input_lines.append("        tap")
 if natural_scroll:
     input_lines.append("        natural-scroll")
+# A clickpad reports one physical button; button areas make a right-click
+# depend on pressing the far corner, clickfinger maps the finger count.
+input_lines.append('        click-method "clickfinger"' if clickfinger
+                   else '        click-method "button-areas"')
 input_lines += ["    }", "}", ""]
 
 OUT.parent.mkdir(parents=True, exist_ok=True)

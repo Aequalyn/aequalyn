@@ -55,6 +55,7 @@ rounding = num("rounding", "rounding", 12, 0, 64)
 kb_layout = str(get("kbLayout", "kbLayout", "us"))
 natural = boolean("naturalScroll", "naturalScroll", True)
 tap = boolean("tapToClick", "tapToClick", True)
+clickfinger = boolean("clickfingerBehavior", "clickfingerBehavior", False)
 
 term = os.environ.get("XDG_TERMINAL", "kitty")
 files = os.environ.get("XDG_FILE_MANAGER", "nautilus")
@@ -272,6 +273,7 @@ lines = [
     '    <device category="touchpad">',
     f'      <naturalScroll>{"yes" if natural else "no"}</naturalScroll>',
     f'      <tap>{"yes" if tap else "no"}</tap>',
+    f'      <clickMethod>{"clickfinger" if clickfinger else "buttonAreas"}</clickMethod>',
     '    </device>',
     '  </libinput>',
     '  <windowRules />',
