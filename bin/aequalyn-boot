@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+# aequalyn:summary=How fast this computer boots, against its targets, and a leaner boot setup when there is one
+"""aequalyn-boot -- how long starting takes, and what makes it shorter.
+
+  aequalyn-boot status [--json]     the last boots, phase by phase, against the targets
+  aequalyn-boot tune --dry-run      what would change on this computer, and why
+  sudo aequalyn-boot tune           change it: the boot image, the menu, two ordering rules
+  sudo aequalyn-boot tune --late-gpu    and load the AMD or Intel driver beside the rest of
+                                    the start instead of before it (see below)
+  sudo aequalyn-boot undo           put back what tune changed, and build the image again
+  aequalyn-boot refresh             after a package update (a pacman hook runs it)
+
+What tune does, only where it applies:
+
+  * The boot image holds the driver of the GPU the screens hang on, and no other. NVIDIA's
+    driver and firmware (200 MB, read by the boot loader at every start) come after the root
+    disk is there when the screens are on the AMD or Intel chip. nouveau never goes in
+    beside NVIDIA's own driver.
+  * The boot menu waits 1 second instead of 3 or 5, unless there is another system to choose.
+    A wait you set yourself stays.
+  * The login screen does not wait for the network.
+  * The library cache, which pacman keeps itself, is not made again at the next start.
+
+--late-gpu: the kernel needs some 3 seconds just to load amdgpu (it looks up each of its
+functions by name, one by one), and in the boot image everything waits for that. Loaded
+after it, the splash shows on the firmware's own picture meanwhile and the login screen
+waits for the driver. Never on an encrypted disk, whose password is asked before.
+
+A new image is built aside first and compared with the one in use: if a disk, filesystem,
+keyboard or encryption driver is missing from it, nothing is changed.
+"""
+import json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("AEQUALYN_BOOT_ROOT", "/"))
+CONF = ROOT / "etc/mkinitcpio.conf"
+LIMINE = ROOT / "boot/limine.conf"
+SESSIONS = "systemd-user-sessions.service"
+SESSIONS_OWN = ROOT / "etc/systemd/system" / SESSIONS
+SESSIONS_SHIPPED = ROOT / "usr/lib/systemd/system" / SESSIONS
+HOOK = ROOT / "etc/pacman.d/hooks/zz-aequalyn-boot.hook"
+PLYMOUTH = ROOT / "etc/plymouth/plymouthd.conf"
+SDDM_WAIT = ROOT / "etc/systemd/system/sddm.service.d/aequalyn-screen.conf"
+EARLY_NVIDIA = ROOT / "etc/modules-load.d/aequalyn-nvidia.conf"
+IMAGE_FILES = (CONF, EARLY_NVIDIA, PLYMOUTH, SDDM_WAIT)       # these belong together
+BACKUP = ROOT / "var/lib/aequalyn/boot"
+MARK = "# aequalyn-boot: written by Aequalyn"
+# seconds a phase may take (systemd-analyze's names), and the whole
+TARGETS = {"firmware": 5.0, "loader": 5.0, "kernel": 5.0, "userspace": 5.0, "total": 20.0}
+CHIP = ("amdgpu", "i915", "xe")
+NV = ("nvidia", "nvidia_modeset", "nvidia_uvm", "nvidia_drm")
+# what may be missing from a leaner image: the graphics drivers and what only they use
+GRAPHICS = re.compile(r"^(nvidia.*|nouveau|amdgpu|amdxcp|i915|xe|radeon|drm.*|ttm|gpu.sched|i2c.algo.bit|cec|video|wmi|mxm.wmi|"
+                      r"intel.gtt|hwmon|backlight|led.class|platform.profile|button|mfd.core|regmap.*)$")
+# what NVIDIA's module brings along
+CIPHERS = re.compile(r"^(aesni_intel|padlock_aes|aes.*|gcm|ghash.*|gf128mul|cryptd|ccm|ctr|ecdh_generic|ecc|libaes.*)$")
+UPDATE_HOOK = MARK + """
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/*
+
+[Action]
+Description = Keeping the next start quick...
+When = PostTransaction
+Exec = /usr/local/bin/aequalyn-boot refresh
+"""
+
+
+def run(cmd, **kw):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=600, **kw)
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess(cmd, 127, "", str(e))
+
+
+def die(msg):
+    print(f"aequalyn-boot: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def read(p):
+    try:
+        return p.read_text()
+    except OSError:
+        return ""
+
+
+def write(p, text, mode=0o644):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".aequalyn-")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, p)
+
+
+# ---- measuring --------------------------------------------------------------------------
+def seconds(text):
+    return round(sum(float(n) * {"min": 60, "s": 1, "ms": 0.001}[u]
+                     for n, u in re.findall(r"([\d.]+)(min|ms|s)\b", text)), 3)
+
+
+def parse_startup(line):
+    """systemd's own sentence -> {"firmware": 5.5, ..., "total": 24.1}; the initrd counts as kernel"""
+    out = {}
+    for value, name in re.findall(r"((?:[\d.]+(?:min|ms|s) ?)+)\((\w+)\)", line):
+        name = "kernel" if name == "initrd" else name
+        out[name] = round(out.get(name, 0) + seconds(value), 3)
+    m = re.search(r"= ([\d.minsh ]+)", line)
+    if m and out:
+        out["total"] = seconds(m.group(1).rstrip(". "))
+    return out
+
+
+def boots(n=5):
+    r = run(["journalctl", "-q", "--no-pager", "-o", "cat", "_PID=1", "-g", r"Startup finished in .*\(kernel\)", "-n", str(n), "-r"])
+    return [b for b in (parse_startup(line) for line in r.stdout.splitlines()) if b]
+
+
+def cmd_status(as_json):
+    last = boots()
+    blame = [line.split(None, 1) for line in run(["systemd-analyze", "blame", "--no-pager"]).stdout.splitlines()[:6]]
+    plan = make_plan()
+    over = [k for k, limit in TARGETS.items() if last and last[0].get(k, 0) > limit]
+    if as_json:
+        print(json.dumps({"ok": True, "boots": last, "targets": TARGETS, "over": over, "plan": plan["why"]}))
+        return
+    if not last:
+        print("No finished start in the journal yet.")
+        return
+    print(f"{'':<11}{'target':>8}" + "".join(f"{('last' if i == 0 else str(i) + ' ago'):>9}" for i in range(len(last))))
+    for k, limit in TARGETS.items():
+        print(f"{k:<11}{'< ' + format(limit, '.0f') + ' s':>8}" + "".join(
+            f"{b[k]:>8.1f}{'!' if b[k] > limit else ' '}" if k in b else f"{'-':>8} " for b in last))
+    print("\nLongest to start: " + ", ".join(f"{u} {t}" for t, u in (b for b in blame if len(b) == 2)))
+    if "firmware" in over:
+        print("The firmware's time is the computer's own (its BIOS): look there for a fast boot option.")
+    if plan["why"]:
+        print("\nsudo aequalyn-boot tune would:\n" + "\n".join("  - " + w for w in plan["why"]))
+
+
+# ---- what this computer needs -------------------------------------------------------------
+def screens():
+    """the drivers of the GPUs that have a screen on now"""
+    found = set()
+    for c in (ROOT / "sys/class/drm").glob("card*-*"):
+        if read(c / "status").strip() != "connected":
+            continue
+        try:
+            found.add(os.path.basename(os.readlink(ROOT / "sys/class/drm" / c.name.split("-")[0] / "device/driver")))
+        except OSError:
+            found.add("?")
+    return found
+
+
+def array(text, name):
+    m = re.search(rf"^{name}=\(([^)]*)\)", text, re.M)
+    return m.group(1).split() if m else None
+
+
+def lean_image(text, on):
+    """(mkinitcpio.conf made lean, why) for screens on these drivers; unchanged when it isn't sure"""
+    modules, hooks = array(text, "MODULES"), array(text, "HOOKS")
+    if modules is None or hooks is None or not any(m in NV for m in modules):
+        return text, []
+    on = {"nvidia" if d in ("nouveau", "nvidia-drm", "nvidia_drm") else d for d in on}
+    if not on or not on <= set(CHIP) | {"nvidia"}:
+        return text, []                     # no screen, a virtual one, or one it doesn't know
+    why, keep = [], list(modules)
+    if "nvidia" not in on:
+        keep = sorted(on) + [m for m in modules if m not in NV and m not in on]
+        why.append("leave NVIDIA's driver out of the boot image (the screen is on " + " and ".join(sorted(on)) + "); it loads right after")
+    if "kms" in hooks:
+        hooks = [h for h in hooks if h != "kms"]
+        why.append("leave nouveau out of the boot image (NVIDIA's own driver is in use)")
+    text = re.sub(r"^MODULES=\([^)]*\)", "MODULES=(" + " ".join(keep) + ")", text, count=1, flags=re.M)
+    text = re.sub(r"^HOOKS=\([^)]*\)", "HOOKS=(" + " ".join(hooks) + ")", text, count=1, flags=re.M)
+    return text, why
+
+
+def late_gpu(text, on):
+    """(mkinitcpio.conf without the chip's driver, why): only for screens on an AMD or Intel chip alone"""
+    modules, hooks = array(text, "MODULES"), array(text, "HOOKS")
+    if modules is None or hooks is None or not on or not on <= set(CHIP) or any("encrypt" in h for h in hooks):
+        return text, []
+    if "kms" not in hooks and not any(m in on for m in modules):
+        return text, []
+    text = re.sub(r"^MODULES=\([^)]*\)", "MODULES=(" + " ".join(m for m in modules if m not in on) + ")", text, count=1, flags=re.M)
+    text = re.sub(r"^HOOKS=\([^)]*\)", "HOOKS=(" + " ".join(h for h in hooks if h != "kms") + ")", text, count=1, flags=re.M)
+    return text, ["load " + " and ".join(sorted(on)) + " beside the rest of the start, the login screen waiting for it"]
+
+
+def early_splash(text):
+    """plymouthd.conf with the splash on the firmware's picture, before there is a driver"""
+    if re.search(r"^UseSimpledrm=", text, re.M):
+        return re.sub(r"^UseSimpledrm=.*$", "UseSimpledrm=1", text, flags=re.M)
+    if re.search(r"^\[Daemon\]", text, re.M):
+        return re.sub(r"^\[Daemon\][^\n]*\n?", "[Daemon]\nUseSimpledrm=1\n", text, count=1, flags=re.M)
+    return text.rstrip("\n") + ("\n" if text else "") + "[Daemon]\nUseSimpledrm=1\n"
+
+
+def cmd_wait_screen(drivers):
+    """until a GPU of one of these drivers has its outputs (10 seconds at most): the login screen's turn"""
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        for card in (ROOT / "sys/class/drm").glob("card[0-9]*"):
+            if "-" in card.name:
+                continue
+            try:
+                driver = os.path.basename(os.readlink(card / "device/driver"))
+            except OSError:
+                continue
+            if driver in drivers and any((ROOT / "sys/class/drm").glob(card.name + "-*")):
+                run(["udevadm", "settle", "--timeout=2"])
+                return
+        time.sleep(0.05)
+
+
+def quick_menu(text):
+    """(limine.conf with a short wait, why); as it is with another system to choose, or a wait of your own"""
+    m = re.search(r"^timeout: *(\d+)[ \t]*$", text, re.M)
+    if not m or m.group(1) not in ("3", "5"):
+        return text, []
+    if re.search(r"^\s*protocol: *(efi|efi_chainload|uefi|chainload|bios)", text, re.M) or re.search(r"windows|bootmgfw", text, re.I):
+        return text, []
+    return text[:m.start()] + "timeout: 1" + text[m.end():], ["wait 1 second at the boot menu instead of " + m.group(1)]
+
+
+def sessions_unit(shipped):
+    """the unit that lets people log in, without waiting for the network"""
+    if not re.search(r"^After=.*\bnetwork\.target\b", shipped, re.M):
+        return ""
+    return MARK + ", from the one systemd ships\n" + re.sub(
+        r"^(After=.*)$", lambda m: re.sub(r" ?\bnetwork\.target\b", "", m.group(1)), shipped, flags=re.M)
+
+
+def autologin():
+    files = [ROOT / "etc/sddm.conf", *(ROOT / "etc/sddm.conf.d").glob("*.conf")]
+    return any(re.search(r"^\s*User=\S", read(f), re.M) for f in files)
+
+
+def make_plan(late=False):
+    """{"why": [...], "files": {path: text}, "image": bool}"""
+    files, why, image = {}, [], False
+    text = read(CONF)
+    on = screens()
+    lean, reasons = lean_image(text, on)
+    if late:
+        later, more = late_gpu(lean, on)
+        if more:
+            lean, reasons = later, reasons + more
+            files[PLYMOUTH] = early_splash(read(PLYMOUTH))
+            files[SDDM_WAIT] = (MARK + "\n[Service]\nExecStartPre=-/usr/local/bin/aequalyn-boot wait-screen "
+                                + " ".join(sorted(on)) + "\n")
+    if lean != text:
+        files[CONF], image = lean, True
+        why += reasons
+        if any(m in NV for m in array(text, "MODULES")) and not any(m in NV for m in array(lean, "MODULES")) and autologin():
+            # nobody types a password meanwhile: the desktop must find both GPUs when it starts
+            files[EARLY_NVIDIA] = MARK + "\nnvidia_drm\n"
+    text = read(LIMINE)
+    quick, reasons = quick_menu(text)
+    if quick != text:
+        files[LIMINE] = quick
+        why += reasons
+    own, want = read(SESSIONS_OWN), sessions_unit(read(SESSIONS_SHIPPED))
+    if want and own != want and (not own or own.startswith(MARK)):
+        files[SESSIONS_OWN] = want
+        why.append("show the login screen without waiting for the network")
+    if read(HOOK) != UPDATE_HOOK:
+        files[HOOK] = UPDATE_HOOK
+        why.append("not make the library cache again at the first start after an update")
+    return {"why": why, "files": files, "image": image}
+
+
+# ---- changing it --------------------------------------------------------------------------
+def modules_in(image):
+    r = run(["lsinitcpio", "-l", str(image)])
+    return {re.sub(r"\.ko.*", "", os.path.basename(p)).replace("-", "_") for p in r.stdout.split() if ".ko" in p} if r.returncode == 0 else None
+
+
+def image_lost(before, after, encrypted):
+    """drivers the new image misses and may not; ciphers count only when the disk is encrypted"""
+    return sorted(m for m in before - after if not GRAPHICS.match(m) and (encrypted or not CIPHERS.match(m)))
+
+
+def try_image(conf_text):
+    """build with this configuration aside, without touching /boot; the reason it won't do, or "" """
+    kernel = os.uname().release
+    builder = "/usr/bin/mkinitcpio"
+    with tempfile.TemporaryDirectory() as tmp:
+        sizes = []
+        kinds = []      # the drivers in each
+        for name, text in (("now", read(CONF)), ("lean", conf_text)):
+            c, img = Path(tmp, name + ".conf"), Path(tmp, name + ".img")
+            c.write_text(text)
+            r = run([builder, "-k", kernel, "-c", str(c), "-g", str(img)])
+            if not img.exists():
+                return "the image could not be built: " + (r.stderr or r.stdout).strip()[-300:]
+            kinds.append(modules_in(img))
+            sizes.append(img.stat().st_size >> 20)
+        if not kinds[0] or not kinds[1]:
+            return "the image could not be looked into"
+        hooks = array(conf_text, "HOOKS") or []
+        lost = image_lost(*kinds, any("encrypt" in h for h in hooks))
+        if lost:
+            return "the leaner image would miss: " + ", ".join(lost)
+        print(f"The boot image goes from {sizes[0]} MB to {sizes[1]} MB.")
+    return ""
+
+
+def build_images():
+    for cmd in (["limine-mkinitcpio"], ["/usr/bin/mkinitcpio", "-P"]):
+        if shutil.which(cmd[0]):
+            r = subprocess.run(cmd)
+            return r.returncode == 0
+    return False
+
+
+def keep_original(p):
+    """what was there before the first change, once ("" when there was nothing)"""
+    b = BACKUP / str(p.relative_to(ROOT)).replace("/", "%")
+    if not b.exists():
+        write(b, read(p), 0o600)
+
+
+def cmd_tune(dry, config_only, late):
+    plan = make_plan(late)
+    if not plan["why"]:
+        print("Nothing to change: this computer's boot setup is lean already.")
+        return
+    print("\n".join("- " + w for w in plan["why"]))
+    if dry:
+        return
+    if os.geteuid() != 0 and ROOT == Path("/"):
+        die("changing it needs root: sudo aequalyn-boot tune")
+    if plan["image"] and not config_only:
+        bad = try_image(plan["files"][CONF])
+        if bad:
+            for p in IMAGE_FILES:
+                plan["files"].pop(p, None)
+            plan["image"] = False
+            print("The boot image stays as it is: " + bad)
+    before = {p: (read(p) if p.exists() else None) for p in plan["files"]}
+    for p, text in plan["files"].items():
+        keep_original(p)
+        write(p, text)
+    if config_only:
+        return
+    if plan["image"] and not build_images():
+        for p in IMAGE_FILES:
+            if p in before:
+                p.unlink(missing_ok=True) if before[p] is None else write(p, before[p])
+        build_images()
+        die("building the boot image failed; the earlier setup is back")
+    run(["systemctl", "daemon-reload"])
+    print("Done. The next start uses it; sudo aequalyn-boot undo puts the earlier setup back.")
+
+
+def cmd_undo():
+    if os.geteuid() != 0 and ROOT == Path("/"):
+        die("this needs root: sudo aequalyn-boot undo")
+    if not BACKUP.is_dir():
+        die("there is nothing to put back")
+    for b in BACKUP.iterdir():
+        p, text = ROOT / b.name.replace("%", "/"), read(b)
+        if p == LIMINE:         # the menu has changed since (kernels, snapshots): only its wait goes back
+            old = re.search(r"^timeout:.*$", text, re.M)
+            if old:
+                write(p, re.sub(r"^timeout:.*$", old.group(0), read(p), count=1, flags=re.M))
+        elif text:
+            write(p, text)
+        else:
+            p.unlink(missing_ok=True)
+    shutil.rmtree(BACKUP)
+    if ROOT == Path("/"):
+        run(["systemctl", "daemon-reload"])
+        build_images()
+    print("The earlier boot setup is back.")
+
+
+def cmd_refresh():
+    """after a transaction: systemd's unit may be a new one; and pacman has just made the library
+    cache and run systemd's own update steps, so the next start need not do them again"""
+    if os.geteuid() != 0 and ROOT == Path("/"):
+        die("only root can do this")
+    own = read(SESSIONS_OWN)
+    if own.startswith(MARK):
+        want = sessions_unit(read(SESSIONS_SHIPPED))
+        if not want:
+            SESSIONS_OWN.unlink()
+        elif want != own:
+            write(SESSIONS_OWN, want)
+    if ROOT == Path("/"):
+        run(["/usr/lib/systemd/systemd-update-done"])
+
+
+def main(argv):
+    cmd, rest = (argv[0] if argv else "status"), argv[1:]
+    if cmd == "status":
+        cmd_status("--json" in rest)
+    elif cmd == "tune":
+        cmd_tune("--dry-run" in rest, "--config-only" in rest, "--late-gpu" in rest)
+    elif cmd == "undo":
+        cmd_undo()
+    elif cmd == "refresh":
+        cmd_refresh()
+    elif cmd == "wait-screen" and rest:
+        cmd_wait_screen(set(rest))
+    else:
+        print(__doc__.strip())
+        sys.exit(0 if cmd in ("-h", "--help", "help") else 2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

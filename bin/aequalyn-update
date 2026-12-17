@@ -541,6 +541,11 @@ main() {
         fi
     fi
 
+    # starting got slower than it should be, and there is something to do about it
+    if aequalyn-boot status --json 2>/dev/null | jq -e '(.over | length > 0) and (.plan | length > 0)' >/dev/null 2>&1; then
+        echo "==> this computer can start faster: see aequalyn-boot status"
+    fi
+
     echo "==> done: Aequalyn $(g "$AQ_ROOT" rev-parse --short HEAD 2>/dev/null || echo '?'), shell $(g "$SHELL_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')."
     echo "    Your settings are as you left them; a copy is in ~/.local/state/aequalyn/backups."
 }
