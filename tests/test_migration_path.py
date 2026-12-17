@@ -18,6 +18,12 @@ def ok(cond, what):
 
 ok(subprocess.run(["bash", "-n", str(MIG)]).returncode == 0, "the migration parses")
 
+# Root only where sudo needs no password: asking for one with nobody there to type it counts
+# as a failed login, and ten of those lock the account out of sudo.
+if os.geteuid() != 0 and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode != 0:
+    print("migration path: skipped, it needs root (run it with sudo)" + (f"; {fails} failed" if fails else ""))
+    sys.exit(1 if fails else 0)
+
 EXPECTED = '''case "$PATH" in
   "$HOME/.local/bin:/usr/share/aequalyn/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:/usr/share/aequalyn/bin:$PATH" ;;
@@ -30,7 +36,7 @@ def run(target):
     if os.geteuid() == 0:
         cmd = ["bash", str(MIG)]
     else:
-        cmd = ["sudo", "env", f"AEQUALYN_MIGRATION_PROFILE_D={target}", "bash", str(MIG)]
+        cmd = ["sudo", "-n", "env", f"AEQUALYN_MIGRATION_PROFILE_D={target}", "bash", str(MIG)]
     return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
@@ -63,7 +69,7 @@ try:
     ok(sourced_path(target, sourced_path(target, case)) == case, "sourcing twice is stable")
 finally:
     # The migration ran as root, so its file is root-owned in our temp dir.
-    subprocess.run(["sudo", "rm", "-rf", td], capture_output=True)
+    subprocess.run(["sudo", "-n", "rm", "-rf", td], capture_output=True)
     if os.geteuid() == 0:
         subprocess.run(["rm", "-rf", td], capture_output=True)
 
