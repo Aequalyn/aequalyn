@@ -403,6 +403,28 @@ fi
 # 2b. Updates leave the user's hyprland.lua alone (above), but Aequalyn's own layout
 #     modules are part of Aequalyn, not something people tune by hand (that's user.lua):
 #     keep them current, and reload Hyprland so the running session uses them.
+# The other files are yours to edit, so an update leaves them alone; but one that is still,
+# byte for byte, a version Aequalyn once shipped was never edited: it gets the newest, or no
+# fix in it would ever reach an installed system. A changed file stays as it is.
+once_shipped() { # once_shipped <path in the repository> <file>
+    local have commit
+    have=$(git hash-object "$2" 2>/dev/null) || return 1
+    while read -r commit; do
+        [[ "$(git -c safe.directory='*' -C "$ROOT" rev-parse "$commit:$1" 2>/dev/null)" == "$have" ]] && return 0
+    done < <(git -c safe.directory='*' -C "$ROOT" log --format=%H -- "$1" 2>/dev/null)
+    return 1
+}
+if [[ "$SKIP_HYPR" -eq 1 && -f "$TARGET/.config/hypr/hyprland.lua" ]]; then
+    for f in environment.lua input.lua keybinds.lua; do
+        _have="$TARGET/.config/hypr/$f"
+        [[ -f "$_have" && ! -L "$_have" && -f "$ROOT/config/hypr/$f" ]] || continue
+        cmp -s "$_have" "$ROOT/config/hypr/$f" && continue
+        if once_shipped "config/hypr/$f" "$_have"; then
+            cp "$ROOT/config/hypr/$f" "$_have"
+            info "$f: brought up to date (you had not changed it)"
+        fi
+    done
+fi
 if [[ "$SKIP_HYPR" -eq 1 && -d "$TARGET/.config/hypr/aequalyn" ]]; then
     for f in geometry.lua layouts.lua floating.lua keys.lua tiles.lua scale.lua; do
         [[ -f "$ROOT/config/hypr/aequalyn/$f" ]] && cp "$ROOT/config/hypr/aequalyn/$f" "$TARGET/.config/hypr/aequalyn/$f"
