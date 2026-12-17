@@ -214,10 +214,7 @@ install_shell_variant() {
     rm -rf "$dest"
     mv "$new" "$dest"
     # The ISO strips executable bits; restore every helper the shell execs.
-    chmod 755 "$dest/tools/watchdog/aequalyn-watchdog" \
-              "$dest/tools/wifi/aequalyn-wifi-eap" \
-              "$dest/tools/wifi/aequalyn-wifi-speed" \
-              "$dest/tools/wifi/aequalyn-wifi-secrets" 2>/dev/null || true
+    find "$dest/tools" -type f -name 'aequalyn-*' -exec chmod 755 {} + 2>/dev/null || true
     for d in "$dest"/plugins/*/bin "$dest"/plugins/*/daemon; do
         [[ -d $d ]] && chmod 755 "$d"/* 2>/dev/null || true
     done
