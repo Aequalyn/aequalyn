@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+# aequalyn:summary=The time zone and the clock: choose another zone, the internet's time, or set it yourself
+"""aequalyn-clock -- the time zone and the clock.
+
+  aequalyn-clock status               the zone, and whether the internet sets the time, as JSON
+  aequalyn-clock zones                every time zone with its offset now, as JSON
+  aequalyn-clock apply zone ZONE      another time zone: Europe/Bucharest, UTC, UTC+2 ...
+  aequalyn-clock apply auto on|off    let the internet set the time, or not
+  aequalyn-clock apply time "YYYY-MM-DD HH:MM"    set it yourself (turns the internet's off)
+  aequalyn-clock gate-apply           the root half: only the watchdog's gate starts it
+
+`apply` stages the choice in ~/.local/state/aequalyn/gate/clock.json and asks the gate
+(aequalyn-watchdog exec-root --as settings clock-apply); the approval window names the command.
+The root half reads the staged file through SUDO_USER and trusts nothing in it beyond strict
+validation: a zone of this computer's own list, on or off, or a date and a time.
+"""
+import datetime, json, os, pwd, re, subprocess, sys, tempfile, zoneinfo
+from pathlib import Path
+
+
+def out(d, code=0):
+    print(json.dumps(d, ensure_ascii=False), flush=True)
+    sys.exit(code)
+
+
+def fail(msg):
+    out({"ok": False, "error": msg}, 1)
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess(cmd, 127, "", str(e))
+
+
+def stage_path():
+    """where the choice waits: the home of who asked (SUDO_USER under the gate)"""
+    user = os.environ.get("SUDO_USER") if os.geteuid() == 0 else None
+    try:
+        home = Path(pwd.getpwnam(user).pw_dir) if user else Path.home()
+    except KeyError:
+        home = Path("/nonexistent")
+    return home / ".local/state/aequalyn/gate/clock.json"
+
+
+def zone_of(text):
+    """a zone's own name from what was asked: a name of the list, or a plain offset (UTC+2);
+    "" when there is no such zone"""
+    text = str(text).strip()
+    m = re.fullmatch(r"(?:UTC|GMT)?\s*([+-])\s*(\d{1,2})(?::?00)?", text, re.I)
+    if m:
+        h = int(m.group(2))
+        if h == 0:
+            return "UTC"
+        # these names count the other way: Etc/GMT-2 is two hours ahead of UTC
+        name = "Etc/GMT%s%d" % ("-" if m.group(1) == "+" else "+", h)
+        return name if name in zoneinfo.available_timezones() else ""
+    if text.upper() in ("UTC", "GMT"):
+        return "UTC"
+    return text if re.fullmatch(r"[A-Za-z0-9_+/-]{1,64}", text) and text in zoneinfo.available_timezones() else ""
+
+
+def clean(raw):
+    """{"zone": name} | {"auto": bool} | {"time": "YYYY-MM-DD HH:MM"}, or an error string"""
+    if not isinstance(raw, dict) or len(raw) != 1:
+        return "not a choice"
+    key, value = next(iter(raw.items()))
+    if key == "zone":
+        z = zone_of(value) if isinstance(value, str) else ""
+        return {"zone": z} if z else "no such time zone"
+    if key == "auto":
+        return {"auto": value} if isinstance(value, bool) else "on or off"
+    if key == "time":
+        try:
+            t = datetime.datetime.strptime(str(value), "%Y-%m-%d %H:%M")
+        except ValueError:
+            return "write the date and time as 2026-12-31 18:30"
+        return {"time": t.strftime("%Y-%m-%d %H:%M")} if 2020 <= t.year <= 2100 else "that year can't be right"
+    return "not a choice"
+
+
+def current():
+    r = run(["timedatectl", "show"])
+    d = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+    zone = d.get("Timezone", "")
+    if not zone:
+        try:
+            zone = os.readlink("/etc/localtime").split("zoneinfo/", 1)[1]
+        except (OSError, IndexError):
+            zone = "UTC"
+    return {"zone": zone, "offset": offset(zone), "auto": d.get("NTP") == "yes",
+            "canAuto": d.get("CanNTP") == "yes", "synced": d.get("NTPSynchronized") == "yes"}
+
+
+def offset(zone, now=None):
+    """minutes ahead of UTC, now"""
+    try:
+        now = now or datetime.datetime.now(datetime.timezone.utc)
+        return int(now.astimezone(zoneinfo.ZoneInfo(zone)).utcoffset().total_seconds() // 60)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
+        return 0
+
+
+def zones():
+    """the zones of zone1970.tab (one per place with a clock of its own) and the other names people
+    look for (Europe/Amsterdam is a link there), with their offset"""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    regions = ("Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
+    names = sorted(z for z in zoneinfo.available_timezones() if z.split("/")[0] in regions and "/" in z)
+    return [{"zone": "UTC", "offset": 0}] + [{"zone": z, "offset": offset(z, now)} for z in names]
+
+
+def cmd_apply(argv):
+    if len(argv) != 2 or argv[0] not in ("zone", "auto", "time"):
+        fail("apply zone ZONE | auto on|off | time \"YYYY-MM-DD HH:MM\"")
+    value = argv[1]
+    if argv[0] == "auto":
+        if value not in ("on", "off"):
+            fail("on or off")
+        value = value == "on"
+    choice = clean({argv[0]: value})
+    if isinstance(choice, str):
+        fail(choice)
+    path = stage_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(fd, "w") as f:
+        json.dump(choice, f)
+    os.replace(tmp, path)
+    r = run_gate()
+    try:
+        env = json.loads(r.stdout)
+        inner = env.get("out") if isinstance(env, dict) else None
+        if inner:
+            print(inner.strip(), flush=True)
+            sys.exit(0 if r.returncode == 0 else 1)
+        fail((env.get("error") or env.get("err") or "the gate said no").strip())
+    except ValueError:
+        fail((r.stdout + r.stderr).strip()[:400] or "the gate could not be asked")
+
+
+def run_gate():
+    try:      # as long as the approval window may wait
+        return subprocess.run(["aequalyn-watchdog", "exec-root", "--as", "settings", "clock-apply"],
+                              capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess([], 127, "", str(e))
+
+
+def cmd_gate_apply():
+    if os.geteuid() != 0:
+        fail("This part runs as root, through the approval window.")
+    path = stage_path()
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, ValueError):
+        fail("nothing staged: choose it in the Control Center")
+    st = clean(raw)
+    if isinstance(st, str):
+        fail(st)
+    if "zone" in st:
+        steps = [["timedatectl", "set-timezone", st["zone"]]]
+    elif "auto" in st:
+        steps = [["timedatectl", "set-ntp", "true" if st["auto"] else "false"]]
+    else:
+        steps = [["timedatectl", "set-ntp", "false"], ["timedatectl", "set-time", st["time"] + ":00"]]
+    for s in steps:
+        r = run(s)
+        if r.returncode != 0:
+            fail((r.stderr or r.stdout).strip()[:300] or "timedatectl failed")
+    out({"ok": True, **current()})
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+    elif argv[0] == "status":
+        out({"ok": True, **current()})
+    elif argv[0] == "zones":
+        out({"ok": True, "zones": zones()})
+    elif argv[0] == "apply":
+        cmd_apply(argv[1:])
+    elif argv[0] == "gate-apply":
+        cmd_gate_apply()
+    else:
+        fail("unknown command: " + argv[0])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
