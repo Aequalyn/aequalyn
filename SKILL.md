@@ -1,36 +1,37 @@
 ---
 name: aequalyn
-description: Use this skill when working on the Aequalyn project (Arch Linux + Hyprland + QuickShell desktop/ISO). Covers how to install Aequalyn, create/extend bar plugins and shell modules, debug and test the shell and helpers, and build/test the live/install ISO.
+description: Use this skill when working on the Aequalyn project (Arch Linux + Hyprland, niri or labwc + QuickShell desktop/ISO). Covers how to install Aequalyn, create/extend bar plugins and shell modules, debug and test the shell and helpers, and build/test the live/install ISO.
 ---
 
 # Aequalyn Skill
 
-Aequalyn is an Arch Linux live/install ISO and desktop built around a **QuickShell (QML)** shell for **Hyprland 0.57+ (Lua config)** with wallpaper-driven **matugen** theming. This skill summarizes how the repo is structured and how to install, extend, debug, and build it.
+Aequalyn is an Arch Linux live/install ISO and desktop built around a **QuickShell (QML)** shell for **Hyprland 0.57+ (Lua config)**, **niri** and **labwc** with wallpaper-driven **matugen** theming. This skill summarizes how the repo is structured and how to install, extend, debug, and build it.
 
 ## Repositories
 
 The project is split across github.com/Aequalyn:
 
 - `aequalyn` (core: `bin/`, `config/`, `install.sh`, migrations, docs, tests)
-- `aequalyn-shell` (the QuickShell desktop under `shell/`)
+- `aequalyn-shell` (the QuickShell desktop, one tree per compositor under `variants/`)
 - `aequalyn-themes` (folder themes: palette + backgrounds)
 - `aequalyn-installer` (guided installer, `install.toml`, `apply.sh`)
 - `aequalyn-iso` (archiso profile, live session, build/test scripts)
 - `aequalyn-pkgs` (package lists, profiles, PKGBUILDs, aur-cache)
-- `aequalyn-store` (marketplace plugin, git install pipeline, GitHub Pages catalog)
+- `aequalyn-market` (the Store's catalog of what others made, its checks and guidelines)
+- `aequalyn-site` (aequalyn.com, built from the repositories' own docs)
 - `aequalyn-lockscreens` (retired: the login screens of others, kept only so older installs can update)
 
 `aequalyn-iso-make` assembles the sibling checkouts into the single tree described below (the layout the installer sees in `/opt/aequalyn`); paths in this file refer to that assembled tree unless noted.
 
 ## Repository layout (core repo)
 
-- `bin/` — 72 installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import-settings`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-app-themes` (Vesktop/Discord/Zed/VS Code fan-out, gated by `themeApps`), `aequalyn-discord-patch` (Vencord-patches the official Discord at launch, re-checked by `aequalyn-launch`), `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-snapshot-manager`/`restore-run`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
+- `bin/` — the installable helpers (`~/.local/bin`): `aequalyn`, `aequalyn-update`, `aequalyn-session-start`, `aequalyn-shell-restart`, `aequalyn-settings`, `aequalyn-import-settings`/`export-settings`, `aequalyn-default-apps`, `aequalyn-hypr-apply`, `aequalyn-idle`, `aequalyn-dpms`, `aequalyn-repaint`, `aequalyn-wallpaper`, `aequalyn-temperature`, `aequalyn-record`, `aequalyn-bluetooth-audio`, `aequalyn-theme`, `aequalyn-apply-palette`, `aequalyn-app-themes` (Vesktop/Discord/Zed/VS Code fan-out, gated by `themeApps`), `aequalyn-discord-patch` (Vencord-patches the official Discord at launch, re-checked by `aequalyn-launch`), `aequalyn-themes`, `aequalyn-browser-theme`, `aequalyn-lockscreen`, `aequalyn-lock-info`/`media`, `aequalyn-sddm`, `aequalyn-plymouth-calibrate`, `aequalyn-layout`, `aequalyn-screenshot`, `aequalyn-detect`, `aequalyn-pkg-install`, `aequalyn-pkg-aur-install`, `aequalyn-snapshot`, `aequalyn-snapshot-manager`/`restore-run`, `aequalyn-provision-user`, `aequalyn-ai-tool`, `aequalyn-store`, `aequalyn-webapp`, `aequalyn-qt5-dialogs`, `aequalyn-nautilus-palette`, `aequalyn-askpass`.
 - `config/` — templates copied to `~/.config`: Hyprland Lua (`hyprland.lua` + modules), matugen, kitty, foot, fuzzel, qt6ct, btop, fastfetch, gtk-3/4, hyprlock, nautilus-python, quickshell seeds, `aequalyn/settings.json`, `aequalyn/layouts.json`.
-- `docs/` — `architecture.md`, `quickshell-base.md` (stale upstream doc; replace/remove), `floating.md`, `boot.md` (aequalyn-boot: start-up targets and tuning), layout screenshots.
-- `migrations/` — 65 dated shell migrations (`20261116-2.sh` … `20261217-1.sh`), run as root by `aequalyn-update` in sorted order, recorded in `/var/lib/aequalyn/migrations.done`. Exit `0` done, `3` retry later, other stops update.
-- `tests/` — `test_layouts.py`, `test_hypr.py` (needs `lupa`), `test_floating.py` (uses system `lua`).
-- `assets/` — default wallpaper `beach.jpg`, webapp icons, SDDM theme assets.
-- `scripts/` — `layouts-json.py` (regenerates `config/aequalyn/layouts.json` from `geometry.lua`).
+- `docs/` — `architecture.md`, `sessions.md`, `lock.md`, `login-screens.md`, `floating.md`, `virtual-machines.md`, `boot.md` (aequalyn-boot: start-up targets and tuning), layout screenshots.
+- `migrations/` — dated shell migrations (`YYYYMMDD-N.sh`), run as root by `aequalyn-update` in sorted order, recorded in `/var/lib/aequalyn/migrations.done`. Exit `0` done, `3` retry later, other stops update.
+- `tests/` — one `test_*.py` per command, migration or config; run each with `python3` (`test_hypr.py` and `test_layouts.py` need `lupa`, `test_floating.py` the system `lua`).
+- `assets/` — default wallpaper `beach.jpg`, webapp icons, the ten login screens (`sddm/`), fonts, the brand.
+- `scripts/` — `layouts-json.py` (regenerates `config/aequalyn/layouts.json` from `geometry.lua`), `version.py` (versions, changelog, tags).
 - `plymouth/` — boot splash theme.
 - `install.sh` — installs Aequalyn into a target home (`--skel` for `/etc/skel`).
 - `VERSION` (`A.B.C.D-N`, the rules in `VERSIONING.md`; `scripts/version.py write` sets it and `CHANGELOG.md`, `scripts/version.py publish` makes a new version), `LICENSE` (GPL-3.0), `README.md`, `Security.md`, `SKILL.md`, `PLUGINS.md`, `THEMES.md`.
@@ -70,7 +71,7 @@ Recommended on a minimal Arch Linux (base system, no other desktop). Other Arch-
 
 - Boot the ISO: SDDM autologins `live` into the guarded Aequalyn Hyprland + QuickShell session. TTY2 is rescue/root.
 - Inspect hardware/proposal (L1): `aequalyn-install --detect`
-- Run installer: `sudo aequalyn-install` (or `Super + I`) — TUI wizard builds/edits `install.toml`, shows diff, applies on approval.
+- Run installer: `sudo aequalyn-install` (or `Super + I`) — a graphical wizard builds/edits `install.toml`, shows diff, applies on approval.
 - Non-interactive/apply contract: `aequalyn-install --config install.toml`
 - Repair/chroot existing install: `sudo aequalyn-repair`
 

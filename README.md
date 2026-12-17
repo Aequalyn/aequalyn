@@ -15,8 +15,9 @@ turns the same machine into a console for the controller.
   each screen) wear the bar's look or one of 32 of their own, and 8 ensembles dress both at
   once. `settings.json` → `barStyle`, `~/.config/aequalyn/docks.json`.
 - **Control center** (`Super + ,`) — every setting with a search over all of them, in five
-  groups: **Look** (wallpaper, theme, theme picker, text, cursor, login screen), **Desktop**
-  (bar, dock, media, clipboard, showcase), **Windows** (arranging, look, switcher),
+  groups: **Look** (wallpaper, theme, panels, theme picker, text, fastfetch, screensaver,
+  cursor, login screen), **Desktop** (bar, dock, notifications, media, clipboard, showcase,
+  context menu), **Windows** (arranging, look, switcher),
   **Devices** (screens, sound, keyboard and mouse, shortcuts, Bluetooth, Wi-Fi, VPN) and
   **System** (lock and sleep, clock, language, updates, backup, firewall, about). Backed by
   `~/.config/aequalyn/settings.json`.
@@ -401,6 +402,11 @@ or an agent gets the same result as the picker.
 
 [nightdevil00](https://github.com/nightdevil00) contributed to the code here.
 
+The shell began from [quickshell-config](https://github.com/doannc2212/quickshell-config) by
+doannc2212, whose theme collection drew on [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme),
+[Catppuccin](https://github.com/catppuccin/catppuccin), Bearded Theme and
+[MonkeyType](https://monkeytype.com/)'s community themes.
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
@@ -416,4 +422,4 @@ See [LICENSE](LICENSE) for the full text.
 - `docs/login-screens.md` — the ten login screens, and adding your own.
 - `docs/boot.md` — how long starting takes, and how it is kept short.
 - `docs/virtual-machines.md` — running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation.
-- `docs/architecture.md`, `docs/lock.md`, `docs/floating.md`, `docs/quickshell-base.md` — how it works inside.
+- `docs/architecture.md`, `docs/lock.md`, `docs/floating.md` — how it works inside.

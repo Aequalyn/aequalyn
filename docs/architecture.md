@@ -51,12 +51,13 @@ privilege: nothing a plugin runs may call `sudo`/`pkexec`/`su`/`doas` itself —
 the supervisor walks every plugin's process tree for exactly that, kills the
 attempt, and counts it; three strikes turn the plugin off. Only declared
 actions, each approved in the window with the password that feeds `sudo -S`,
-ever run as root, and "always allow" remembers consent (settings.json
-`rootAllowed`) while still asking for the password. The first-party flows
+ever run as root. "Always allow this" on one of the desktop's own commands
+writes a sudoers rule for exactly that command (`aequalyn-gate-rules`, from a fixed
+list), so it no longer asks; packages, the installer and the Store's plugins
+always do. The first-party flows
 ride the same gate — the browser colour policy (Theme's sync and the
-Settings toggle), the SDDM lock screen (theme, autologin, the pack's
-install), and the system snapshots (list, take, delete, restore, from
-Backup) are declared on the `settings` built-in's line, and the Store's
+Settings toggle), the login screen (theme, autologin), the time zone and the
+clock, and the system snapshots (list, take, delete, restore, from Backup) are declared on the `settings` built-in's line, and the Store's
 Arch packages (install, remove) on the `store` built-in's, so the
 approval window is the only password prompt the desktop ever shows.
 Flows that need a person at a keyboard (yay's build, snap's confinement
@@ -130,7 +131,8 @@ contract for the install: propose → show diff → approve → apply.
 ## Hyprland 0.57+ (Lua)
 
 Hyprland no longer parses `.conf`; it executes `hyprland.lua` with the `hl.*`
-API. The main file `dofile`s three generated modules (fresh on every reload):
+API. The main file `dofile`s its sections (`environment.lua`, `input.lua`, `keybinds.lua`, ...) and
+the generated modules (fresh on every reload):
 
 ```
 hyprland.lua
@@ -150,7 +152,7 @@ aequalyn-install (QML wizard)
   ├─ Welcome, Identity, Disk, Packages, Aequalyn, Review -> install.toml
   ├─ show diff, optionally edit, approve
   └─ apply.sh
-       ├─ validate UEFI + disk, resolve offline/online repo
+       ├─ validate firmware (UEFI, or BIOS for a full disk) + disk, resolve offline/online repo
        ├─ package list = base + desktop + hardware + profiles + extras
        ├─ optional btrfs snapshot
        ├─ partition (fullwipe | dualboot | manual), LUKS2, btrfs subvols
@@ -186,13 +188,13 @@ row per headset. Profiles come from `bin/aequalyn-bluetooth-audio`, which parses
 `pactl list cards` for `bluez_card.*` entries and switches with
 `pactl set-card-profile <card> <profile>`.
 
-## Agent levels (from message.txt)
+## Agent levels
 
 - **L0** — classic installer, no AI.
 - **L1 (implemented)** — hardware detection + profile proposal, `install.toml`
   shown as a diff for approval, Btrfs snapshot before changes. No model in the
   ISO; cloud proposal is optional and off by default.
-- **L2/L3** — first-boot wizard / permanent agent. Not in v1; `install.toml`
+- **L2/L3** — first-boot wizard / permanent agent. Not built; `install.toml`
   and `settings.json` are designed to be their interfaces.
 
 ## Networking and LocalSend
