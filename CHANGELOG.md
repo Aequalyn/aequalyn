@@ -2,13 +2,383 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.0.0  ·  2026-12-17
+
+Nothing new since 0.0.164.0: the code as it was then, released as 0.1.0.0.
+
+## 0.0.164.0  ·  2026-12-17
+
+1 commit, 2026-12-17.
+
+### Features (1)
+
+- 2026-12-17  site: feat(news): announce Aequalyn 0.1.0.0 and everything in it
+
+## 0.0.163.0-1  ·  2026-12-17
+
+12 commits, 2026-12-17.
+
+### Small changes (12)
+
+- 2026-12-17  site: docs(site): describe the ten login screens and starting fast, and say how to build an ISO while none is published
+- 2026-12-17  lockscreens: docs: say in the skill that the pack is retired and link the Market
+- 2026-12-17  pkgs: docs: list the profiles and prebuilt packages as they are now
+- 2026-12-17  iso: docs: list what the ISO really ships and link the Market
+- 2026-12-17  shell: docs: match the context menu, plugin list, root gate and theme button entries to what the code does now
+- 2026-12-17  core: docs: match the architecture, skill and README to what the code does now, and credit where the shell began
+- 2026-12-17  github: docs(profile): name the three compositors and drop the retired login screen pack
+- 2026-12-17  lockscreens: docs: retire the pack, which stays only so that older installs can update
+- 2026-12-17  iso: docs: name where the login screens come from now
+- 2026-12-17  installer: docs: say how the install keeps starting fast
+- 2026-12-17  shell: docs: bring the README, the FAQ and the customisation reference up to the VPN, time zone, updates and login screen pages
+- 2026-12-17  core: docs: describe the ten login screens, VPNs and starting fast, and what an update does with files you changed
+
+## 0.0.163.0  ·  2026-12-17
+
+4 commits, 2026-12-17.
+
+### Features (4)
+
+- 2026-12-17  iso: feat(login): ship only Aequalyn's own login screens, taken from the core, for a live image some 900 MB lighter before compression
+- 2026-12-17  installer: feat(login): install only Aequalyn's own login screens and drop the choice of themes by others
+- 2026-12-17  shell: feat(control-center): always show the Login screen page, now that only Aequalyn's own login screens are offered
+- 2026-12-17  core: feat(login): keep only Aequalyn's own login screens and take the pack of themes by others off existing systems
+
+## 0.0.162.1  ·  2026-12-17
+
+6 commits, 2026-12-17.
+
+### Bug fixes (6)
+
+- 2026-12-17  shell: fix(themes): show live wallpapers as pictures in the theme picker instead of blank tiles
+- 2026-12-17  shell: fix(themes): load the theme picker on niri and labwc again, where two timers shared one name
+- 2026-12-17  core: fix(update): recognise never-edited Hyprland files from a shipped list, as installed systems have no history to look in
+- 2026-12-17  core: fix(tests): skip the two root-only migration tests instead of asking for a password, which could lock the account out of sudo
+- 2026-12-17  core: fix(update): bring Hyprland files that were never edited up to date and leave changed ones alone
+- 2026-12-17  installer: perf(boot): keep the boot image to the driver of the GPU in use and shorten the menu wait when there is one system
+
+## 0.0.162.0  ·  2026-12-17
+
+5 commits, 2026-12-17.
+
+### Features (3)
+
+- 2026-12-17  core: feat(boot): add aequalyn-boot to measure each start against its targets and keep unused graphics drivers out of the boot image
+- 2026-12-17  pkgs: feat(packages): include NetworkManager's OpenVPN plugin so VPN files can be added right away
+- 2026-12-17  shell: feat(vpn): add WireGuard and OpenVPN connections with a VPN page, quick switches and a lock on the bar
+
+### Bug fixes (1)
+
+- 2026-12-17  core: fix(install): make every shell helper executable so a new one works without being listed
+
+### Small changes (1)
+
+- 2026-12-17  shell: test(wifi): accept the installer's one rule for every shell helper
+
+## 0.0.161.1  ·  2026-12-17
+
+3 commits, 2026-12-17.
+
+### Bug fixes (3)
+
+- 2026-12-17  shell: perf(themes): preview a theme once you rest on it and draw only the visible slices so the picker stays fast with hundreds of themes
+- 2026-12-17  shell: perf(control-center): free its pages when it closes so reopening it no longer freezes the shell
+- 2026-12-17  shell: fix(store): keep card buttons and the installed label inside their cards at any scale and in any language
+
+## 0.0.161.0  ·  2026-12-17
+
+7 commits, 2026-12-17.
+
+### Features (4)
+
+- 2026-12-17  core: feat(clock): add aequalyn-clock to change the time zone and the time through the approval window
+- 2026-12-17  shell: feat(clock): choose another time zone, an offset of your own or the time itself from the Clock page
+- 2026-12-17  shell: feat(updates): run the update in a terminal inside the Control Center and choose how much memory installs may use
+- 2026-12-17  shell: feat(wifi): run the speed test in its own centered panel over the blurred desktop
+
+### Bug fixes (3)
+
+- 2026-12-17  shell: fix(watchdog): wait for a shell that misses its heartbeat while the machine is short of memory instead of killing it
+- 2026-12-17  shell: fix(store): give every install its own memory limit and session so a large build can no longer take the shell down
+- 2026-12-17  core: fix(launch): draw JetBrains IDEs and other Java apps sharp and full size at any desktop scale
+
+## 0.0.160.3  ·  2026-12-17
+
+6 commits, 2026-12-17.
+
+### Bug fixes (6)
+
+- 2026-12-17  shell: fix(wifi): sign in to eduroam and other enterprise networks from every Wi-Fi panel, with setup files and the real reason when it fails
+- 2026-12-17  shell: perf(panels): draw glows and shadows as soft strokes so opening a panel no longer blurs pixels for seconds on the shell's thread
+- 2026-12-17  shell: fix(docks): keep every icon inside the dock at any shape and desktop scale
+- 2026-12-17  shell: perf(apps): build the app list once instead of once per installed app, and list snaps in the docks and launchers
+- 2026-12-17  shell: fix(input): add two-finger click toggle, defaulting to corner buttons
+- 2026-12-17  core: fix(input): default to button-areas so the corner button right-clicks
+
+## 0.0.160.2  ·  2026-12-16
+
+2 commits, 2026-12-16.
+
+### Bug fixes (2)
+
+- 2026-12-16  shell: fix(input): add tap-to-click toggle to the Input settings page
+- 2026-12-16  core: fix(input): write tap-to-click and natural scroll for every compositor
+
+## 0.0.160.1  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  installer: fix(repair): show backup times in UTC in the restore listing
+- 2026-12-15  core: fix(install): UTC-stamp backup names so ISO restores stay unambiguous
+
+## 0.0.160.0  ·  2026-12-15
+
+1 commit, 2026-12-15.
+
+### Features (1)
+
+- 2026-12-15  installer: feat(repair): reinstall compositors and restore settings from backup
+
+## 0.0.159.3-1  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Small changes (4)
+
+- 2026-12-15  site: docs(i18n): translate the removed-everything recovery FAQ into Romanian, Dutch, French and Spanish
+- 2026-12-15  shell: docs: FAQ recovery entry for a removed-everything system
+- 2026-12-15  site: docs(i18n): translate never-gaming-only wording into Romanian, Dutch, French and Spanish
+- 2026-12-15  shell: docs: a gaming-only system is never reachable
+
+## 0.0.159.3  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): gaming removal refuses when no daily compositor remains
+- 2026-12-15  core: fix(session): never remove the running session; verify pull staging
+
+## 0.0.159.2-1  ·  2026-12-15
+
+3 commits, 2026-12-15.
+
+### Small changes (3)
+
+- 2026-12-15  site: docs(i18n): translate home-file removal; fix the installer paragraph key
+- 2026-12-15  installer: docs: removal backs up and removes the session's home files
+- 2026-12-15  shell: docs: compositor removal backs up and removes its home files too
+
+## 0.0.159.2  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): removal backs up and removes home trees; ISO record from pacman's log
+- 2026-12-15  core: fix(packages): derive the ISO compositor from pacman's log, not autologin
+
+## 0.0.159.1-1  ·  2026-12-15
+
+3 commits, 2026-12-15.
+
+### Small changes (3)
+
+- 2026-12-15  site: docs(i18n): translate the removal-transfer wording into Romanian, Dutch, French and Spanish
+- 2026-12-15  installer: docs: removal transfers ISO protection to the boot compositor
+- 2026-12-15  shell: docs: removal transfers ISO protection to the boot compositor
+
+## 0.0.159.1  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): allow removing the ISO compositor once another boots
+- 2026-12-15  installer: fix(install): sudo-visible dispatcher copy, ISO-compositor record, wizard arg guards
+
+## 0.0.159.0  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Features (2)
+
+- 2026-12-15  core: feat(packages): aequalyn remove compositor, with ISO/last-daily guards
+- 2026-12-15  installer: feat(install): multi-select desktops, stage only what was selected
+
+### Small changes (2)
+
+- 2026-12-15  site: docs: home page reflects multi-select compositor installs
+- 2026-12-15  site: docs(i18n): translate the multi-select compositor wording into Romanian, Dutch, French and Spanish
+
+## 0.0.158.1  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (1)
+
+- 2026-12-15  core: fix(install): copy only the selected sessions into the home
+
+### Small changes (1)
+
+- 2026-12-15  shell: docs: compositors are multi-select; the pull stages configs and shell
+
+## 0.0.158.0-1  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Small changes (4)
+
+- 2026-12-15  site: docs: standalone compositor installs on the home page and install docs
+- 2026-12-15  site: docs(i18n): translate the standalone compositor changes into Romanian, Dutch, French and Spanish
+- 2026-12-15  shell: docs: FAQ answers installing only one compositor and adding another later
+- 2026-12-15  core: docs: one compositor installed standalone, the others pulled later
+
+## 0.0.158.0  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Features (3)
+
+- 2026-12-15  installer: feat(install): mandatory desktop selection, optional gaming session
+- 2026-12-15  core: feat(packages): aequalyn install compositor pulls a runner later
+- 2026-12-15  pkgs: feat(lists): add gaming-session list for the optional Aequalyn Gaming session
+
+### Small changes (1)
+
+- 2026-12-15  iso: build(iso): bake the gaming-session packages into the live image and offline repo
+
+## 0.0.157.2  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  installer: fix(install): make the chosen browser the default on installed systems
+- 2026-12-15  core: fix(keys): open the default browser with Super/Mod+B
+
+## 0.0.157.1-1  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Small changes (4)
+
+- 2026-12-15  site: docs(i18n): translate the FAQ page into Romanian, Dutch, French and Spanish
+- 2026-12-15  site: docs: publish the frequently asked questions page
+- 2026-12-15  shell: docs: add frequently asked questions
+- 2026-12-15  shell: docs: add Customisation reference
+
+## 0.0.157.1  ·  2026-12-15
+
+1 commit, 2026-12-15.
+
+### Bug fixes (1)
+
+- 2026-12-15  iso: perf(iso): drop NetworkManager-wait-online from the live image
+
+## 0.0.157.0  ·  2026-12-15
+
+3 commits, 2026-12-15.
+
+### Features (2)
+
+- 2026-12-15  installer: feat(install): theme Discord and boot without waiting on the network
+- 2026-12-15  core: feat(themes): theme the official Discord from the desktop palette
+
+### Small changes (1)
+
+- 2026-12-15  shell: docs(themes): Discord follows the palette too
+
+## 0.0.156.2  ·  2026-12-15
+
+1 commit, 2026-12-15.
+
+### Bug fixes (1)
+
+- 2026-12-15  core: perf(boot): migration 20261215-1 drops NetworkManager-wait-online
+
+## 0.0.156.1  ·  2026-12-14
+
+3 commits, 2026-12-14.
+
+### Bug fixes (2)
+
+- 2026-12-14  installer: fix(path): ~/.local/bin first in the installed profile.d
+- 2026-12-14  core: fix(path): put ~/.local/bin before the packaged copy everywhere
+
+### Small changes (1)
+
+- 2026-12-14  iso: build(iso): force aequalyn-app-themes executable in the profile
+
+## 0.0.156.0-1  ·  2026-12-14
+
+1 commit, 2026-12-14.
+
+### Small changes (1)
+
+- 2026-12-14  pkgs: build(lists): add zed to the dev profile
+
+## 0.0.156.0  ·  2026-12-14
+
+2 commits, 2026-12-14.
+
+### Features (2)
+
+- 2026-12-14  shell: feat(themes): follow the palette in Vesktop, Zed and VS Code
+- 2026-12-14  core: feat(themes): theme Vesktop, Zed and VS Code from the desktop palette
+
+## 0.0.155.2  ·  2026-12-13
+
+2 commits, 2026-12-13.
+
+### Bug fixes (2)
+
+- 2026-12-13  shell: fix(idleInhibitor): drop the on-screen caffeine badge
+- 2026-12-13  shell: fix(fm): ask to replace, keep both or skip when a copy lands on a taken name
+
+## 0.0.155.1  ·  2026-12-12
+
+8 commits, 2026-12-12.
+
+### Bug fixes (4)
+
+- 2026-12-12  core: fix(packages): migration 20261212-2 installs ntfs-3g
+- 2026-12-12  pkgs: fix(lists): sync the combined desktop list with the split lists
+- 2026-12-12  installer: fix(install): write the Windows entry for the newest Limine
+- 2026-12-12  core: fix(limine): migration 20261212-1 brings dual boot to the newest Limine
+
+### Small changes (4)
+
+- 2026-12-12  iso: build(iso): read the AUR pkgver from SRCINFO's tabbed lines
+- 2026-12-12  pkgs: build(lists): bake ntfs-3g into installs
+- 2026-12-12  iso: build(iso): bake the latest Limine, and prove it
+- 2026-12-12  pkgs: build(aur-cache): refresh the Limine stack to the latest AUR builds
+
+## 0.0.155.0  ·  2026-12-11
+
+5 commits, 2026-12-11.
+
+### Features (5)
+
+- 2026-12-11  market: feat(market): approve plugin localllm at 9e9c094a7667 (#15)
+- 2026-12-11  market: feat(market): approve plugin localllm at 95ed87612f12 (#14)
+- 2026-12-11  market: feat(market): approve plugin localllm at c97e4d0d7330 (#13)
+- 2026-12-11  market: feat(market): approve plugin localllm at 65ea1ec38080 (#12)
+- 2026-12-11  market: feat(market): approve plugin localllm at 964a6b4de9c9 (#11)
+
 ## 0.0.154.2  ·  2026-12-11
 
-1 commit, 2026-12-11.
+2 commits, 2026-12-11.
 
 ### Bug fixes (1)
 
 - 2026-12-11  shell: fix(bar): close quick panels on a click on the desktop while the desktop menu's layer takes it
+
+### Small changes (1)
+
+- 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.2
 
 ## 0.0.154.1-1  ·  2026-12-11
 
