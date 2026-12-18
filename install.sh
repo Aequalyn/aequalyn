@@ -58,19 +58,21 @@ fi
 
 # Which sessions get their shell/config trees installed into $TARGET/.config.
 # The installer passes the user's mandatory Desktop selection
-# (AEQUALYN_COMPOSITORS, space-separated, legacy AEQUALYN_COMPOSITOR also
-# read, plus AEQUALYN_GAMING_SESSION): trees for unselected runners are NOT
+# (AEQUALYN_COMPOSITORS, space-separated, plus AEQUALYN_GAMING_SESSION): trees
+# for unselected runners are NOT
 # copied, and `aequalyn install compositor <name>` stages them later. With
 # no selection in the env, --skel and a first-ever standalone run install
 # every variant, while an update keeps exactly the variants the target home
 # already has (so a pruned install stays pruned; an old all-variant install
 # stays all-variant). The gaming session runs on the Hyprland shell/config,
-# so selecting it always brings those too.
+# so selecting it always brings those too. AEQUALYN_COMPOSITOR (one name) is
+# not a selection: every Aequalyn session exports it as the desktop it runs,
+# so an update started from a terminal there would refresh that desktop only.
 WANT_HYPR=0; WANT_NIRI=0; WANT_LABWC=0; WANT_GAMING=0
 _want_all() { WANT_HYPR=1; WANT_NIRI=1; WANT_LABWC=1; WANT_GAMING=1; }
-if [[ -n "${AEQUALYN_COMPOSITORS:-}" || -n "${AEQUALYN_COMPOSITOR:-}" || -n "${AEQUALYN_GAMING_SESSION:-}" ]]; then
+if [[ -n "${AEQUALYN_COMPOSITORS:-}" || -n "${AEQUALYN_GAMING_SESSION:-}" ]]; then
     _sel=()
-    for _c in ${AEQUALYN_COMPOSITORS:-${AEQUALYN_COMPOSITOR:-}}; do
+    for _c in ${AEQUALYN_COMPOSITORS:-}; do
         case "$_c" in
             both)                _sel+=(hyprland niri labwc) ;;
             hyprland|niri|labwc) _sel+=("$_c") ;;

@@ -17,10 +17,12 @@ def ok(cond, what):
         print("FAIL", what)
 
 
-def run_install(target, compositors=None, gaming=None, skel=False):
+def run_install(target, compositors=None, gaming=None, skel=False, session=None):
     env = dict(os.environ)
     for k in ("AEQUALYN_COMPOSITORS", "AEQUALYN_COMPOSITOR", "AEQUALYN_GAMING_SESSION"):
         env.pop(k, None)
+    if session is not None:
+        env["AEQUALYN_COMPOSITOR"] = session     # what every Aequalyn session exports
     if compositors is not None:
         env["AEQUALYN_COMPOSITORS"] = compositors
     if gaming is not None:
@@ -72,6 +74,16 @@ with tempfile.TemporaryDirectory() as td:
        "no selection env (standalone): every shell tree, as before")
     ok(has(t, ".config/hypr/hyprland.lua") and has(t, ".config/labwc/autostart")
        and has(t, ".config/aequalyn/gaming/hyprland.lua"), "no selection env: every compositor config + gaming")
+
+    # an update run from a terminal in a labwc session (which exports
+    # AEQUALYN_COMPOSITOR=labwc) still brings every installed desktop up to date
+    for d in ("quickshell-niri", "quickshell-labwc"):
+        (t / ".config" / d / "stale-marker").write_text("old")
+    run_install(t, session="labwc")
+    ok(all(not has(t, f".config/{d}/stale-marker") for d in ("quickshell-niri", "quickshell-labwc")),
+       "update from inside a session: the niri and labwc shells are replaced too")
+    ok(all(has(t, f".config/{d}/shell.qml") for d in ("quickshell", "quickshell-niri", "quickshell-labwc")),
+       "update from inside a session: every shell tree stays")
 
 print("install selection:", fails, "failures")
 sys.exit(1 if fails else 0)
