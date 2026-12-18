@@ -26,6 +26,17 @@ main() {
     local gaming=0
     if [[ $runner == gaming ]]; then gaming=1; runner=hyprland; fi
     export AEQUALYN_COMPOSITOR="$runner"
+    # The user's service manager outlives a login and keeps what the last desktop put in
+    # its environment (niri's config sets AEQUALYN_COMPOSITOR=niri there). What it starts
+    # as this desktop comes up (the file dialog portal, which starts the shell when there
+    # is none yet) would bring up the last desktop's shell, which then has to be replaced:
+    # hand it this one before anything starts.
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user unset-environment NIRI_SOCKET HYPRLAND_INSTANCE_SIGNATURE \
+            AEQUALYN_QS_CONFIG QS_CONFIG_PATH >/dev/null 2>&1 || true
+        systemctl --user set-environment AEQUALYN_COMPOSITOR="$runner" \
+            ${XDG_CURRENT_DESKTOP:+XDG_CURRENT_DESKTOP="$XDG_CURRENT_DESKTOP"} >/dev/null 2>&1 || true
+    fi
     # VirtualBox and VMware have no usable GPU: render the desktop in software.
     # The WLR_* variables only matter to labwc (wlroots); niri and Hyprland
     # ignore them. Real hardware keeps its GPU.
