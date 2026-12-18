@@ -2,9 +2,28 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.0.1  ·  2026-12-18
+
+5 commits, 2026-12-18.
+
+### Bug fixes (3)
+
+- 2026-12-18  core: fix(session): give the user's service manager the new desktop before it starts so login no longer brings up the last desktop's shell first
+- 2026-12-18  core: fix(install): refresh every installed desktop on update instead of only the one whose terminal ran it
+- 2026-12-18  site: fix(i18n): stop translating a translated heading a second time, which turned Windows into the name of the window pages
+
+### Small changes (2)
+
+- 2026-12-18  site: docs(news): link the published 0.1.0.0 ISO from the release post
+- 2026-12-18  site: docs(site): describe the 0.1.0.0 ISO as it is published, aequalyn-0.1.0.0-x86_64.iso in four parts, with commands that join any number of them
+
 ## 0.1.0.0  ·  2026-12-18
 
-Nothing new since 0.0.164.1-1: the code as it was then, released as 0.1.0.0.
+1 commit, 2026-12-18.
+
+### Small changes (1)
+
+- 2026-12-18  core: docs(release): bring the dock pinning fix into Aequalyn 0.1.0.0
 
 ## 0.0.164.1-1  ·  2026-12-18
 
