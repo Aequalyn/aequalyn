@@ -2,9 +2,33 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.1.0.0  ·  2026-12-17
+## 0.1.0.0  ·  2026-12-18
 
-Nothing new since 0.0.164.0: the code as it was then, released as 0.1.0.0.
+Nothing new since 0.0.164.1-1: the code as it was then, released as 0.1.0.0.
+
+## 0.0.164.1-1  ·  2026-12-18
+
+1 commit, 2026-12-18.
+
+### Small changes (1)
+
+- 2026-12-18  site: docs(news): list the dock pinning fix among what 0.1.0.0 fixed
+
+## 0.0.164.1  ·  2026-12-17
+
+1 commit, 2026-12-17.
+
+### Bug fixes (1)
+
+- 2026-12-17  shell: fix(docks): pin an app from the + picker before the popup closes
+
+## 0.0.164.0-1  ·  2026-12-17
+
+1 commit, 2026-12-17.
+
+### Small changes (1)
+
+- 2026-12-17  core: docs(release): publish Aequalyn 0.1.0.0
 
 ## 0.0.164.0  ·  2026-12-17
 
