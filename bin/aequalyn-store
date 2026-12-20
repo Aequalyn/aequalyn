@@ -151,9 +151,15 @@ def clean_needs(raw):
     """A background plugin's declared needs, checked: {"network", "notify", "files": [{"path", "write"}]}.
     Its own process gets these and nothing more (the watchdog's wall)."""
     if raw is None:
-        return {"network": False, "notify": False, "files": [], "logins": []}
-    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files", "logins"}:
-        raise Fail("plugin.json: needs takes network, notify, files and logins only")
+        return {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False}
+    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files", "logins", "compositor", "titles"}:
+        raise Fail("plugin.json: needs takes network, notify, files, logins, compositor and titles only")
+    # the desktop's windows, through the watchdog (never the compositor's socket)
+    comp = raw.get("compositor", "")
+    if comp not in ("", "read", "manage"):
+        raise Fail('plugin.json: needs.compositor is "read" (see workspaces and windows) or "manage" (focus and move them too)')
+    if "titles" in raw and (not isinstance(raw["titles"], bool) or not comp):
+        raise Fail("plugin.json: needs.titles is true or false, and goes with needs.compositor")
     logins = raw.get("logins", [])
     if not isinstance(logins, list) or any(l not in ("github", "gitlab") for l in logins):
         raise Fail('plugin.json: needs.logins lists "github" and/or "gitlab" (read-only, the gh/glab login)')
@@ -173,7 +179,7 @@ def clean_needs(raw):
             raise Fail(f"plugin.json: needs.files: '{item}' is a place no plugin is given (keys, logins, browsers, Aequalyn, the session)")
         out.append({"path": "~/" + rel, "write": m.group(2) == "write"})
     return {"network": raw.get("network") is True, "notify": raw.get("notify") is True, "files": out,
-            "logins": sorted(set(logins))}
+            "logins": sorted(set(logins)), "compositor": comp, "titles": bool(comp) and raw.get("titles") is True}
 
 
 def say_needs(needs):
@@ -183,6 +189,10 @@ def say_needs(needs):
         say("   Notifications")
     for l in needs.get("logins", []):
         say(f"   Your {'GitHub' if l == 'github' else 'GitLab'} login, to read (it acts as you there)")
+    if needs.get("compositor"):
+        say("   Your workspaces and open apps" + (", with their window titles" if needs.get("titles") else " (not their window titles)"))
+    if needs.get("compositor") == "manage":
+        say("   To focus and move your windows, show a workspace and open your apps, when you use it")
     for f in needs["files"]:
         say(f"   {f['path']}, {'to read and change' if f['write'] else 'to read'}")
     if not needs["files"]:

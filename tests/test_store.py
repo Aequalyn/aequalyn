@@ -171,11 +171,21 @@ with tempfile.TemporaryDirectory() as tmp:
         (d / "plugin.json").write_text(json.dumps(m))
         return d
     p = powers(with_needs("walled", "background", {"network": True, "files": ["~/Music", "~/Notes:write"]}))
-    ok(p.get("needs") == {"network": True, "notify": False, "logins": [],
+    ok(p.get("needs") == {"network": True, "notify": False, "logins": [], "compositor": "", "titles": False,
                           "files": [{"path": "~/Music", "write": False}, {"path": "~/Notes", "write": True}]},
        f"declared needs, checked and reported: {p.get('needs')}")
     ok(powers(plugin("bare", "background", "    Timer { interval: 1000 }")).get("needs") ==
-       {"network": False, "notify": False, "files": [], "logins": []}, "nothing declared: nothing let through")
+       {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False},
+       "nothing declared: nothing let through")
+    # the desktop's windows, through the watchdog: read, or manage too; titles only with it
+    n = powers(with_needs("map", "background", {"compositor": "manage"})).get("needs", {})
+    ok(n.get("compositor") == "manage" and n.get("titles") is False, f"the compositor need: {n}")
+    n = powers(with_needs("peek", "background", {"compositor": "read", "titles": True})).get("needs", {})
+    ok(n.get("compositor") == "read" and n.get("titles") is True, f"titles, asked for apart: {n}")
+    for name, needs in (("all", {"compositor": "everything"}), ("socket", {"compositor": True}),
+                        ("bare-titles", {"titles": True}), ("titles-word", {"compositor": "read", "titles": "yes"})):
+        p = powers(with_needs(name, "background", needs))
+        ok(p.get("ok") is None and "needs" in p.get("error", ""), f"{name}: refused, {p}")
     ok(powers(with_needs("gh", "background", {"logins": ["github"]})).get("needs", {}).get("logins") == ["github"],
        "a login it acts with, by name")
     p = powers(with_needs("ghbad", "background", {"logins": ["facebook"]}))
