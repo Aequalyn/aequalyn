@@ -713,7 +713,9 @@ if [[ -d "$ROOT/assets/webapps" ]]; then
 fi
 
 # 7c. Seed web apps (Reddit, ChatGPT, YouTube Music) unless the installer
-#     asked us not to. The browser chosen at install time becomes the default.
+#     asked us not to. The web apps follow the system's default browser
+#     ("auto"), which the browser chosen at install time already is, so a
+#     later change in Settings -> Default apps reaches them too.
 #     On an update (no browser given) seeding leaves existing web apps and their
 #     browser alone: passing "auto" there would reset the browser the user picked.
 SEED_WEBAPPS="${AEQUALYN_SEED_WEBAPPS:-1}"
