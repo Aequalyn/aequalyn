@@ -192,7 +192,7 @@ def say_needs(needs):
     if needs.get("compositor"):
         say("   Your workspaces and open apps" + (", with their window titles" if needs.get("titles") else " (not their window titles)"))
     if needs.get("compositor") == "manage":
-        say("   To focus and move your windows, show a workspace and open your apps, when you use it")
+        say("   To focus, move, arrange and close your windows, show a workspace and open apps there, when you use it")
     for f in needs["files"]:
         say(f"   {f['path']}, {'to read and change' if f['write'] else 'to read'}")
     if not needs["files"]:
