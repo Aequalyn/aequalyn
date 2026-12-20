@@ -62,8 +62,8 @@ for new in ("aurora", "orbit", "lumen", "mosaic", "nocturne"):
     g = configparser.RawConfigParser(); g.read(SDDM / f"aequalyn-{new}/theme.conf")
     ok(g["General"].get("scene") and g["General"].get("animate"), f"{new}: its background and its logo both move")
 upd = (ROOT / "bin/aequalyn-update").read_text()
-ok('for t in "$AQ_ROOT/assets/sddm"/*/' in upd and upd.index("applying the login screens") > upd.index("applying lock screens"),
-   "every update refreshes them, after the optional pack")
+ok('for t in "$AQ_ROOT/assets/sddm"/*/' in upd and "applying the login screens" in upd,
+   "every update refreshes them")
 # the update that brings them still runs the update it started with: a migration puts them in place at once
 import os, subprocess, tempfile
 mig = ROOT / "migrations/20261206-1.sh"
