@@ -2,22 +2,37 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.3.0  ·  2026-12-20
+
+3 commits, 2026-12-20.
+
+### Features (2)
+
+- 2026-12-20  shell: feat(plugins): let compositor plugins close, arrange and open the app launcher on a workspace as a minimap needs
+- 2026-12-20  core: feat(store): say that managing windows now also arranges and closes them
+
+### Small changes (1)
+
+- 2026-12-20  market: docs(guidelines): list close, the launcher and niri's order among the compositor actions
+
 ## 0.1.2.0  ·  2026-12-20
 
-6 commits, 2026-12-20.
+8 commits, 2026-12-20.
 
 ### Features (2)
 
 - 2026-12-20  shell: feat(plugins): let walled plugins see and manage windows and workspaces through the watchdog with a declared compositor need
 - 2026-12-20  core: feat(store): accept and show the compositor and titles needs of walled plugins
 
-### Bug fixes (2)
+### Bug fixes (3)
 
+- 2026-12-20  installer: fix(webapps): seed web apps with the default browser
 - 2026-12-20  core: fix(webapps): follow the default browser, not the install-time one
 - 2026-12-20  core: fix(webapps): ship the real Reddit and ChatGPT icons
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-20  core: docs(release): publish Aequalyn 0.1.2.0
 - 2026-12-20  market: docs(guidelines): describe the compositor need and KitCompositor for split and boxed plugins
 - 2026-12-20  core: test(login): drop the ordering check against the lock-screen pack step the update no longer has
 
@@ -40,16 +55,19 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.0.1  ·  2026-12-18
 
-3 commits, 2026-12-18.
+6 commits, 2026-12-18.
 
-### Bug fixes (2)
+### Bug fixes (3)
 
 - 2026-12-18  core: fix(session): give the user's service manager the new desktop before it starts so login no longer brings up the last desktop's shell first
 - 2026-12-18  core: fix(install): refresh every installed desktop on update instead of only the one whose terminal ran it
+- 2026-12-18  site: fix(i18n): stop translating a translated heading a second time, which turned Windows into the name of the window pages
 
-### Small changes (1)
+### Small changes (3)
 
 - 2026-12-18  core: docs(release): publish Aequalyn 0.1.0.1
+- 2026-12-18  site: docs(news): link the published 0.1.0.0 ISO from the release post
+- 2026-12-18  site: docs(site): describe the 0.1.0.0 ISO as it is published, aequalyn-0.1.0.0-x86_64.iso in four parts, with commands that join any number of them
 
 ## 0.1.0.0  ·  2026-12-18
 
@@ -59,7 +77,15 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-18  core: docs(release): bring the dock pinning fix into Aequalyn 0.1.0.0
 
-## 0.0.122.1  ·  2026-12-17
+## 0.0.131.1-1  ·  2026-12-18
+
+1 commit, 2026-12-18.
+
+### Small changes (1)
+
+- 2026-12-18  site: docs(news): list the dock pinning fix among what 0.1.0.0 fixed
+
+## 0.0.131.1  ·  2026-12-17
 
 1 commit, 2026-12-17.
 
@@ -67,46 +93,73 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-17  shell: fix(docks): pin an app from the + picker before the popup closes
 
-## 0.0.122.0-1  ·  2026-12-17
+## 0.0.131.0-1  ·  2026-12-17
 
-5 commits, 2026-12-17.
+1 commit, 2026-12-17.
 
-### Small changes (5)
+### Small changes (1)
 
 - 2026-12-17  core: docs(release): publish Aequalyn 0.1.0.0
+
+## 0.0.131.0  ·  2026-12-17
+
+1 commit, 2026-12-17.
+
+### Features (1)
+
+- 2026-12-17  site: feat(news): announce Aequalyn 0.1.0.0 and everything in it
+
+## 0.0.130.0-1  ·  2026-12-17
+
+12 commits, 2026-12-17.
+
+### Small changes (12)
+
+- 2026-12-17  site: docs(site): describe the ten login screens and starting fast, and say how to build an ISO while none is published
+- 2026-12-17  lockscreens: docs: say in the skill that the pack is retired and link the Market
+- 2026-12-17  pkgs: docs: list the profiles and prebuilt packages as they are now
+- 2026-12-17  iso: docs: list what the ISO really ships and link the Market
 - 2026-12-17  shell: docs: match the context menu, plugin list, root gate and theme button entries to what the code does now
 - 2026-12-17  core: docs: match the architecture, skill and README to what the code does now, and credit where the shell began
+- 2026-12-17  github: docs(profile): name the three compositors and drop the retired login screen pack
+- 2026-12-17  lockscreens: docs: retire the pack, which stays only so that older installs can update
+- 2026-12-17  iso: docs: name where the login screens come from now
+- 2026-12-17  installer: docs: say how the install keeps starting fast
 - 2026-12-17  shell: docs: bring the README, the FAQ and the customisation reference up to the VPN, time zone, updates and login screen pages
 - 2026-12-17  core: docs: describe the ten login screens, VPNs and starting fast, and what an update does with files you changed
 
-## 0.0.122.0  ·  2026-12-17
+## 0.0.130.0  ·  2026-12-17
 
-2 commits, 2026-12-17.
+4 commits, 2026-12-17.
 
-### Features (2)
+### Features (4)
 
+- 2026-12-17  iso: feat(login): ship only Aequalyn's own login screens, taken from the core, for a live image some 900 MB lighter before compression
+- 2026-12-17  installer: feat(login): install only Aequalyn's own login screens and drop the choice of themes by others
 - 2026-12-17  shell: feat(control-center): always show the Login screen page, now that only Aequalyn's own login screens are offered
 - 2026-12-17  core: feat(login): keep only Aequalyn's own login screens and take the pack of themes by others off existing systems
 
-## 0.0.121.1  ·  2026-12-17
+## 0.0.129.1  ·  2026-12-17
 
-5 commits, 2026-12-17.
+6 commits, 2026-12-17.
 
-### Bug fixes (5)
+### Bug fixes (6)
 
 - 2026-12-17  shell: fix(themes): show live wallpapers as pictures in the theme picker instead of blank tiles
 - 2026-12-17  shell: fix(themes): load the theme picker on niri and labwc again, where two timers shared one name
 - 2026-12-17  core: fix(update): recognise never-edited Hyprland files from a shipped list, as installed systems have no history to look in
 - 2026-12-17  core: fix(tests): skip the two root-only migration tests instead of asking for a password, which could lock the account out of sudo
 - 2026-12-17  core: fix(update): bring Hyprland files that were never edited up to date and leave changed ones alone
+- 2026-12-17  installer: perf(boot): keep the boot image to the driver of the GPU in use and shorten the menu wait when there is one system
 
-## 0.0.121.0  ·  2026-12-17
+## 0.0.129.0  ·  2026-12-17
 
-4 commits, 2026-12-17.
+5 commits, 2026-12-17.
 
-### Features (2)
+### Features (3)
 
 - 2026-12-17  core: feat(boot): add aequalyn-boot to measure each start against its targets and keep unused graphics drivers out of the boot image
+- 2026-12-17  pkgs: feat(packages): include NetworkManager's OpenVPN plugin so VPN files can be added right away
 - 2026-12-17  shell: feat(vpn): add WireGuard and OpenVPN connections with a VPN page, quick switches and a lock on the bar
 
 ### Bug fixes (1)
@@ -117,7 +170,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-17  shell: test(wifi): accept the installer's one rule for every shell helper
 
-## 0.0.120.1  ·  2026-12-17
+## 0.0.128.1  ·  2026-12-17
 
 3 commits, 2026-12-17.
 
@@ -127,7 +180,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-17  shell: perf(control-center): free its pages when it closes so reopening it no longer freezes the shell
 - 2026-12-17  shell: fix(store): keep card buttons and the installed label inside their cards at any scale and in any language
 
-## 0.0.120.0  ·  2026-12-17
+## 0.0.128.0  ·  2026-12-17
 
 7 commits, 2026-12-17.
 
@@ -144,7 +197,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-17  shell: fix(store): give every install its own memory limit and session so a large build can no longer take the shell down
 - 2026-12-17  core: fix(launch): draw JetBrains IDEs and other Java apps sharp and full size at any desktop scale
 
-## 0.0.119.3  ·  2026-12-17
+## 0.0.127.3  ·  2026-12-17
 
 6 commits, 2026-12-17.
 
@@ -157,7 +210,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-17  shell: fix(input): add two-finger click toggle, defaulting to corner buttons
 - 2026-12-17  core: fix(input): default to button-areas so the corner button right-clicks
 
-## 0.0.119.2  ·  2026-12-16
+## 0.0.127.2  ·  2026-12-16
 
 2 commits, 2026-12-16.
 
@@ -166,35 +219,96 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-16  shell: fix(input): add tap-to-click toggle to the Input settings page
 - 2026-12-16  core: fix(input): write tap-to-click and natural scroll for every compositor
 
-## 0.0.119.1  ·  2026-12-15
+## 0.0.127.1  ·  2026-12-15
 
-10 commits, 2026-12-15.
+2 commits, 2026-12-15.
 
-### Bug fixes (6)
+### Bug fixes (2)
 
+- 2026-12-15  installer: fix(repair): show backup times in UTC in the restore listing
 - 2026-12-15  core: fix(install): UTC-stamp backup names so ISO restores stay unambiguous
-- 2026-12-15  core: fix(packages): gaming removal refuses when no daily compositor remains
-- 2026-12-15  core: fix(session): never remove the running session; verify pull staging
-- 2026-12-15  core: fix(packages): removal backs up and removes home trees; ISO record from pacman's log
-- 2026-12-15  core: fix(packages): derive the ISO compositor from pacman's log, not autologin
-- 2026-12-15  core: fix(packages): allow removing the ISO compositor once another boots
 
-### Small changes (4)
-
-- 2026-12-15  shell: docs: FAQ recovery entry for a removed-everything system
-- 2026-12-15  shell: docs: a gaming-only system is never reachable
-- 2026-12-15  shell: docs: compositor removal backs up and removes its home files too
-- 2026-12-15  shell: docs: removal transfers ISO protection to the boot compositor
-
-## 0.0.119.0  ·  2026-12-15
+## 0.0.127.0  ·  2026-12-15
 
 1 commit, 2026-12-15.
 
 ### Features (1)
 
-- 2026-12-15  core: feat(packages): aequalyn remove compositor, with ISO/last-daily guards
+- 2026-12-15  installer: feat(repair): reinstall compositors and restore settings from backup
 
-## 0.0.118.1  ·  2026-12-15
+## 0.0.126.3-1  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Small changes (4)
+
+- 2026-12-15  site: docs(i18n): translate the removed-everything recovery FAQ into Romanian, Dutch, French and Spanish
+- 2026-12-15  shell: docs: FAQ recovery entry for a removed-everything system
+- 2026-12-15  site: docs(i18n): translate never-gaming-only wording into Romanian, Dutch, French and Spanish
+- 2026-12-15  shell: docs: a gaming-only system is never reachable
+
+## 0.0.126.3  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): gaming removal refuses when no daily compositor remains
+- 2026-12-15  core: fix(session): never remove the running session; verify pull staging
+
+## 0.0.126.2-1  ·  2026-12-15
+
+3 commits, 2026-12-15.
+
+### Small changes (3)
+
+- 2026-12-15  site: docs(i18n): translate home-file removal; fix the installer paragraph key
+- 2026-12-15  installer: docs: removal backs up and removes the session's home files
+- 2026-12-15  shell: docs: compositor removal backs up and removes its home files too
+
+## 0.0.126.2  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): removal backs up and removes home trees; ISO record from pacman's log
+- 2026-12-15  core: fix(packages): derive the ISO compositor from pacman's log, not autologin
+
+## 0.0.126.1-1  ·  2026-12-15
+
+3 commits, 2026-12-15.
+
+### Small changes (3)
+
+- 2026-12-15  site: docs(i18n): translate the removal-transfer wording into Romanian, Dutch, French and Spanish
+- 2026-12-15  installer: docs: removal transfers ISO protection to the boot compositor
+- 2026-12-15  shell: docs: removal transfers ISO protection to the boot compositor
+
+## 0.0.126.1  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  core: fix(packages): allow removing the ISO compositor once another boots
+- 2026-12-15  installer: fix(install): sudo-visible dispatcher copy, ISO-compositor record, wizard arg guards
+
+## 0.0.126.0  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Features (2)
+
+- 2026-12-15  core: feat(packages): aequalyn remove compositor, with ISO/last-daily guards
+- 2026-12-15  installer: feat(install): multi-select desktops, stage only what was selected
+
+### Small changes (2)
+
+- 2026-12-15  site: docs: home page reflects multi-select compositor installs
+- 2026-12-15  site: docs(i18n): translate the multi-select compositor wording into Romanian, Dutch, French and Spanish
+
+## 0.0.125.1  ·  2026-12-15
 
 2 commits, 2026-12-15.
 
@@ -206,57 +320,73 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-15  shell: docs: compositors are multi-select; the pull stages configs and shell
 
-## 0.0.118.0-1  ·  2026-12-15
+## 0.0.125.0-1  ·  2026-12-15
 
-2 commits, 2026-12-15.
+4 commits, 2026-12-15.
 
-### Small changes (2)
+### Small changes (4)
 
+- 2026-12-15  site: docs: standalone compositor installs on the home page and install docs
+- 2026-12-15  site: docs(i18n): translate the standalone compositor changes into Romanian, Dutch, French and Spanish
 - 2026-12-15  shell: docs: FAQ answers installing only one compositor and adding another later
 - 2026-12-15  core: docs: one compositor installed standalone, the others pulled later
 
-## 0.0.118.0  ·  2026-12-15
+## 0.0.125.0  ·  2026-12-15
 
-1 commit, 2026-12-15.
+4 commits, 2026-12-15.
 
-### Features (1)
+### Features (3)
 
+- 2026-12-15  installer: feat(install): mandatory desktop selection, optional gaming session
 - 2026-12-15  core: feat(packages): aequalyn install compositor pulls a runner later
+- 2026-12-15  pkgs: feat(lists): add gaming-session list for the optional Aequalyn Gaming session
 
-## 0.0.117.1  ·  2026-12-15
+### Small changes (1)
+
+- 2026-12-15  iso: build(iso): bake the gaming-session packages into the live image and offline repo
+
+## 0.0.124.2  ·  2026-12-15
+
+2 commits, 2026-12-15.
+
+### Bug fixes (2)
+
+- 2026-12-15  installer: fix(install): make the chosen browser the default on installed systems
+- 2026-12-15  core: fix(keys): open the default browser with Super/Mod+B
+
+## 0.0.124.1-1  ·  2026-12-15
+
+4 commits, 2026-12-15.
+
+### Small changes (4)
+
+- 2026-12-15  site: docs(i18n): translate the FAQ page into Romanian, Dutch, French and Spanish
+- 2026-12-15  site: docs: publish the frequently asked questions page
+- 2026-12-15  shell: docs: add frequently asked questions
+- 2026-12-15  shell: docs: add Customisation reference
+
+## 0.0.124.1  ·  2026-12-15
 
 1 commit, 2026-12-15.
 
 ### Bug fixes (1)
 
-- 2026-12-15  core: fix(keys): open the default browser with Super/Mod+B
+- 2026-12-15  iso: perf(iso): drop NetworkManager-wait-online from the live image
 
-## 0.0.117.0-2  ·  2026-12-15
+## 0.0.124.0  ·  2026-12-15
 
-2 commits, 2026-12-15.
+3 commits, 2026-12-15.
 
-### Small changes (2)
+### Features (2)
 
-- 2026-12-15  shell: docs: add frequently asked questions
-- 2026-12-15  shell: docs: add Customisation reference
-
-## 0.0.117.0-1  ·  2026-12-15
-
-1 commit, 2026-12-15.
+- 2026-12-15  installer: feat(install): theme Discord and boot without waiting on the network
+- 2026-12-15  core: feat(themes): theme the official Discord from the desktop palette
 
 ### Small changes (1)
 
 - 2026-12-15  shell: docs(themes): Discord follows the palette too
 
-## 0.0.117.0  ·  2026-12-15
-
-1 commit, 2026-12-15.
-
-### Features (1)
-
-- 2026-12-15  core: feat(themes): theme the official Discord from the desktop palette
-
-## 0.0.116.2  ·  2026-12-15
+## 0.0.123.2  ·  2026-12-15
 
 1 commit, 2026-12-15.
 
@@ -264,15 +394,28 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-15  core: perf(boot): migration 20261215-1 drops NetworkManager-wait-online
 
-## 0.0.116.1  ·  2026-12-14
+## 0.0.123.1  ·  2026-12-14
+
+3 commits, 2026-12-14.
+
+### Bug fixes (2)
+
+- 2026-12-14  installer: fix(path): ~/.local/bin first in the installed profile.d
+- 2026-12-14  core: fix(path): put ~/.local/bin before the packaged copy everywhere
+
+### Small changes (1)
+
+- 2026-12-14  iso: build(iso): force aequalyn-app-themes executable in the profile
+
+## 0.0.123.0-1  ·  2026-12-14
 
 1 commit, 2026-12-14.
 
-### Bug fixes (1)
+### Small changes (1)
 
-- 2026-12-14  core: fix(path): put ~/.local/bin before the packaged copy everywhere
+- 2026-12-14  pkgs: build(lists): add zed to the dev profile
 
-## 0.0.116.0  ·  2026-12-14
+## 0.0.123.0  ·  2026-12-14
 
 2 commits, 2026-12-14.
 
@@ -281,7 +424,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-14  shell: feat(themes): follow the palette in Vesktop, Zed and VS Code
 - 2026-12-14  core: feat(themes): theme Vesktop, Zed and VS Code from the desktop palette
 
-## 0.0.115.2  ·  2026-12-13
+## 0.0.122.2  ·  2026-12-13
 
 2 commits, 2026-12-13.
 
@@ -290,16 +433,25 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-13  shell: fix(idleInhibitor): drop the on-screen caffeine badge
 - 2026-12-13  shell: fix(fm): ask to replace, keep both or skip when a copy lands on a taken name
 
-## 0.0.115.1  ·  2026-12-12
+## 0.0.122.1  ·  2026-12-12
 
-2 commits, 2026-12-12.
+8 commits, 2026-12-12.
 
-### Bug fixes (2)
+### Bug fixes (4)
 
 - 2026-12-12  core: fix(packages): migration 20261212-2 installs ntfs-3g
+- 2026-12-12  pkgs: fix(lists): sync the combined desktop list with the split lists
+- 2026-12-12  installer: fix(install): write the Windows entry for the newest Limine
 - 2026-12-12  core: fix(limine): migration 20261212-1 brings dual boot to the newest Limine
 
-## 0.0.115.0  ·  2026-12-11
+### Small changes (4)
+
+- 2026-12-12  iso: build(iso): read the AUR pkgver from SRCINFO's tabbed lines
+- 2026-12-12  pkgs: build(lists): bake ntfs-3g into installs
+- 2026-12-12  iso: build(iso): bake the latest Limine, and prove it
+- 2026-12-12  pkgs: build(aur-cache): refresh the Limine stack to the latest AUR builds
+
+## 0.0.122.0  ·  2026-12-11
 
 5 commits, 2026-12-11.
 
@@ -311,7 +463,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  market: feat(market): approve plugin localllm at 65ea1ec38080 (#12)
 - 2026-12-11  market: feat(market): approve plugin localllm at 964a6b4de9c9 (#11)
 
-## 0.0.114.2  ·  2026-12-11
+## 0.0.121.2  ·  2026-12-11
 
 2 commits, 2026-12-11.
 
@@ -323,7 +475,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.2
 
-## 0.0.114.1-1  ·  2026-12-11
+## 0.0.121.1-1  ·  2026-12-11
 
 3 commits, 2026-12-11.
 
@@ -333,7 +485,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  shell: revert(bar): drop the unseen quick panel warm-up, which left the panels without the grab that closes them on a click outside
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 
-## 0.0.114.1  ·  2026-12-11
+## 0.0.121.1  ·  2026-12-11
 
 6 commits, 2026-12-11.
 
@@ -349,7 +501,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: revert(hyprland): drop the desktop menu layer rules now that the shell names its layers clear of the blur rules
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.1
 
-## 0.0.114.0-1  ·  2026-12-11
+## 0.0.121.0-1  ·  2026-12-11
 
 2 commits, 2026-12-11.
 
@@ -358,7 +510,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.0-1
 - 2026-12-11  shell: docs(readme): describe the desktop right-click menu on every compositor
 
-## 0.0.114.0  ·  2026-12-11
+## 0.0.121.0  ·  2026-12-11
 
 8 commits, 2026-12-11.
 
@@ -379,7 +531,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.154.0-1
 - 2026-12-11  shell: docs(labwc): describe the panel-look desktop menu and its switch
 
-## 0.0.113.0-1  ·  2026-12-11
+## 0.0.120.0-1  ·  2026-12-11
 
 3 commits, 2026-12-11.
 
@@ -389,7 +541,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  shell: docs(readme): describe where notifications pop up
 - 2026-12-11  shell: style(i18n): translate the Notifications page
 
-## 0.0.113.0  ·  2026-12-11
+## 0.0.120.0  ·  2026-12-11
 
 2 commits, 2026-12-11.
 
@@ -398,7 +550,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  shell: feat(notifications): pop up at a chosen place, never over the bar or a dock
 - 2026-12-11  shell: feat(settings): add a Notifications page to choose where they pop up
 
-## 0.0.112.0-1  ·  2026-12-11
+## 0.0.119.0-1  ·  2026-12-11
 
 3 commits, 2026-12-11.
 
@@ -408,15 +560,16 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  shell: docs(readme): describe panel families, looks' panels and community parts
 - 2026-12-11  market: docs(guidelines): describe looks' panels piece and community parts
 
-## 0.0.112.0  ·  2026-12-11
+## 0.0.119.0  ·  2026-12-11
 
-15 commits, 2026-12-11.
+16 commits, 2026-12-11.
 
-### Features (9)
+### Features (10)
 
 - 2026-12-11  core: feat(store): check looks' community parts and gather them for the shell
 - 2026-12-11  shell: feat(style): draw community ends, surfaces and ornaments from looks' data
 - 2026-12-11  shell: feat(panels): guard panels' readability and paint them only when they change
+- 2026-12-11  installer: feat(install): paint the installer's boxes with the shell's panel painter
 - 2026-12-11  core: feat(store): check and apply a look's panels piece
 - 2026-12-11  shell: feat(match): let the panels join one look everywhere
 - 2026-12-11  shell: feat(looks): wear a community look's panels piece
@@ -433,7 +586,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.152.0-1
 - 2026-12-11  shell: docs(watchdog): describe the CPU, task and memory share of walled plugins
 
-## 0.0.111.1  ·  2026-12-11
+## 0.0.118.1  ·  2026-12-11
 
 3 commits, 2026-12-11.
 
@@ -446,7 +599,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.151.1
 
-## 0.0.111.0-1  ·  2026-12-11
+## 0.0.118.0-1  ·  2026-12-11
 
 1 commit, 2026-12-11.
 
@@ -454,7 +607,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.151.0
 
-## 0.0.111.0  ·  2026-12-11
+## 0.0.118.0  ·  2026-12-11
 
 4 commits, 2026-12-11.
 
@@ -468,7 +621,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.151.0-1
 - 2026-12-11  shell: docs(plugins): show how a plugin's panel wears the bar widgets' panel look
 
-## 0.0.110.1  ·  2026-12-11
+## 0.0.117.1  ·  2026-12-11
 
 12 commits, 2026-12-11.
 
@@ -490,7 +643,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-11  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.150.1
 - 2026-12-11  shell: docs(plugins): describe the theme and placement of boxed plugins' panels
 
-## 0.0.110.0-1  ·  2026-12-10
+## 0.0.117.0-1  ·  2026-12-10
 
 2 commits, 2026-12-10.
 
@@ -499,7 +652,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.150.0-1
 - 2026-12-10  shell: style(i18n): translate the panel part opacities
 
-## 0.0.110.0  ·  2026-12-10
+## 0.0.117.0  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -512,7 +665,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: style(surfaces): scatter fewer terrazzo chips
 
-## 0.0.109.1  ·  2026-12-10
+## 0.0.116.1  ·  2026-12-10
 
 7 commits, 2026-12-10.
 
@@ -529,7 +682,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.149.1
 
-## 0.0.109.0  ·  2026-12-10
+## 0.0.116.0  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -537,7 +690,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: feat(panels): give the launcher and programs menu the panel look
 
-## 0.0.108.1  ·  2026-12-10
+## 0.0.115.1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -550,7 +703,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.148.1
 
-## 0.0.108.0-1  ·  2026-12-10
+## 0.0.115.0-1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -560,7 +713,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: style(i18n): translate the panel parts editor
 - 2026-12-10  shell: docs(readme): describe the panel parts and the shared painter
 
-## 0.0.108.0  ·  2026-12-10
+## 0.0.115.0  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -570,7 +723,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: feat(settings): edit every part of the panel look on the Panels page
 - 2026-12-10  shell: feat(style): keep ends bar-sized on shapes thicker than a bar
 
-## 0.0.107.1  ·  2026-12-10
+## 0.0.114.1  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -578,7 +731,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: fix(watchdog): give plugins with a boxed widget a 512 MB budget
 
-## 0.0.107.0-1  ·  2026-12-10
+## 0.0.114.0-1  ·  2026-12-10
 
 2 commits, 2026-12-10.
 
@@ -587,12 +740,13 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.147.0-1
 - 2026-12-10  shell: docs(readme): describe the panel look and its families
 
-## 0.0.107.0  ·  2026-12-10
+## 0.0.114.0  ·  2026-12-10
 
-6 commits, 2026-12-10.
+7 commits, 2026-12-10.
 
-### Features (5)
+### Features (6)
 
+- 2026-12-10  installer: feat(install): dress the installer's panels in the panel look
 - 2026-12-10  shell: feat(kit): dress panels opened by keys in the keybinds panel look
 - 2026-12-10  shell: feat(panels): dress the Control Center, Store and welcome page in the panel look
 - 2026-12-10  shell: feat(settings): add a Panels page to change the panel look
@@ -603,7 +757,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: style(i18n): translate the Panels page
 
-## 0.0.106.1  ·  2026-12-10
+## 0.0.113.1  ·  2026-12-10
 
 12 commits, 2026-12-10.
 
@@ -625,7 +779,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.1
 
-## 0.0.106.0-1  ·  2026-12-10
+## 0.0.113.0-1  ·  2026-12-10
 
 2 commits, 2026-12-10.
 
@@ -634,7 +788,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.146.0-1
 - 2026-12-10  market: docs(guidelines): say full-access plugins are no longer taken and the theme is a choice
 
-## 0.0.106.0  ·  2026-12-10
+## 0.0.113.0  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -642,7 +796,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  market: feat(check): take only boxed or split plugins into the Market
 
-## 0.0.105.1  ·  2026-12-10
+## 0.0.112.1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -652,7 +806,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: fix(settings): write and apply nothing inside a plugin's wall
 - 2026-12-10  shell: fix(bar): drag boxed widgets by the widget itself, without a grip
 
-## 0.0.105.0  ·  2026-12-10
+## 0.0.112.0  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -660,7 +814,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: feat(host): pass a drag of a boxed widget to the bar
 
-## 0.0.104.1  ·  2026-12-10
+## 0.0.111.1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -670,7 +824,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: fix(bar): hide boxed widgets until a new bar has laid out their slots
 - 2026-12-10  shell: fix(watchdog): hide boxed widgets while the shell is down
 
-## 0.0.104.0  ·  2026-12-10
+## 0.0.111.0  ·  2026-12-10
 
 8 commits, 2026-12-10.
 
@@ -691,7 +845,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: style(i18n): translate the login line in the Store
 
-## 0.0.103.1  ·  2026-12-10
+## 0.0.110.1  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -699,7 +853,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  core: fix(wall): keep plugin popups panel-sized and their windows out of fullscreen
 
-## 0.0.103.0-1  ·  2026-12-10
+## 0.0.110.0-1  ·  2026-12-10
 
 4 commits, 2026-12-10.
 
@@ -710,7 +864,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(security): mark the Wayland gap closed for plugins
 - 2026-12-10  shell: docs(plugins): describe boxed widgets, quick panels and keybinds
 
-## 0.0.103.0  ·  2026-12-10
+## 0.0.110.0  ·  2026-12-10
 
 10 commits, 2026-12-10.
 
@@ -733,20 +887,50 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.143.1
 
-## 0.0.102.1  ·  2026-12-10
+## 0.0.109.1  ·  2026-12-10
 
-3 commits, 2026-12-10.
+5 commits, 2026-12-10.
+
+### Bug fixes (3)
+
+- 2026-12-10  installer: fix(install): check the computer name, username and keymap in the wizard
+- 2026-12-10  installer: fix(apply): check the install values before using them
+- 2026-12-10  installer: fix(apply): read the hardware detection without eval
+
+### Small changes (2)
+
+- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.142.1
+- 2026-12-10  installer: docs(security): mark the eval and field findings fixed
+
+## 0.0.109.0-1  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Small changes (1)
+
+- 2026-12-10  core: docs(security): describe the firewall
+
+## 0.0.109.0  ·  2026-12-10
+
+1 commit, 2026-12-10.
+
+### Features (1)
+
+- 2026-12-10  installer: feat(apply): turn the firewall on in new installs
+
+## 0.0.108.1  ·  2026-12-10
+
+2 commits, 2026-12-10.
 
 ### Bug fixes (1)
 
 - 2026-12-10  shell: fix(settings): keep the firewall on when an app is toggled before any choice
 
-### Small changes (2)
+### Small changes (1)
 
-- 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.142.1
-- 2026-12-10  core: docs(security): describe the firewall
+- 2026-12-10  pkgs: build(lists): add nftables for the firewall
 
-## 0.0.102.0-1  ·  2026-12-10
+## 0.0.108.0-1  ·  2026-12-10
 
 1 commit, 2026-12-10.
 
@@ -754,7 +938,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: style(i18n): translate the Firewall page
 
-## 0.0.102.0  ·  2026-12-10
+## 0.0.108.0  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -767,7 +951,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: chore(cc): add the update channel to the settings search index
 
-## 0.0.101.0-1  ·  2026-12-10
+## 0.0.107.0-1  ·  2026-12-10
 
 5 commits, 2026-12-10.
 
@@ -779,7 +963,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: docs(plugins): describe split plugins, KitChannel and full access
 - 2026-12-10  shell: style(i18n): translate the full-access and split lines in the Store
 
-## 0.0.101.0  ·  2026-12-10
+## 0.0.107.0  ·  2026-12-10
 
 5 commits, 2026-12-10.
 
@@ -794,7 +978,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-10  shell: fix(kit): accept only plain ids and file names in KitStore and KitChannel
 
-## 0.0.100.1-1  ·  2026-12-10
+## 0.0.106.1-1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -804,17 +988,23 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(security): record the screen-capture permissions finding
 - 2026-12-10  core: docs(security): give every finding its status
 
-## 0.0.100.1  ·  2026-12-10
+## 0.0.106.1  ·  2026-12-10
 
-3 commits, 2026-12-10.
+6 commits, 2026-12-10.
 
-### Bug fixes (3)
+### Bug fixes (5)
 
 - 2026-12-10  shell: fix(theme): refuse theme palettes that are not plain hex colours
+- 2026-12-10  installer: fix(install): hand the password to apply.sh on stdin, not as an argument
+- 2026-12-10  installer: fix(apply): pass install values to setup.sh quoted, never as script text
 - 2026-12-10  core: fix(dpms): refuse monitor names that could inject Lua
 - 2026-12-10  core: fix(themes): refuse theme ids that leave the themes folder
 
-## 0.0.100.0-1  ·  2026-12-10
+### Small changes (1)
+
+- 2026-12-10  installer: docs(security): mark the password and setup.sh findings fixed
+
+## 0.0.106.0-1  ·  2026-12-10
 
 5 commits, 2026-12-10.
 
@@ -826,9 +1016,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: docs(watchdog): describe the plugin wall and its needs
 - 2026-12-10  shell: style(i18n): translate the plugin wall's lines in the Store
 
-## 0.0.100.0  ·  2026-12-10
+## 0.0.106.0  ·  2026-12-10
 
-4 commits, 2026-12-10.
+5 commits, 2026-12-10.
 
 ### Features (4)
 
@@ -837,7 +1027,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: feat(watchdog): add a seccomp filter to the plugin wall
 - 2026-12-10  shell: feat(watchdog): wall Store plugins in with bubblewrap
 
-## 0.0.99.1  ·  2026-12-10
+### Small changes (1)
+
+- 2026-12-10  pkgs: build(lists): add bubblewrap and xdg-dbus-proxy for the plugin wall
+
+## 0.0.105.1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -850,7 +1044,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.138.1
 - 2026-12-10  market: docs(guidelines): say that every plugin is read and its powers shown
 
-## 0.0.99.0-1  ·  2026-12-10
+## 0.0.105.0-1  ·  2026-12-10
 
 3 commits, 2026-12-10.
 
@@ -860,7 +1054,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: docs(store): describe the plugin permissions sheet
 - 2026-12-10  shell: style(i18n): translate the Store's plugin permissions sheet
 
-## 0.0.99.0  ·  2026-12-10
+## 0.0.105.0  ·  2026-12-10
 
 2 commits, 2026-12-10.
 
@@ -869,7 +1063,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-10  shell: feat(store): show what a plugin can do before installing it
 - 2026-12-10  core: feat(store): list what a plugin can do, read from its code
 
-## 0.0.98.3-1  ·  2026-12-09
+## 0.0.104.3-1  ·  2026-12-09
 
 3 commits, 2026-12-09.
 
@@ -879,7 +1073,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  shell: docs(watchdog): note that the approval window takes the keyboard from open panels
 - 2026-12-09  shell: style(i18n): translate the approval window's title and its countdown
 
-## 0.0.98.3  ·  2026-12-09
+## 0.0.104.3  ·  2026-12-09
 
 4 commits, 2026-12-09.
 
@@ -893,7 +1087,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-09  core: docs(version): bring CHANGELOG.md and VERSION up to 0.0.137.3
 
-## 0.0.98.2-1  ·  2026-12-09
+## 0.0.104.2-1  ·  2026-12-09
 
 4 commits, 2026-12-09.
 
@@ -904,7 +1098,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  shell: docs(i18n): describe how the shared parts tell a community plugin's texts from the shell's
 - 2026-12-09  shell: docs(i18n): say that the shared parts leave a community plugin's words as its creator wrote them
 
-## 0.0.98.2  ·  2026-12-09
+## 0.0.104.2  ·  2026-12-09
 
 1 commit, 2026-12-09.
 
@@ -912,7 +1106,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-09  shell: fix(i18n): leave community plugins' texts untranslated in the shared parts they build with
 
-## 0.0.98.1-1  ·  2026-12-09
+## 0.0.104.1-1  ·  2026-12-09
 
 3 commits, 2026-12-09.
 
@@ -922,7 +1116,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  market: docs(plugin): say that a plugin's languages are its creator's and how to show its own texts per language
 - 2026-12-09  shell: docs(i18n): say that community items keep their creators' texts and how a plugin can add its own languages
 
-## 0.0.98.1  ·  2026-12-09
+## 0.0.104.1  ·  2026-12-09
 
 4 commits, 2026-12-09.
 
@@ -936,7 +1130,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  core: style(game): send the did-not-start message so the console shows it in its own language
 - 2026-12-09  shell: style(i18n): translate the gaming console's remaining hints, confirmations and messages
 
-## 0.0.98.0-1  ·  2026-12-09
+## 0.0.104.0-1  ·  2026-12-09
 
 1 commit, 2026-12-09.
 
@@ -944,7 +1138,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-09  core: docs(version): give today's commits their 0.0.x versions and describe the history running until 0.1.0.0
 
-## 0.0.98.0  ·  2026-12-09
+## 0.0.104.0  ·  2026-12-09
 
 1 commit, 2026-12-09.
 
@@ -952,7 +1146,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-09  core: feat(version): read every commit before the first publish as a 0.0.x version, so the history keeps going until 0.1.0.0
 
-## 0.0.97.1  ·  2026-12-09
+## 0.0.103.1  ·  2026-12-09
 
 3 commits, 2026-12-09.
 
@@ -965,7 +1159,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  core: docs(readme): describe stable as releases only and the way back from edge
 - 2026-12-09  core: docs(version): describe releases, the two channels and going back from edge to stable
 
-## 0.0.97.0  ·  2026-12-09
+## 0.0.103.0  ·  2026-12-09
 
 4 commits, 2026-12-09.
 
@@ -979,7 +1173,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-09  core: docs(version): describe switching channels both ways and tagging every repository at once
 
-## 0.0.96.1  ·  2026-12-09
+## 0.0.102.1  ·  2026-12-09
 
 6 commits, 2026-12-09.
 
@@ -995,52 +1189,77 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-09  shell: style(i18n): translate the bar, panels, Store, console and keybind texts that name an app, device or count
 - 2026-12-09  shell: style(i18n): translate the Control Center's messages that name a network, snapshot, theme or count
 
-## 0.0.96.0-2  ·  2026-12-09
+## 0.0.102.0-1  ·  2026-12-09
 
-1 commit, 2026-12-09.
+4 commits, 2026-12-09.
 
-### Small changes (1)
+### Small changes (4)
 
 - 2026-12-09  shell: style(i18n): translate the wallpaper modes, search words, bar widget names, panels and root actions that still showed in English
+- 2026-12-09  site: docs(news): announce the desktop, installer and website in Romanian, Dutch, French and Spanish
+- 2026-12-09  site: docs(news): title the 0.0.22 and 0.0.23 posts with their A.B.C.D-N versions, 0.0.112.2 and 0.0.119.1
+- 2026-12-09  site: docs(news): describe the A.B.C.D-N versions in the 0.0.1.0 post and its translations
 
-## 0.0.96.0-1  ·  2026-12-09
+## 0.0.102.0  ·  2026-12-09
+
+2 commits, 2026-12-09.
+
+### Features (2)
+
+- 2026-12-09  site: feat(i18n): translate the privacy and terms pages into Romanian, Dutch, French and Spanish, with the English text prevailing
+- 2026-12-09  site: feat(i18n): translate the news posts into Romanian, Dutch, French and Spanish
+
+## 0.0.101.0-1  ·  2026-12-09
 
 1 commit, 2026-12-09.
 
 ### Small changes (1)
 
-- 2026-12-09  core: docs(version): explain the stable and edge channels and list the unreleased changes
+- 2026-12-09  site: style(i18n): put the news byline in its own element so it can be translated
 
-## 0.0.96.0  ·  2026-12-09
+## 0.0.101.0  ·  2026-12-09
 
-5 commits, 2026-12-09.
+14 commits, 2026-12-09.
 
-### Features (4)
+### Features (10)
 
+- 2026-12-09  site: feat(i18n): translate the last docs pages and their headings in the On this page list into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the docs pages on themes, wallpapers, the repositories, security, the session lock and the sessions
+- 2026-12-09  site: feat(i18n): translate the docs pages for publishing apps, cursors, looks and plugins into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the docs pages from the installer to the plugins into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): translate the first docs pages, from architecture to the installer, into Romanian, Dutch, French and Spanish
+- 2026-12-09  site: feat(i18n): pick the site's language from a dropdown list on phones
 - 2026-12-09  shell: feat(about): show the installed version with its channel
 - 2026-12-09  shell: feat(updates): choose the stable or edge channel on the Updates page and check against what that channel gets
 - 2026-12-09  core: feat(update): get the newest published version on the stable channel or main on the edge channel, kept in your settings
 - 2026-12-09  core: feat(version): version every publish as A.B.C.D-N from its commit types, with the history read as the versions it would have shipped as
 
-### Small changes (1)
+### Small changes (4)
 
+- 2026-12-09  site: style(i18n): translate the docs pages' breadcrumb section name
+- 2026-12-09  site: style(i18n): translate the docs pages' source line, previous and next links and the last section titles
+- 2026-12-09  core: docs(version): explain the stable and edge channels and list the unreleased changes
 - 2026-12-09  core: docs(version): write the changelog from the first commit as A.B.C.D-N versions and describe them
 
-## 0.0.95.1  ·  2026-12-09
+## 0.0.100.1  ·  2026-12-09
 
-4 commits, 2026-12-08 to 2026-12-09.
+8 commits, 2026-12-08 to 2026-12-09.
 
-### Bug fixes (2)
+### Bug fixes (5)
 
 - 2026-12-09  shell: fix(layouts): keep the workspace row inside the page so the layouts grid and its settings are no longer cut off
+- 2026-12-08  installer: fix(i18n): show the missing-manual message in the chosen language
+- 2026-12-08  installer: fix(ui): let the installer's step bar fit its window and grow each step to its description
+- 2026-12-08  installer: fix(i18n): size the installer's row labels for the longest of the five languages so none is cut
 - 2026-12-08  shell: fix(ui): give the Control Center and Store lists one width for every language and center their names without icons
 
-### Small changes (2)
+### Small changes (3)
 
 - 2026-12-09  shell: style(settings): widen text fields to fit their placeholder in every language
+- 2026-12-08  installer: docs(install): describe how every language fits the wizard
 - 2026-12-08  shell: docs(i18n): describe the one-width centered side lists
 
-## 0.0.95.0  ·  2026-12-08
+## 0.0.100.0  ·  2026-12-08
 
 1 commit, 2026-12-08.
 
@@ -1048,7 +1267,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-08  shell: feat(i18n): add Tr.every to read a text in all five languages
 
-## 0.0.94.1  ·  2026-12-08
+## 0.0.99.1  ·  2026-12-08
 
 4 commits, 2026-12-08.
 
@@ -1062,11 +1281,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-08  shell: docs(i18n): describe how buttons and side lists fit every language
 
-## 0.0.94.0  ·  2026-12-08
+## 0.0.99.0  ·  2026-12-08
 
-36 commits, 2026-12-08.
+40 commits, 2026-12-08.
 
-### Features (28)
+### Features (30)
 
 - 2026-12-08  shell: feat(i18n): translate the counts and page ranges over lists
 - 2026-12-08  shell: feat(i18n): translate the Control Center greeting and the Home tile counts
@@ -1089,31 +1308,35 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-08  shell: feat(i18n): translate the Showcase plugin
 - 2026-12-08  shell: feat(i18n): translate the Media plugin
 - 2026-12-08  shell: feat(i18n): translate the Store
+- 2026-12-08  site: feat(i18n): build the site in English, Romanian, Dutch, French and Spanish with a language switcher in the bar
 - 2026-12-08  shell: feat(i18n): translate the bar, its quick panels and the central tools
 - 2026-12-08  shell: feat(i18n): translate the welcome guide, power menu, notifications, launchers and docks
 - 2026-12-08  shell: feat(i18n): show the plugins' texts in the desktop language where a translation exists
 - 2026-12-08  shell: feat(i18n): translate every Control Center page into Romanian, Dutch, French and Spanish
 - 2026-12-08  shell: feat(i18n): show the Control Center, its search and its shared controls in the desktop language
 - 2026-12-08  shell: feat(i18n): add a desktop language setting and a Language page that pick English, Romanian, Dutch, French or Spanish
+- 2026-12-08  installer: feat(i18n): speak English, Romanian, Dutch, French and Spanish in the installer and install the language picked as the system locale
 - 2026-12-08  shell: feat(welcome): open the welcome guide over the shared backdrop like every central panel
 
-### Bug fixes (5)
+### Bug fixes (6)
 
 - 2026-12-08  shell: fix(i18n): keep Arch and Snap as names by giving the Showcase shape and grid option their own labels
 - 2026-12-08  shell: fix(ui): shrink or wrap text so every language fits instead of being cut off
+- 2026-12-08  site: fix(i18n): give the site's scripts their language from a file the Content-Security-Policy allows
 - 2026-12-08  shell: fix(i18n): close the translation around the whole Wi-Fi and Keybinds status texts that span several lines
 - 2026-12-08  shell: fix(watchdog): link the desktop's translations into every plugin sandbox
 - 2026-12-08  shell: fix(wifi): keep what is typed in a network's settings and a picked fixed address while the page refreshes
 
-### Small changes (3)
+### Small changes (4)
 
 - 2026-12-08  shell: docs(i18n): describe dates, icon lookups, label clashes and how text fits every language
 - 2026-12-08  shell: docs(i18n): say every plugin is translated now
 - 2026-12-08  shell: docs(i18n): describe the desktop's languages and how to add a translated text
+- 2026-12-08  installer: docs(install): describe the wizard's languages and the locale they install
 
-## 0.0.93.2  ·  2026-12-08
+## 0.0.98.2  ·  2026-12-08
 
-5 commits, 2026-12-08.
+7 commits, 2026-12-08.
 
 ### Bug fixes (4)
 
@@ -1122,11 +1345,13 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-08  shell: fix(settings): save the niri border, gaps and corners changed in Control Center
 - 2026-12-08  core: fix(niri): keep niri's config free of warnings and write user binds niri can load
 
-### Small changes (1)
+### Small changes (3)
 
 - 2026-12-08  core: docs(scale): say how apps stay sharp above 1 and that Monitor Manager keeps zero-scaling in step
+- 2026-12-08  installer: docs(install): tell the debug agent the live user's sudo asks for its password
+- 2026-12-08  iso: docs(iso): say the live user's sudo asks for its password, as sudoers.d/live has it
 
-## 0.0.93.1  ·  2026-12-08
+## 0.0.98.1  ·  2026-12-08
 
 3 commits, 2026-12-08.
 
@@ -1136,7 +1361,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-08  shell: labwc: fix Window decorations page and its controls
 - 2026-12-08  core: labwc: make the Print keybinds run
 
-## 0.0.93.0  ·  2026-12-07
+## 0.0.98.0  ·  2026-12-07
 
 2 commits, 2026-12-07.
 
@@ -1145,28 +1370,30 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-07  shell: feat(settings): manage system snapshots from Backup
 - 2026-12-07  core: feat(snapshots): add aequalyn-snapshot-manager for Backup
 
-## 0.0.92.1  ·  2026-12-07
+## 0.0.97.1  ·  2026-12-07
 
-3 commits, 2026-12-07.
+4 commits, 2026-12-07.
 
-### Bug fixes (3)
+### Bug fixes (4)
 
 - 2026-12-07  core: fix(sddm): show the session names in the expanded session list
 - 2026-12-07  shell: fix(atelier): lay the saved looks out as five rows of four places
 - 2026-12-07  shell: fix(atelier): keep the looks hint out of the slot grid so saved-look places share the row evenly
+- 2026-12-07  installer: fix(install): use the efi protocol for the Windows Boot Manager entry
 
-## 0.0.92.0  ·  2026-12-07
+## 0.0.97.0  ·  2026-12-07
 
-4 commits, 2026-12-07.
+5 commits, 2026-12-07.
 
-### Features (4)
+### Features (5)
 
+- 2026-12-07  installer: feat(sessions): hide the bare compositor sessions from the greeter
 - 2026-12-07  core: feat(sddm): arrows and an upward session list on every Aequalyn login screen
 - 2026-12-07  core: feat(sddm): offer only Aequalyn's own sessions in the greeter
 - 2026-12-07  shell: feat(niri): keep fixed numbered workspaces on the bar
 - 2026-12-07  shell: feat(settings): move plugin management from Control Center to Store → Get → Plugins
 
-## 0.0.91.0-1  ·  2026-12-07
+## 0.0.96.0-1  ·  2026-12-07
 
 1 commit, 2026-12-07.
 
@@ -1174,7 +1401,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-07  core: docs(changelog): add the welcome guide on niri and labwc and its key to 0.0.26
 
-## 0.0.91.0  ·  2026-12-07
+## 0.0.96.0  ·  2026-12-07
 
 2 commits, 2026-12-07.
 
@@ -1183,7 +1410,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-07  core: feat(keys): bind Super + Alt + H to the welcome guide on niri and labwc
 - 2026-12-07  shell: feat(welcome): port the welcome guide to niri and labwc, with each compositor's own keys
 
-## 0.0.90.1  ·  2026-12-07
+## 0.0.95.1  ·  2026-12-07
 
 1 commit, 2026-12-07.
 
@@ -1191,7 +1418,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-07  core: fix(migrations): add Super + Alt + H for the welcome guide to existing installs' keybinds.lua
 
-## 0.0.90.0-1  ·  2026-12-07
+## 0.0.95.0-1  ·  2026-12-07
 
 1 commit, 2026-12-07.
 
@@ -1199,7 +1426,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-07  core: docs(changelog): add 0.0.24, 0.0.25 and 0.0.26 and set the version to 0.0.26
 
-## 0.0.90.0  ·  2026-12-07
+## 0.0.95.0  ·  2026-12-07
 
 8 commits, 2026-12-07.
 
@@ -1217,7 +1444,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-07  shell: fix(store): center the text and placeholder of the Store's text fields and give them a focused look
 - 2026-12-07  shell: fix(store): offer Update all on the Updates page only for what has a newer commit, with a check again button
 
-## 0.0.89.0  ·  2026-12-06
+## 0.0.94.0  ·  2026-12-06
 
 2 commits, 2026-12-06.
 
@@ -1226,7 +1453,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-06  core: feat(plymouth): make the boot splash Horizon, the aequalyn name over waves the boot lights up, with the disk password in the login screens' field
 - 2026-12-06  core: feat(migrations): bring the Horizon boot splash to existing installs, keeping each machine's boot timing
 
-## 0.0.88.1  ·  2026-12-06
+## 0.0.93.1  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1234,7 +1461,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  core: fix(lock): read the design list whole before checking the chosen design so every hyprlock design locks as itself instead of as Classic
 
-## 0.0.88.0-1  ·  2026-12-06
+## 0.0.93.0-1  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1242,7 +1469,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  shell: docs(store): say every browser's web apps share its sessions and cookies, and that Firefox-based ones open as browser windows
 
-## 0.0.88.0  ·  2026-12-06
+## 0.0.93.0  ·  2026-12-06
 
 3 commits, 2026-12-06.
 
@@ -1252,7 +1479,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-06  shell: feat(store): pick the browser each web app opens in from Store web apps, beside the default browser
 - 2026-12-06  core: feat(webapp): open Chromium web apps in the browser's own profile so they share its sign-ins, and let each web app pick its own browser
 
-## 0.0.87.1  ·  2026-12-06
+## 0.0.92.1  ·  2026-12-06
 
 4 commits, 2026-12-06.
 
@@ -1263,7 +1490,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-06  core: fix(webapp): stop passing --class to Chromium so the browser's own windows no longer group under the web app in the dock
 - 2026-12-06  shell: fix(look): drop the note that Aequalyn Dawn follows light themes only, now that it follows every theme
 
-## 0.0.87.0  ·  2026-12-06
+## 0.0.92.0  ·  2026-12-06
 
 3 commits, 2026-12-06.
 
@@ -1273,7 +1500,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-06  shell: feat(look): follow the theme's colours on the Aequalyn login screens, with a switch on the Login screen page
 - 2026-12-06  core: feat(sddm): give the Aequalyn login screens the desktop theme's colours, kept across updates, and mend the preview's broken lines
 
-## 0.0.86.1  ·  2026-12-06
+## 0.0.91.1  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1281,7 +1508,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  core: fix(migrations): install the new Aequalyn login screens in the same update that brings them
 
-## 0.0.86.0-1  ·  2026-12-06
+## 0.0.91.0-1  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1289,21 +1516,65 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  lockscreens: refactor(lockscreens): leave the Aequalyn login screens to Aequalyn itself so a stale copy never replaces them
 
-## 0.0.86.0  ·  2026-12-06
+## 0.0.91.0  ·  2026-12-06
 
-4 commits, 2026-12-06.
+6 commits, 2026-12-06.
 
-### Features (3)
+### Features (5)
 
 - 2026-12-06  iso: feat(iso): show the new Aequalyn Main login screen in the live session
 - 2026-12-06  core: feat(sddm): rebuild the login screen as Aequalyn Main and add nine animated Aequalyn login screens, each with its own layout
 - 2026-12-06  core: feat(brand): add the ae, ae horizon and aequalyn logos in white on transparent, with square versions for avatars
+- 2026-12-06  site: feat(team): list testing among Trefty's areas
+- 2026-12-06  site: feat(team): list the website among qempexe's areas
 
 ### Bug fixes (1)
 
 - 2026-12-06  core: fix(brand): keep only the ae and aequalyn logos, without the lines under the mark
 
-## 0.0.85.0  ·  2026-12-06
+## 0.0.90.1  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Bug fixes (2)
+
+- 2026-12-06  site: fix(news): open every tag as its own news/tag page and show the posts a search brings back
+- 2026-12-06  site: fix(site): give the text pages the same side margins as the Market and docs on every screen
+
+### Small changes (1)
+
+- 2026-12-06  site: refactor(site): take the news tags and search out of the footer
+
+## 0.0.90.0  ·  2026-12-06
+
+3 commits, 2026-12-06.
+
+### Features (2)
+
+- 2026-12-06  site: feat(news): tag every post and search and filter the news by word or tag, from the news page and the footer
+- 2026-12-06  site: feat(team): add Trefty as a member for virtual machines and the core desktop
+
+### Small changes (1)
+
+- 2026-12-06  site: docs(news): write out every post in full and add nine posts on the latest releases
+
+## 0.0.89.1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  site: fix(site): keep the footer's bottom line inside the page width like the rest of the footer
+
+## 0.0.89.0-1  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Small changes (1)
+
+- 2026-12-06  site: docs(ci): say the Market's rebuild signal needs its SITE_DISPATCH_TOKEN secret
+
+## 0.0.89.0  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1311,21 +1582,33 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  market: feat(ci): tell the website to rebuild when the catalog changes
 
-## 0.0.84.2  ·  2026-12-06
+## 0.0.88.3  ·  2026-12-06
 
-4 commits, 2026-12-06.
+1 commit, 2026-12-06.
 
-### Bug fixes (2)
+### Bug fixes (1)
 
 - 2026-12-06  market: fix(market): restore the Local LLM preview lost when it was re-pinned by hand
-- 2026-12-06  pkgs: fix(lists): bundle wlr-randr with labwc and keep the combined desktop list equal to the split lists
 
-### Small changes (2)
+## 0.0.88.2-1  ·  2026-12-06
 
+3 commits, 2026-12-06.
+
+### Small changes (3)
+
+- 2026-12-06  site: docs(site): name the themes and wallpapers picker and list every repository to report problems to
 - 2026-12-06  shell: docs(shell): describe the per-session variant trees in the layout and skill
 - 2026-12-06  core: docs: match the keybinds, package lists, shell paths and helper names to the code
 
-## 0.0.84.1-2  ·  2026-12-06
+## 0.0.88.2  ·  2026-12-06
+
+1 commit, 2026-12-06.
+
+### Bug fixes (1)
+
+- 2026-12-06  pkgs: fix(lists): bundle wlr-randr with labwc and keep the combined desktop list equal to the split lists
+
+## 0.0.88.1-2  ·  2026-12-06
 
 1 commit, 2026-12-06.
 
@@ -1333,7 +1616,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-06  pkgs: docs(pkgs): describe the shared and per-session desktop lists
 
-## 0.0.84.1-1  ·  2026-12-05
+## 0.0.88.1-1  ·  2026-12-05
 
 3 commits, 2026-12-05.
 
@@ -1343,9 +1626,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-05  installer: docs(install): note the full-disk install and BIOS boot partition on legacy BIOS
 - 2026-12-05  core: docs(vm): describe the guest tools on the live ISO and the BIOS boot partition
 
-## 0.0.84.1  ·  2026-12-05
+## 0.0.88.1  ·  2026-12-05
 
-5 commits, 2026-12-05.
+6 commits, 2026-12-05.
 
 ### Bug fixes (4)
 
@@ -1354,11 +1637,12 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-05  installer: fix(install): draw the wizard in software inside VirtualBox and VMware
 - 2026-12-05  iso: fix(iso): drop releng's virtualbox-guest-utils-nox for the full guest tools
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-05  site: docs(site): present virtual machines as a way to test and the disk install for daily use
 - 2026-12-05  core: docs(vm): recommend the disk install for daily use and state how well each VM runs Aequalyn
 
-## 0.0.84.0  ·  2026-12-05
+## 0.0.88.0  ·  2026-12-05
 
 3 commits, 2026-12-05.
 
@@ -1368,20 +1652,29 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-05  installer: feat(install): give VMware guests software GL as well
 - 2026-12-05  core: feat(session): render in software inside VirtualBox and VMware
 
-## 0.0.83.1  ·  2026-12-05
+## 0.0.87.1  ·  2026-12-05
 
-3 commits, 2026-12-05.
+4 commits, 2026-12-05.
 
 ### Bug fixes (2)
 
 - 2026-12-05  iso: fix(iso): state the ISO's current size of about 8 GiB
 - 2026-12-05  core: fix(update): clone /usr/share/aequalyn back when it is missing and re-apply the desktop
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-05  site: docs(site): give the ISO's size as about 8 GiB in five parts and recommend a minimal Arch
 - 2026-12-05  core: docs(install): recommend a minimal Arch and note the automatic VM guest tools
 
-## 0.0.83.0  ·  2026-12-05
+## 0.0.87.0-1  ·  2026-12-05
+
+1 commit, 2026-12-05.
+
+### Small changes (1)
+
+- 2026-12-05  site: docs(site): add a Virtual machines page and link it from the home page
+
+## 0.0.87.0  ·  2026-12-05
 
 7 commits, 2026-12-05.
 
@@ -1401,7 +1694,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-05  core: docs(vm): describe running Aequalyn in GNOME Boxes, VirtualBox and VMware Workstation
 
-## 0.0.82.2  ·  2026-12-05
+## 0.0.86.2  ·  2026-12-05
 
 1 commit, 2026-12-05.
 
@@ -1409,34 +1702,34 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-05  iso: fix(iso): retry mkarchiso once when pacman removed a damaged package download
 
-## 0.0.82.1  ·  2026-12-04
+## 0.0.86.1  ·  2026-12-04
 
-9 commits, 2026-12-04.
+17 commits, 2026-12-04.
 
-### Bug fixes (5)
+### Bug fixes (12)
 
 - 2026-12-04  installer: perf(install): install NVIDIA's prebuilt open driver, build the initramfs once through Limine and take no snapshots while installing
 - 2026-12-04  installer: perf(install): pre-read the login screens' themes too, each part only while it fits in half the free memory
+- 2026-12-04  site: fix(site): stop the closed phone menu's invisible Market links from catching taps meant for the page
+- 2026-12-04  site: fix(site): open the link or button a picture belongs to instead of enlarging the picture
+- 2026-12-04  site: fix(market): turn the carousel with a finger swipe without taking the tap that ends it
+- 2026-12-04  site: fix(site): close the phone menu on a tap outside it or on one of its links
+- 2026-12-04  site: fix(site): hide the closed theme picker from taps, the keyboard and screen readers
+- 2026-12-04  site: fix(site): give small links a finger-sized tap area on touch screens
 - 2026-12-04  installer: perf(install): build the initramfs once, check package names in one listing, cache fonts in the new system and log each step's elapsed time
 - 2026-12-04  installer: perf(install): read the bundled packages into memory at idle priority while the wizard is filled in
 - 2026-12-04  core: fix(webapp): open web apps from the dock again by keeping Chromium's options off aequalyn-webapp and giving them to its browser
+- 2026-12-04  site: fix(build): take a built-in theme's borderColors from beside its palette too
 
-### Small changes (4)
+### Small changes (5)
 
 - 2026-12-04  core: docs(changelog): add the faster NVIDIA, boot image and snapshot-free install to 0.0.23
 - 2026-12-04  core: docs(changelog): add the website's phone fixes to 0.0.23
 - 2026-12-04  core: docs(changelog): add the faster install to 0.0.23
 - 2026-12-04  core: docs(changelog): add web apps opening from the dock again to 0.0.23
-
-## 0.0.82.0-1  ·  2026-12-04
-
-1 commit, 2026-12-04.
-
-### Small changes (1)
-
 - 2026-12-04  core: docs(changelog): add the border gradient beside a theme's palette to 0.0.23
 
-## 0.0.82.0  ·  2026-12-04
+## 0.0.86.0  ·  2026-12-04
 
 1 commit, 2026-12-04.
 
@@ -1444,7 +1737,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-04  core: feat(themes): accept a theme's borderColors beside its palette as well as inside it, the palette's winning
 
-## 0.0.81.1  ·  2026-12-04
+## 0.0.85.1  ·  2026-12-04
 
 2 commits, 2026-12-04.
 
@@ -1456,20 +1749,122 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-04  core: docs(changelog): add the update's controller check fix to 0.0.23
 
-## 0.0.81.0-1  ·  2026-12-04
+## 0.0.85.0-1  ·  2026-12-04
 
-8 commits, 2026-12-04.
+1 commit, 2026-12-04.
 
-### Small changes (8)
+### Small changes (1)
 
 - 2026-12-04  core: docs(changelog): add the sessions documentation and the site's Sessions pages to 0.0.23
+
+## 0.0.85.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): add a Sessions section to the home page, fade its hero's compositor through niri, labwc and Gaming every five seconds and update its numbers
+
+## 0.0.84.1-1  ·  2026-12-04
+
+6 commits, 2026-12-04.
+
+### Small changes (6)
+
+- 2026-12-04  site: docs(site): add pages for the sessions, Hyprland, niri, labwc and Aequalyn Gaming and name all three compositors
 - 2026-12-04  installer: docs(readme): say which sessions an install gets and what the compositor option chooses
 - 2026-12-04  shell: docs(shell): describe the three compositor variants and labwc as it ships, and drop the duplicate labwc.md
 - 2026-12-04  shell: docs(dev): name labwc in the build, run and check scripts' usage
 - 2026-12-04  core: docs(sessions): describe the Hyprland, niri, labwc and gaming sessions and what they share and do differently
 - 2026-12-04  core: docs(changelog): add the signed HTTPS deploy and the site going live on aequalyn.com to 0.0.23
+
+## 0.0.84.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(deploy): ignore spaces and newlines around the deploy key on both ends
+
+## 0.0.84.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(deploy): send the site over HTTPS in signed batches to its own receiver when DEPLOY_KEY is set
+
+## 0.0.83.1-1  ·  2026-12-04
+
+4 commits, 2026-12-04.
+
+### Small changes (4)
+
+- 2026-12-04  site: docs(readme): describe the EasyHost setup and the signed HTTPS deploy
+- 2026-12-04  site: ci(deploy): upload over FTP with TLS through lftp, trying explicit then implicit TLS and refusing plain FTP unless allowed
 - 2026-12-04  core: docs(changelog): add the site's security hardening and its move to aequalyn.com to 0.0.23
+- 2026-12-04  site: refactor(site): move the inline scripts into files so every page runs under a script policy without inline code
+
+## 0.0.83.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(docs): rebuild raw HTML in Markdown from an allow-list, keep only safe link schemes and escape quotes in alt text
+
+## 0.0.83.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): send a Content-Security-Policy, HSTS and cross-origin headers, refuse hidden and source files and redirect www to the bare domain
+
+## 0.0.82.1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Bug fixes (1)
+
+- 2026-12-04  site: fix(api): hide PHP errors, count IPv6 clients by their /64 and cap the contact form per day under a lock
+
+## 0.0.82.0-1  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Small changes (1)
+
+- 2026-12-04  site: ci(deploy): pin the FTP upload action to the commit of v4.3.5
+
+## 0.0.82.0  ·  2026-12-04
+
+1 commit, 2026-12-04.
+
+### Features (1)
+
+- 2026-12-04  site: feat(site): serve the site at aequalyn.com
+
+## 0.0.81.1-1  ·  2026-12-04
+
+3 commits, 2026-12-04.
+
+### Small changes (3)
+
+- 2026-12-04  site: docs(readme): explain how to put the site on EasyHost or any cPanel host and what keeps it secure
 - 2026-12-04  core: docs(changelog): add the media tooltip fix and the Market's site fixes to 0.0.23
+- 2026-12-04  site: docs(readme): describe how the Market's counters count views, copies and hearts
+
+## 0.0.81.1  ·  2026-12-04
+
+4 commits, 2026-12-04.
+
+### Bug fixes (4)
+
+- 2026-12-04  site: fix(market): apply the night and day filter only to themes, check the filters in the address and show No preview for items without one
+- 2026-12-04  site: fix(site): keep the Market's view switcher in the toolbar's last track so its last button is never clipped
+- 2026-12-04  site: fix(build): link community items only to https addresses and keep only hex commits and numeric issues
+- 2026-12-04  site: fix(api): count views and hearts and limit writes per address as well as per cookie, and read the counters under a lock
 
 ## 0.0.81.0  ·  2026-12-04
 
@@ -1703,11 +2098,12 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.74.0-1  ·  2026-12-03
 
-1 commit, 2026-12-03.
+2 commits, 2026-12-03.
 
-### Small changes (1)
+### Small changes (2)
 
 - 2026-12-03  core: docs(changelog): bring 0.0.22 up to date with the day's work
+- 2026-12-03  site: refactor(site): lead with the aequalyn word mark and the install paths, list the Market as rows and lanes, and flip themes with T and D
 
 ## 0.0.74.0  ·  2026-12-03
 
@@ -2212,10 +2608,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.54.0-1  ·  2026-11-28
 
-3 commits, 2026-11-28.
+4 commits, 2026-11-28.
 
-### Small changes (3)
+### Small changes (4)
 
+- 2026-11-28  github: docs: restore screenshot links after moving docs to common/
 - 2026-11-28  shell: docs: restore screenshot links after moving docs to common/
 - 2026-11-28  core: docs: restore screenshot links after moving docs to common/
 - 2026-11-28  pkgs: refactor: split desktop packages by compositor
@@ -2717,10 +3114,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.0.36.1-1  ·  2026-11-25
 
-7 commits, 2026-11-25.
+8 commits, 2026-11-25.
 
-### Small changes (7)
+### Small changes (8)
 
+- 2026-11-25  github: docs(profile): show the desktop and list every repository
 - 2026-11-25  lockscreens: docs(readme): list the Aequalyn login screen
 - 2026-11-25  market: docs(guidelines): name the theme picker
 - 2026-11-25  themes: docs(readme): point at the picker and the market
