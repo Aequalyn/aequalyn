@@ -2,17 +2,27 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.3.1  ·  2026-12-20
+
+2 commits, 2026-12-20.
+
+### Bug fixes (2)
+
+- 2026-12-20  shell: fix(plugins): make KitCompositor a Scope so its focus() is not hidden by an Item's focus property
+- 2026-12-20  shell: fix(plugins): check each compositor request against the desktop as the previous one left it
+
 ## 0.1.3.0  ·  2026-12-20
 
-3 commits, 2026-12-20.
+4 commits, 2026-12-20.
 
 ### Features (2)
 
 - 2026-12-20  shell: feat(plugins): let compositor plugins close, arrange and open the app launcher on a workspace as a minimap needs
 - 2026-12-20  core: feat(store): say that managing windows now also arranges and closes them
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-20  core: docs(release): publish Aequalyn 0.1.3.0
 - 2026-12-20  market: docs(guidelines): list close, the launcher and niri's order among the compositor actions
 
 ## 0.1.2.0  ·  2026-12-20
