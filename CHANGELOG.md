@@ -2,13 +2,32 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.6.0  ·  2026-12-21
+
+5 commits, 2026-12-21.
+
+### Features (1)
+
+- 2026-12-21  shell: feat(docks): show any dock, or every dock, the same on one more screen or all of them, within 4 docks an edge and 16 a screen and as many icons as each screen holds at the dock's size
+
+### Small changes (4)
+
+- 2026-12-21  site: docs(i18n): translate the docks' 16 on each screen and showing a dock on more screens
+- 2026-12-21  github: docs(profile): say the docks go up to 16 on each screen
+- 2026-12-21  core: docs: say the docks go up to 16 on each screen and can show the same on several
+- 2026-12-21  shell: docs(docks): describe 16 docks on each screen and showing a dock on more screens
+
 ## 0.1.5.0  ·  2026-12-21
 
-1 commit, 2026-12-21.
+2 commits, 2026-12-21.
 
 ### Features (1)
 
 - 2026-12-21  shell: feat(battery): bring the battery day and charge limit to every session
+
+### Small changes (1)
+
+- 2026-12-21  core: docs(release): publish Aequalyn 0.1.5.0
 
 ## 0.1.4.0  ·  2026-12-21
 
