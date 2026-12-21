@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# aequalyn-battery-limit -- the battery's charge limit: held at the hardware's cap,
+# let go for a full charge, or let go once and turned back on by itself.
+#
+#   aequalyn-battery-limit [status [--shell]]   what it is now
+#   aequalyn-battery-limit on                    hold the battery at the limit
+#   aequalyn-battery-limit off                  let it charge to 100%
+#   aequalyn-battery-limit once                 charge to 100% this once, then hold again
+#   aequalyn-battery-limit toggle
+#
+# The cap is the firmware's or the kernel's own, reached through UPower's
+# EnableChargeThreshold: this turns it on or off, it never picks the
+# percentage. `once` is a marker file the shell watches; when the battery is
+# full or the charger is unplugged, the shell turns the limit back on.
+#
+# status --shell prints one field per line (key<TAB>value) for the bar's
+# battery panel: state, supported, mode, end, start.
+set -uo pipefail
+
+state_dir="${AEQUALYN_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn/battery}"
+once_file="$state_dir/top-up-once"
+power_supply_path="${AEQUALYN_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+
+usage() {
+    echo "usage: aequalyn-battery-limit [status [--shell]|on|off|once|toggle]" >&2
+    exit 2
+}
+
+action="${1:-status}"
+shell_output=0
+if [[ $action == status && ${2:-} == --shell ]]; then
+    shell_output=1
+elif (( $# > 1 )); then
+    usage
+fi
+
+# one property of one UPower device, as plain text ("b true" -> true)
+upower_prop() {
+    local path=$1 prop=$2 raw
+    raw=$(busctl get-property org.freedesktop.UPower "$path" org.freedesktop.UPower.Device "$prop" 2>/dev/null) || return 1
+    raw=${raw#* }
+    raw=${raw#\"}
+    raw=${raw%\"}
+    printf '%s\n' "$raw"
+}
+
+# every system battery UPower sees that can hold a charge limit (a wireless
+# mouse's battery is a battery_ device too, but not a power supply)
+mapfile -t battery_paths < <(
+    busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
+)
+supported=()
+for path in "${battery_paths[@]}"; do
+    [[ -n $path ]] || continue
+    [[ $(upower_prop "$path" PowerSupply || true) == true ]] || continue
+    [[ $(upower_prop "$path" ChargeThresholdSupported || true) == true ]] || continue
+    supported+=("$path")
+done
+
+# The kernel's end threshold is the ground truth where it exists: UPower
+# reports a threshold as enabled even when the driver refused the values it
+# wrote (it pairs a start read from sysfs with the hwdb end, which can leave
+# start above end). UPower's flag only stands in for firmware-only limits
+# with no sysfs file.
+threshold_enabled() {
+    local path=$1 native end_file sysfs_end
+    native=$(upower_prop "$path" NativePath || true)
+    end_file=$power_supply_path/$native/charge_control_end_threshold
+
+    if [[ -n $native && -r $end_file ]]; then
+        sysfs_end=$(<"$end_file")
+        if (( sysfs_end > 0 && sysfs_end < 100 )); then
+            printf 'true\n'
+        else
+            printf 'false\n'
+        fi
+    else
+        upower_prop "$path" ChargeThresholdEnabled
+    fi
+}
+
+effective_state() {
+    if (( ${#supported[@]} == 0 )); then
+        printf 'unsupported\n'
+        return 0
+    fi
+
+    local enabled_count=0 path
+    for path in "${supported[@]}"; do
+        if [[ $(threshold_enabled "$path") == true ]]; then
+            (( ++enabled_count ))
+        fi
+    done
+
+    if (( enabled_count == ${#supported[@]} )); then
+        printf 'on\n'
+    elif (( enabled_count > 0 )); then
+        printf 'mixed\n'
+    elif [[ -f $once_file ]]; then
+        printf 'once\n'
+    else
+        printf 'off\n'
+    fi
+}
+
+apply_threshold() {
+    local want=$1 path actual
+    if (( ${#supported[@]} == 0 )); then
+        echo "Battery charge limit is not supported on this machine." >&2
+        exit 1
+    fi
+
+    for path in "${supported[@]}"; do
+        if ! busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null; then
+            echo "Could not set the charge threshold ($want) on $path." >&2
+            exit 1
+        fi
+        actual=$(threshold_enabled "$path") || actual=""
+        if [[ $actual != "$want" ]]; then
+            echo "Charge threshold ($want) did not take effect on $path." >&2
+            exit 1
+        fi
+    done
+}
+
+case "$action" in
+    status)
+        cur=$(effective_state)
+        if (( shell_output == 1 )); then
+            printf 'state\t%s\n' "$cur"
+            if (( ${#supported[@]} > 0 )); then
+                first=${supported[0]}
+                settings_mask=$(upower_prop "$first" ChargeThresholdSettingsSupported || echo 0)
+                end_val=$(upower_prop "$first" ChargeEndThreshold || true)
+                start_val=$(upower_prop "$first" ChargeStartThreshold || true)
+                printf 'supported\t1\n'
+                if (( settings_mask == 4 )); then
+                    printf 'mode\tfirmware\n'
+                else
+                    printf 'mode\tthreshold\n'
+                fi
+                if [[ -n $end_val ]]; then
+                    printf 'end\t%s\n' "$end_val"
+                fi
+                if [[ -n $start_val ]]; then
+                    printf 'start\t%s\n' "$start_val"
+                fi
+            else
+                printf 'supported\t0\n'
+            fi
+        else
+            printf '%s\n' "$cur"
+        fi
+        ;;
+    on)
+        apply_threshold true
+        rm -f "$once_file"
+        ;;
+    off)
+        apply_threshold false
+        rm -f "$once_file"
+        ;;
+    once)
+        apply_threshold false
+        mkdir -p "$state_dir"
+        printf '%s\n' "$(date +%s)" >"$once_file"
+        ;;
+    toggle)
+        cur=$(effective_state)
+        if [[ $cur == on || $cur == once ]]; then
+            apply_threshold false
+            rm -f "$once_file"
+        else
+            apply_threshold true
+            rm -f "$once_file"
+        fi
+        ;;
+    *)
+        usage
+        ;;
+esac
