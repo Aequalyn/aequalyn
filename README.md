@@ -11,9 +11,9 @@ turns the same machine into a console for the controller.
 
 - **Bar and docks** — a bar on any edge, its widgets in three regions (**left / center /
   right**) you reorder by dragging, with a quick panel under most of them. It is painted as
-  a band, a pill, isles or a pebble per widget in 58 looks; up to 16 docks (4 per edge of
-  each screen) wear the bar's look or one of 32 of their own, and 8 ensembles dress both at
-  once. `settings.json` → `barStyle`, `~/.config/aequalyn/docks.json`.
+  a band, a pill, isles or a pebble per widget in 58 looks; up to 16 docks on each screen (4
+  per edge), each on one screen or the same on several, wear the bar's look or one of 32 of
+  their own, and 8 ensembles dress both at once. `settings.json` → `barStyle`, `~/.config/aequalyn/docks.json`.
 - **Control center** (`Super + ,`) — every setting with a search over all of them, in five
   groups: **Look** (wallpaper, theme, panels, theme picker, text, fastfetch, screensaver,
   cursor, login screen), **Desktop** (bar, dock, notifications, media, clipboard, showcase,
@@ -92,7 +92,7 @@ Aequalyn is split across the [Aequalyn](https://github.com/Aequalyn) organisatio
 | Repository | What it holds | Installed to |
 | --- | --- | --- |
 | [aequalyn](https://github.com/Aequalyn/aequalyn) | `aequalyn-*` commands, default config, `install.sh` | `~/.local/bin`, `~/.config` |
-| [aequalyn-shell](https://github.com/Aequalyn/aequalyn-shell) | Quickshell desktop: bar, up to 16 docks, control center, Store, lock screen, plugins | `~/.config/quickshell` |
+| [aequalyn-shell](https://github.com/Aequalyn/aequalyn-shell) | Quickshell desktop: bar, up to 16 docks on each screen, control center, Store, lock screen, plugins | `~/.config/quickshell` |
 | [aequalyn-themes](https://github.com/Aequalyn/aequalyn-themes) | Folder themes (palette + backgrounds) | `~/.local/share/aequalyn/themes` |
 | [aequalyn-market](https://github.com/Aequalyn/aequalyn-market) | The Store's catalog of what others made | read by `aequalyn-store` |
 | [aequalyn-installer](https://github.com/Aequalyn/aequalyn-installer) | `aequalyn-install` wizard, `aequalyn-detect`, `install.toml` | live ISO `/opt/aequalyn/installer` |
