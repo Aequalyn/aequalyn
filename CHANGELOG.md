@@ -2,14 +2,26 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.5.0  ·  2026-12-21
+
+1 commit, 2026-12-21.
+
+### Features (1)
+
+- 2026-12-21  shell: feat(battery): bring the battery day and charge limit to every session
+
 ## 0.1.4.0  ·  2026-12-21
 
-2 commits, 2026-12-21.
+3 commits, 2026-12-21.
 
 ### Features (2)
 
 - 2026-12-21  shell: feat(battery): record the day's battery use and control the charge limit in its panel
 - 2026-12-21  core: feat(battery): add aequalyn-battery-limit for the hardware charge limit
+
+### Small changes (1)
+
+- 2026-12-21  core: docs(release): publish Aequalyn 0.1.4.0
 
 ## 0.1.3.1  ·  2026-12-20
 
