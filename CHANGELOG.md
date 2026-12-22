@@ -2,16 +2,25 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.6.1  ·  2026-12-22
+
+1 commit, 2026-12-22.
+
+### Bug fixes (1)
+
+- 2026-12-22  shell: fix(bar): put a boxed plugin's widget on the bar and in its widget list when the plugin is turned on
+
 ## 0.1.6.0  ·  2026-12-21
 
-5 commits, 2026-12-21.
+6 commits, 2026-12-21.
 
 ### Features (1)
 
 - 2026-12-21  shell: feat(docks): show any dock, or every dock, the same on one more screen or all of them, within 4 docks an edge and 16 a screen and as many icons as each screen holds at the dock's size
 
-### Small changes (4)
+### Small changes (5)
 
+- 2026-12-21  core: docs(release): publish Aequalyn 0.1.6.0
 - 2026-12-21  site: docs(i18n): translate the docks' 16 on each screen and showing a dock on more screens
 - 2026-12-21  github: docs(profile): say the docks go up to 16 on each screen
 - 2026-12-21  core: docs: say the docks go up to 16 on each screen and can show the same on several
