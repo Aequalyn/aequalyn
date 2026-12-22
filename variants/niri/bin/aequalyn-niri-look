@@ -65,7 +65,13 @@ def main():
         if len(args) < 3 or args[1] not in DEFAULTS:
             print("usage: aequalyn-niri-look set <key> <value>", file=sys.stderr)
             return 2
-        niri[args[1]] = parse(args[2])
+        value = parse(args[2])
+        niri[args[1]] = value
+        # A width above zero means borders are wanted: raising Border width
+        # must not be silently overridden by an earlier "Show borders" off.
+        if (args[1] == "borderSize" and isinstance(value, (int, float))
+                and not isinstance(value, bool) and value > 0):
+            niri["borderOn"] = True
         save(data)
         apply()
         print("ok")

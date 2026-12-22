@@ -20,7 +20,9 @@ def load(path, default):
 
 settings = load(SETTINGS, {})
 lab = settings.get("labwc", {}) or settings.get("niri", {}) or settings.get("hyprland", {})
-hypr = settings.get("hyprland", {})
+# As in aequalyn-niri-apply: the Hyprland section only supplies values
+# before a section of this compositor's own exists.
+hypr = settings.get("hyprland", {}) if not (settings.get("labwc") or settings.get("niri")) else {}
 ui_font = settings.get("uiFont", "Inter")
 font_size = settings.get("fontSize", 11)
 

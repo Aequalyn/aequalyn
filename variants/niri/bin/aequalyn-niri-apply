@@ -29,7 +29,11 @@ def load(path, default):
 
 settings = load(SETTINGS, {})
 niri = settings.get("niri", {})
-hypr = settings.get("hyprland", {})
+# The Hyprland section is a migration source only, for a file that has no
+# niri section yet. Once niri settings exist they are authoritative: a key
+# missing there takes the niri default below, never a stale Hyprland-era
+# value that happens to differ.
+hypr = settings.get("hyprland", {}) if not niri else {}
 
 
 def get(key, fallback=None, default=""):
@@ -78,7 +82,7 @@ shadow_softness = num("shadowSoftness", None, 30, 0, 100)
 shadow_spread = num("shadowSpread", None, 5, 0, 50)
 shadow_offset = num("shadowOffset", None, 5, 0, 50)
 animations = boolean("animationsEnabled", "animationsEnabled", True)
-mode = str(get("layout", "layout", "scrolling"))
+mode = str(get("layout", hypr.get("layout"), "scrolling"))
 tap_to_click = boolean("tapToClick", "tapToClick", True)
 natural_scroll = boolean("naturalScroll", "naturalScroll", True)
 clickfinger = boolean("clickfingerBehavior", "clickfingerBehavior", False)
