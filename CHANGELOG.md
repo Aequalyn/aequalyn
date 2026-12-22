@@ -2,13 +2,26 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.6.2  ·  2026-12-22
+
+2 commits, 2026-12-22.
+
+### Bug fixes (2)
+
+- 2026-12-22  shell: fix(bar): show a boxed plugin's icon in its bar slot while its process starts so a plugin turned on in the Store never leaves an empty space
+- 2026-12-22  shell: fix(bar): free a boxed plugin's bar slot while the plugin is off and bring it back when it is turned on
+
 ## 0.1.6.1  ·  2026-12-22
 
-1 commit, 2026-12-22.
+2 commits, 2026-12-22.
 
 ### Bug fixes (1)
 
 - 2026-12-22  shell: fix(bar): put a boxed plugin's widget on the bar and in its widget list when the plugin is turned on
+
+### Small changes (1)
+
+- 2026-12-22  core: docs(release): publish Aequalyn 0.1.6.1
 
 ## 0.1.6.0  ·  2026-12-21
 
