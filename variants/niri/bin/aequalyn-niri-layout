@@ -165,7 +165,7 @@ def arrange(value, ws=None):
     # and only set the width, instead of forcing the catalogue's art into 2
     # fixed columns.
     if entry and entry.get("key") == "scrolling":
-        return apply(width_of(entry))
+        return apply(configured_width())
     ws = str(ws or focused_workspace())
     wins = [w for w in windows() if str(w.get("workspace_id")) == ws]
     if not wins:
@@ -238,7 +238,7 @@ def main():
         lay = niri_layout(data)
         print(json.dumps({"active": True, "compositor": "niri",
                           "default": lay.get("default") or "scrolling",
-                          "width": width_for(lay.get("default") or "scrolling"),
+                          "width": configured_width(),
                           "workspaces": lay.get("workspaces", {}), "cycle": lay.get("cycle", []),
                           "mode": data.get("niri", {}).get("layout", "scrolling")}))
     elif cmd == "set":
@@ -323,7 +323,7 @@ def main():
         print(f"{arrange(value, ws_arg):.4f}")
     elif cmd == "apply-workspace":
         ws = args[1] if len(args) > 1 else focused_workspace()
-        print(f"{apply(width_for('scrolling')):.4f} scrolling")
+        print(f"{apply(configured_width()):.4f} scrolling")
     else:
         print("usage: aequalyn-niri-layout {list|current|status|set|default|next|prev|cycle|apply|arrange|apply-workspace}", file=sys.stderr)
         return 2

@@ -83,17 +83,26 @@ tap_to_click = boolean("tapToClick", "tapToClick", True)
 natural_scroll = boolean("naturalScroll", "naturalScroll", True)
 clickfinger = boolean("clickfingerBehavior", "clickfingerBehavior", False)
 
-# The chosen layout (or the scrolling default) drives the width of new columns.
-width = 0.42
-catalogue = load(CONF / "aequalyn/layouts.json", [])
-default_id = str(niri.get("layouts", {}).get("default") or "scrolling")
-for entry in catalogue:
-    if entry.get("id") == default_id or entry.get("key") == default_id:
-        try:
-            width = max(0.15, min(1.0, float(entry.get("art", [[0, 0, 0.42]])[0][2])))
-        except (TypeError, ValueError, IndexError):
-            pass
-        break
+# The Arranging-windows column width drives new columns when it is set;
+# otherwise the chosen layout (or the scrolling default) does.
+width = None
+try:
+    chosen_width = float(niri.get("columnWidth"))
+except (TypeError, ValueError):
+    chosen_width = None
+if chosen_width is not None and 0.15 <= chosen_width <= 1.0:
+    width = chosen_width
+if width is None:
+    width = 0.42
+    catalogue = load(CONF / "aequalyn/layouts.json", [])
+    default_id = str(niri.get("layouts", {}).get("default") or "scrolling")
+    for entry in catalogue:
+        if entry.get("id") == default_id or entry.get("key") == default_id:
+            try:
+                width = max(0.15, min(1.0, float(entry.get("art", [[0, 0, 0.42]])[0][2])))
+            except (TypeError, ValueError, IndexError):
+                pass
+            break
 
 center = "always" if mode == "centered" else "on-overflow" if mode == "tabbed" else "never"
 
