@@ -3,179 +3,229 @@ name: aequalyn
 description: Work on the Aequalyn core repo (Arch installer/desktop system): bin/ helpers, install.sh, migrations, per-compositor generators, settings/state, updates, and tests. For QuickShell UI work use the aequalyn-shell skill instead.
 ---
 
-# Aequalyn core — development skill (router)
+# Aequalyn core — development skill
 
-This repo is the **system half** of Aequalyn: installable helpers, config
-templates, per-compositor generators, migrations, and tests. The desktop
-shell itself lives in the sibling `aequalyn-shell` repo — for QML, plugins,
-settings pages, and compositor-variant UI work, load the **aequalyn-shell**
-skill and follow it; where the two could disagree (session model, plugin
-system), that skill + `docs/sessions.md` here win. This file only routes.
+Use this skill for the **system half** of Aequalyn: installable helpers,
+configuration templates, compositor generators, migrations, and tests. Use
+the `aequalyn-shell` skill for QuickShell QML, plugins, settings pages, bar,
+docks, themes, and other shell UI. If the two skills disagree about sessions
+or plugins, this skill plus `docs/sessions.md` is authoritative.
 
-## Repositories and trees
+## Quick start
 
-Siblings under `github.com/Aequalyn`: `aequalyn` (this repo: `bin/`,
-`config/`, `variants/`, `install.sh`, `migrations/`, `docs/`, `tests/`),
-`aequalyn-shell` (QuickShell desktop, `variants/<runner>/` trees),
-`aequalyn-installer`, `aequalyn-pkgs`, `aequalyn-themes`, `aequalyn-market`,
-`aequalyn-lockscreens` (retired, update-only), `aequalyn-site`,
-`aequalyn-iso` (archiso profile + build/test scripts).
+1. **Find the checkout.** Prefer `~/Projects/aequalyn` when it exists:
+   `test -d ~/Projects/aequalyn && cd ~/Projects/aequalyn`.
+2. **Confirm the tree.** A core checkout contains `bin/`, `config/`,
+   `variants/`, `migrations/`, `docs/`, `tests/`, and `install.sh`. Do not
+   edit `/usr/share/aequalyn` as the source of a permanent fix.
+3. **Read before changing.** Read the target script's header and the relevant
+   `docs/` or test file. Inventory scripts with:
+   `ls bin/aequalyn-* variants/*/bin/*`.
+4. **Make the smallest safe change.** Preserve user state, generated-file
+   ownership, and existing compositor boundaries.
+5. **Validate.** Run the focused test, help checks for changed scripts, and
+   the relevant compositor validator. Run the full core suite when practical.
+6. **Report scope and risk.** Mention changed paths, tests run, and anything
+   requiring a live session, root, or hardware.
 
-Paths belong to one of two trees — do not confuse them:
+## Repository boundaries
 
-- **A checkout** (this repo): `bin/`, `variants/<runner>/bin/`,
-  `variants/<runner>/config/`, `variants/labwc/src/` (C helpers + build
-  scripts), `config/`, `assets/`, `migrations/`, `scripts/`, `docs/`,
-  `tests/`. There is **no** `shell/`, `installer/`, `packages/` or `iso/`
-  directory here.
-- **The assembled tree** (ISO `/opt/aequalyn`, installed
-  `/usr/share/aequalyn`): the sibling repos placed side by side —
-  `shell/` (aequalyn-shell), `installer/`, `packages/` (aequalyn-pkgs
-  lists), `themes/`, plus this repo's contents. `install.sh` resolves the
-  shell via `$AEQUALYN_SHELL_DIR` or `$ROOT/shell` inside such a tree.
+The Aequalyn organisation contains these sibling repositories:
 
-**Which tree to edit:** if a `~/Projects/<repo>` checkout exists (dev
-machines), edit there, then deploy (copy live) or push + `aequalyn-update`.
-On an installed-only machine there is no checkout: edit the live copies
-(`~/.config/…`, `~/.local/bin/…`) only for temporary fixes, and treat
-`/usr/share/aequalyn/` as read-only source — permanent fixes go through
-git + `aequalyn-update`. Detect, don't assume: `test -d ~/Projects/aequalyn`.
+| Repository | Responsibility |
+| --- | --- |
+| `aequalyn` | Core commands, config, generators, migrations, install/update |
+| `aequalyn-shell` | QuickShell desktop and UI |
+| `aequalyn-installer` | Installer UI and detection |
+| `aequalyn-pkgs` | Package lists and PKGBUILDs |
+| `aequalyn-themes` | Theme data |
+| `aequalyn-market` | Store catalogue |
+| `aequalyn-iso` | archiso profile and ISO build/test scripts |
+| `aequalyn-lockscreens` | Retired; update-only |
+| `aequalyn-site` | Website |
 
-## Sessions (standalone summary; UI depth in the shell skill)
+### Two trees — do not mix them
 
-One long-running QuickShell process per session, started by
-`aequalyn-session-start` under `aequalyn-watchdog` (the supervisor in the
-shell tree at `tools/watchdog/aequalyn-watchdog`, installed as
-`/usr/share/aequalyn/shell/tools/watchdog/aequalyn-watchdog` and on PATH
-as `aequalyn-watchdog`); **never** start standalone `qs` instances for
-components. Restart with `aequalyn-watchdog restart shell` /
-`aequalyn-shell-restart` after copying changed files live. Config dirs:
-Hyprland `~/.config/quickshell`, niri `~/.config/quickshell-niri`, labwc
-`~/.config/quickshell-labwc`. Logs: `~/.local/state/aequalyn/watchdog.log`
-and `~/.local/state/aequalyn/logs/`; supervisor state via
-`aequalyn-watchdog status`. Runners: `hyprland`, `niri`, `labwc`, and
-`gaming` (Hyprland variant + `~/.config/aequalyn/gaming/hyprland.lua` +
-console plugin; hypridle killed so nothing locks/suspends mid-game, no
-hyprbars). Details: `docs/sessions.md`.
+**A core checkout** contains:
+`bin/`, `variants/<runner>/bin/`, `variants/<runner>/config/`,
+`variants/labwc/src/`, `config/`, `assets/`, `migrations/`, `scripts/`,
+`docs/`, and `tests/`. It does **not** contain `shell/`, `installer/`,
+`packages/`, or `iso/`.
 
-## Install and update
+**An assembled or installed tree** (`/opt/aequalyn` or
+`/usr/share/aequalyn`) may place sibling repositories beside core files:
+`shell/`, `installer/`, `packages/`, and `themes/`. `install.sh` locates the
+shell through `$AEQUALYN_SHELL_DIR` or `$ROOT/shell`.
 
-- `./install.sh [--target DIR] [--skel] [--skip-hypr]` installs `bin/*` and
-  `variants/*/bin/*` to `$HOME/.local/bin`, shell variant to the matching
-  `~/.config/quickshell*` (preserving shared theme/wallpaper state), config
-  templates to `~/.config`, fonts and session entries. Settings and other
-  user state are preserved (backed up under
-  `~/.local/state/aequalyn/backups` on update).
-- `aequalyn-update` (run as the user; sudo for system copies) syncs the
-  `/usr/share/aequalyn` and `…/shell` git clones from GitHub — `main` on
-  the edge channel, newest released `vA.B.C.D` tag on stable — then
-  re-runs `install.sh --target $HOME`, refreshes `/usr/local/bin`, runs
-  pending `migrations/*.sh` (once, as root, name order; exit 3 = retry
-  next update), and restarts shell/watchdog. Channel is
-  `updateChannel` in settings (`stable` default).
-- ISO building/testing lives in **aequalyn-iso** (`bin/aequalyn-iso-make`,
-  `aequalyn-iso-test`, `aequalyn-iso-build`, `aequalyn-sign-iso` there —
-  not in this repo). It assembles the sibling checkouts into the tree above.
+If no checkout exists, live copies under `~/.config` and `~/.local/bin` are
+appropriate only for temporary diagnosis. Treat `/usr/share/aequalyn` as
+read-only source; permanent fixes belong in git and are delivered by
+`aequalyn-update`. Never overwrite an existing checkout or unrelated user
+changes.
 
-**Adding a migration:** put `migrations/YYYYMMDD-N.sh` in this repo. It
-runs once, as root, in name order when `aequalyn-update` applies a newer
-tree; completion is recorded in `/var/lib/aequalyn/migrations.done`.
-Exit 0 = done forever; exit 3 = not ready, retried next update; any other
-failure stops the update. Migrations must be **idempotent** (re-running
-must be safe: check state before changing it, preserve user files) and
-must never edit a migration that has already run — add a newer one
-instead. Test with the pattern of `tests/test_migration_*.py` (temp tree,
-assert applied + idempotent second run).
+## Sessions and supervision
 
-**Debugging a failed update / rollback:** the updater prints the step it
-stopped at and changes nothing after it. Re-running `aequalyn-update` is
-the first move (fetch + migrations resume; recorded migrations are
-skipped). Settings are backed up on update under
-`~/.local/state/aequalyn/backups/` (edge→stable switches also park the
-pre-edge settings + `migrations.done` under `~/.local/state/aequalyn/pre-edge/`);
-restore by copying the backup's `config-aequalyn` back to
-`~/.config/aequalyn` and re-running install/update. Channel state lives
-in `~/.local/state/aequalyn/channel`; a failed sync never leaves a
-half-swapped tree (clones swap via `.new` rename). For look-and-feel
-recovery only: `aequalyn-restore-defaults`.
+There is one long-running QuickShell process per session. It is started by
+`aequalyn-session-start` under `aequalyn-watchdog`; never start standalone
+`qs` instances for individual components. Restart with
+`aequalyn-watchdog restart shell` or `aequalyn-shell-restart`.
 
-## Scripts (`bin/`, `variants/*/bin/`)
+Runners are `hyprland`, `niri`, `labwc`, and `gaming`. Gaming is a Hyprland
+variant with `~/.config/aequalyn/gaming/hyprland.lua` and a console plugin;
+hypridle is disabled and hyprbars are not used in that session.
 
-Inventory — run, don't guess: `ls bin/aequalyn-* variants/*/bin/*`.
-Every script accepts `-h`/`--help` and exits 0 printing its header/usage
-before doing any work; the header docstring is the authoritative usage —
-read it before calling or changing arguments, and keep it updated. Several
-are interactive or root-gated (`aequalyn-askpass`, `aequalyn-gate-rules`,
-`aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-sddm`, `aequalyn-store`
-installs): expect a password/confirmation, go through the watchdog gate
-patterns, never ad-hoc `sudo` strings. Full family map: the aequalyn-shell
-skill's Scripts section.
+Config directories:
 
-**Adding a script:** choose the owning tree — shared tools in `bin/`,
-per-compositor generators in `variants/<runner>/bin/` (exact prefix
-`aequalyn-<runner>-…` for niri/labwc), shell-side helpers in aequalyn-shell's
-`tools/` or a plugin's `bin/`. Header docstring first (purpose + usage),
-then `-h`/`--help` handling **before any work** (argparse, or the uniform
-early intercept the sweep added: print header, exit 0), no side effects on
-help, and root work only via the watchdog gate / `askpass` patterns. Verify
-`<script> --help`, `<script> -h`, one normal run, and add/extend the
-matching `tests/test_*.py` suite when the behavior is testable.
+- Hyprland: `~/.config/quickshell`
+- niri: `~/.config/quickshell-niri`
+- labwc: `~/.config/quickshell-labwc`
 
-Load-bearing core scripts: `aequalyn-session` (`--runner …`),
-`aequalyn-session-start`, `aequalyn-compositor` (resolve runner),
-`aequalyn-update`, `aequalyn-settings` (`get/set <path> <json>`),
-`aequalyn-theme-resolve` (colours/look per theme+variant),
-`aequalyn-layout` (Hyprland layout catalogue), `aequalyn-webapp`,
-`aequalyn-game` (gaming slots), `aequalyn-store`, `aequalyn-snapshot*`,
-`aequalyn-firewall`, `aequalyn-provision-user` (agent-skill links),
-`aequalyn-boot` (`status|tune`). Per-runner generators sit in
-`variants/<runner>/bin/` with exact names: niri — `aequalyn-niri-apply`,
-`aequalyn-niri-look`, `aequalyn-niri-layout`, `aequalyn-niri-rules`,
-`aequalyn-niri-layer-rules`, `aequalyn-niri-keys`, `aequalyn-niri-binds`,
-`aequalyn-niri-cursor`, `aequalyn-niri-monitors`, `aequalyn-idle-niri`;
-labwc — `aequalyn-labwc-apply`, `aequalyn-labwc-binds`,
-`aequalyn-labwc-cursor`, `aequalyn-labwc-monitors`, `aequalyn-labwc-theme`,
-`aequalyn-labwc-workspace`, `aequalyn-labwc-workspaces`, `aequalyn-idle-labwc`,
-`aequalyn-gestures`, `aequalyn-pointer`; Hyprland: shell wrapper
-`aequalyn-shell-hyprland` only — apply is top-level `aequalyn-hypr-apply`.
+Useful diagnostics:
 
-## Settings and generated config
+- `aequalyn-watchdog status`
+- `~/.local/state/aequalyn/watchdog.log`
+- `~/.local/state/aequalyn/logs/`
+- `docs/sessions.md`
 
-- State: `~/.config/aequalyn/settings.json` (atomic tmp+mv writes;
-  `appearance`, `power`, `dock`, … plus `hyprland`/`niri`/`labwc`
-  sections). Ownership in one paragraph: the shell writes its own keys
-  over the on-disk section (`Object.assign({}, disk, {owned})` — never
-  flip), helper-tool keys (`niri.columnWidth`, `windowRules`,
-  `layerRules`, look keys…) are preserved verbatim, and the shell's file
-  watcher reloads external edits and re-applies (look/idle/appearance).
-  Prefer `aequalyn-settings get|set <dotted.path> <json>` for scripted
-  edits. A generator reads a foreign compositor's section only before its
-  own section exists; afterwards missing keys take its own defaults.
-  (Full model + pitfalls: shell skill, Settings section.)
-- Generators render: Hyprland Lua (`aequalyn/bin/aequalyn-hypr-apply` →
-  `~/.config/hypr/hyprland.lua` fragments), niri KDL
-  (`aequalyn-niri-apply` → `look.kdl`/`input.kdl` in
-  `~/.config/niri/aequalyn/`; `aequalyn-niri-rules` → `window-rules.kdl`;
-  `aequalyn-niri-layer-rules` → `layer-rules.kdl`), labwc rc.xml
-  (`aequalyn-labwc-apply`, preserving user keybinds via the plugin helper
-  `keybinds-sync`). Validate after changes: `hyprctl reload`,
-  `niri validate -c ~/.config/niri/config.kdl`, rc.xml parse via labwc.
+For supervisor fault injection, use
+`aequalyn-watchdog test <id> leak|hang|crash`.
+
+## Install, update, and migrations
+
+`./install.sh [--target DIR] [--skel] [--skip-hypr]` installs core commands
+and compositor helpers to `$HOME/.local/bin`, the matching shell variant to
+`~/.config/quickshell*`, templates to `~/.config`, fonts, and session entries.
+It preserves settings and user state; updates back up state under
+`~/.local/state/aequalyn/backups`.
+
+`aequalyn-update` runs as the user (with sudo only for system copies). It
+syncs the core and shell clones, using `main` for the edge channel and the
+newest `vA.B.C.D` tag for stable, then installs, refreshes system commands,
+runs pending migrations, and restarts the shell/watchdog. The channel is
+`updateChannel` in settings and defaults to `stable`.
+
+ISO commands (`aequalyn-iso-make`, `aequalyn-iso-test`,
+`aequalyn-iso-build`, and `aequalyn-sign-iso`) belong to `aequalyn-iso`, not
+this repository.
+
+### Adding a migration
+
+1. Add `migrations/YYYYMMDD-N.sh`; never edit a migration that may already
+   have run.
+2. Make it idempotent, preserve user files, and check state before changing it.
+3. Remember it runs once, as root, in filename order.
+4. Return `0` when complete, `3` when it should retry next update, and any
+   other nonzero status to stop the update.
+5. Add a `tests/test_migration_*.py` case covering application and a second
+   idempotent run.
+
+Completion is recorded in `/var/lib/aequalyn/migrations.done`.
+
+### Failed update recovery
+
+The updater reports the failed step and does not continue past it. First
+rerun `aequalyn-update`; fetch and pending migrations resume, while recorded
+migrations are skipped. Settings are backed up under
+`~/.local/state/aequalyn/backups/`. Edge-to-stable switches also preserve
+pre-edge settings and `migrations.done` under
+`~/.local/state/aequalyn/pre-edge/`. Restore `config-aequalyn` to
+`~/.config/aequalyn` and rerun install/update. Channel state is in
+`~/.local/state/aequalyn/channel`. Failed syncs use `.new` clone swaps and
+must not leave a half-swapped tree. Use `aequalyn-restore-defaults` only for
+look-and-feel recovery.
+
+## Scripts and root work
+
+Every script must handle `-h` and `--help` before doing any work, exit 0,
+and print its header/usage. The header docstring is the authoritative
+interface and must be updated with argument changes. Help must have no side
+effects.
+
+Place new scripts in the owning tree:
+
+- Shared tools: `bin/`
+- niri/labwc generators: `variants/<runner>/bin/`, with the exact
+  `aequalyn-<runner>-...` prefix
+- Shell helpers: the `aequalyn-shell` `tools/` directory or plugin `bin/`
+
+Root operations must use the watchdog gate or established `askpass`
+patterns; never add ad-hoc `sudo` strings. For a changed script, verify
+`<script> --help`, `<script> -h`, one normal run where safe, and a matching
+`tests/test_*.py` suite when behavior is testable.
+
+Load-bearing core scripts include `aequalyn-session`,
+`aequalyn-session-start`, `aequalyn-compositor`, `aequalyn-update`,
+`aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
+`aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
+`aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-provision-user`, and
+`aequalyn-boot`.
+
+Per-runner generators include:
+
+- niri: `aequalyn-niri-{apply,look,layout,rules,layer-rules,keys,binds,cursor,monitors}`,
+  `aequalyn-idle-niri`
+- labwc: `aequalyn-labwc-{apply,binds,cursor,monitors,theme,workspace,workspaces}`,
+  `aequalyn-idle-labwc`, `aequalyn-gestures`, `aequalyn-pointer`
+- Hyprland: `aequalyn-hypr-apply` in core; `aequalyn-shell-hyprland` is
+  the shell wrapper
+
+Read each target's header before invoking it, especially interactive or
+root-gated tools such as askpass, firewall, snapshots, SDDM, and Store
+installation.
+
+## Settings and generated configuration
+
+The shared state file is `~/.config/aequalyn/settings.json`. Writes are
+atomic (`tmp` then `mv`). Use `aequalyn-settings get|set <dotted.path> <json>`
+for scripted edits.
+
+The shell owns its keys in the on-disk section and preserves helper-tool
+keys. External edits are watched and reapplied for look, idle, and
+appearance. Generators may read a foreign compositor section only before
+their own section exists; afterwards missing values use their own defaults.
+Do not flip ownership or drop unknown keys.
+
+Generated outputs:
+
+- Hyprland: `aequalyn-hypr-apply` renders Lua fragments for
+  `~/.config/hypr/hyprland.lua`
+- niri: apply/look/input and rules generators render KDL under
+  `~/.config/niri/aequalyn/`
+- labwc: `aequalyn-labwc-apply` renders `rc.xml` while preserving user
+  keybinds through `keybinds-sync`
+
+Validate after generator changes with `hyprctl reload`,
+`niri validate -c ~/.config/niri/config.kdl`, or an appropriate labwc
+configuration parse. See the `aequalyn-shell` skill for the full settings
+model and UI-side ownership rules.
 
 ## Testing
 
+Run the focused suite first:
+
 ```sh
-python3 tests/test_niri_config.py        # example; tests/ holds ~40 suites (42 today)
-python3 tests/test_<area>.py             # run the suites you touched
-for t in tests/test_*.py; do python3 "$t"; done   # full core pass
+python3 tests/test_<area>.py
 ```
-Shell-side suites (`tests/*.test.js`, per-variant `qs` load checks) live in
-aequalyn-shell — see its Testing section. ISO tests live in aequalyn-iso.
-Fault injection for the supervisor: `aequalyn-watchdog test <id>
-leak|hang|crash`.
 
-## Docs in this repo
+Then run all core Python suites when practical:
 
-`docs/sessions.md` (runners incl. gaming), `docs/architecture.md`,
-`docs/boot.md`, `docs/lock.md`, `docs/login-screens.md`, `docs/floating.md`,
-`docs/layouts/`, `VERSIONING.md`, `PLUGINS.md`/`THEMES.md` (system-level
-parts; shell-side standards are in aequalyn-shell).
+```sh
+for t in tests/test_*.py; do python3 "$t"; done
+```
+
+Shell suites (`tests/*.test.js` and per-variant QuickShell load checks) belong
+to `aequalyn-shell`; ISO tests belong to `aequalyn-iso`. Do not claim either
+as a core test result.
+
+## Documentation map
+
+- `docs/sessions.md` — runners, including gaming
+- `docs/architecture.md` — system structure
+- `docs/boot.md` — boot targets and tuning
+- `docs/lock.md`, `docs/login-screens.md`, `docs/floating.md` — behavior
+- `docs/layouts/` — layout catalogue
+- `VERSIONING.md` — release/version rules
+- `PLUGINS.md`, `THEMES.md` — system-level plugin/theme integration
+
+When behavior changes, update the nearest authoritative documentation and
+the focused tests in the same change.
