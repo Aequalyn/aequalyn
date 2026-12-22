@@ -26,7 +26,9 @@ try:
     seed = ["bash", "-c", 'set -uo pipefail\nXDG_CONFIG_HOME="$1"\n' + m.group(0), "bash", str(d)]
     subprocess.run(seed, check=True)
     user_keys, cursor, inp = gen / "user-keys.kdl", gen / "cursor.kdl", gen / "input.kdl"
-    assert user_keys.exists() and cursor.exists() and inp.exists(), "the include files were not seeded"
+    rules_seed, layer_seed = gen / "window-rules.kdl", gen / "layer-rules.kdl"
+    assert user_keys.exists() and cursor.exists() and inp.exists() \
+        and rules_seed.exists() and layer_seed.exists(), "the include files were not seeded"
     seeded = cursor.read_text()
     assert re.search(r"cursor\s*\{\s*\}", seeded), "cursor.kdl is not an empty cursor block: " + seeded
     seeded_input = inp.read_text()
@@ -36,9 +38,11 @@ try:
     # a file that is there is the person's: seeding leaves it alone
     user_keys.write_text('// mine\nbinds { Mod+T spawn-sh "kitty"; }\n')
     inp.write_text('// mine\ninput {\n    touchpad {\n    }\n}\n')
+    layer_seed.write_text('// mine\nlayer-rule {\n}\n')
     subprocess.run(seed, check=True)
     assert user_keys.read_text() == '// mine\nbinds { Mod+T spawn-sh "kitty"; }\n', "user-keys.kdl was overwritten"
     assert inp.read_text() == '// mine\ninput {\n    touchpad {\n    }\n}\n', "input.kdl was overwritten"
+    assert layer_seed.read_text() == '// mine\nlayer-rule {\n}\n', "layer-rules.kdl was overwritten"
 
     # 2. aequalyn-niri-cursor: nothing set is an empty block, not a deleted file.
     def apply(*args):

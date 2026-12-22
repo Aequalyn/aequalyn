@@ -278,10 +278,12 @@ if [[ $RUNNER == niri ]]; then
         || printf '// Aequalyn user binds (aequalyn-niri-binds)\n' > "$NIRI_GEN/user-keys.kdl"
     [[ -f $NIRI_GEN/cursor.kdl ]] \
         || printf '// Written by aequalyn-niri-cursor from the Cursor settings.\ncursor {\n}\n' > "$NIRI_GEN/cursor.kdl"
-    [[ -f $NIRI_GEN/input.kdl ]] \
-        || printf '// Written by aequalyn-niri-apply from the Input settings.\ninput {\n    touchpad {\n        tap\n        natural-scroll\n        click-method "button-areas"\n    }\n}\n' > "$NIRI_GEN/input.kdl"
     [[ -f $NIRI_GEN/window-rules.kdl ]] \
         || printf '// Written by aequalyn-niri-rules from the Window rules page.\n' > "$NIRI_GEN/window-rules.kdl"
+    [[ -f $NIRI_GEN/layer-rules.kdl ]] \
+        || printf '// Written by aequalyn-niri-layer-rules from the Layer rules page.\n' > "$NIRI_GEN/layer-rules.kdl"
+    [[ -f $NIRI_GEN/input.kdl ]] \
+        || printf '// Written by aequalyn-niri-apply from the Input settings.\ninput {\n    touchpad {\n        tap\n        natural-scroll\n        click-method "button-areas"\n    }\n}\n' > "$NIRI_GEN/input.kdl"
     # niri integrates X11 apps through xwayland-satellite; start it before the
     # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""aequalyn-niri-layer-rules -- per-surface layer rules for niri.
+
+The rules live in ~/.config/aequalyn/settings.json under
+niri.layerRules (the Layer rules page edits them there) and are
+rendered into ~/.config/niri/aequalyn/layer-rules.kdl, which
+aequalyn.kdl includes after its built-in rules. Matchers are regular
+expressions over the surface namespace, exactly as niri takes them; a
+rule needs a namespace, an exclusion, a layer, or an at-startup choice.
+
+Usage:
+  aequalyn-niri-layer-rules list          rules as JSON (defaults filled in)
+  aequalyn-niri-layer-rules set '<json>'  replace all rules (a list, or
+                                          {"rules": [...]}) and re-render
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+SETTINGS = CONF / "aequalyn/settings.json"
+OUT = CONF / "niri/aequalyn/layer-rules.kdl"
+
+LAYERS = ("background", "bottom", "top", "overlay")
+BLOCK_OUTS = ("screencast", "screen-capture")
+# name -> clamp maximum (percentages of the niri value, except the
+# corner radius and shadow sizes, which are plain numbers)
+PCT_FIELDS = {"opacity": 100, "blurNoise": 100, "blurSaturation": 1000,
+              "cornerRadius": 64, "shadowSoftness": 100, "shadowSpread": 100,
+              "shadowOffsetY": 100, "popupOpacity": 100, "popupCornerRadius": 64,
+              "popupBlurNoise": 100, "popupBlurSaturation": 1000}
+TEXT_FIELDS = ("shadowColor", "shadowInactiveColor")
+
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def blank():
+    rule = {"namespace": "", "excludeNamespace": "", "layer": "", "blockOut": "",
+            "blur": False, "shadowDrawBehind": False, "placeWithinBackdrop": False,
+            "babaIsFloat": False, "popupBlur": False}
+    for f in TEXT_FIELDS:
+        rule[f] = ""
+    for f in PCT_FIELDS:
+        rule[f] = 0
+    rule["atStartupOnly"] = None
+    rule["blurXray"] = None
+    rule["shadowOn"] = None
+    rule["popupBlurXray"] = None
+    return rule
+
+
+def clean_text(value, limit=300):
+    if not isinstance(value, str):
+        return ""
+    return "".join(c for c in value.strip() if ord(c) >= 32)[:limit]
+
+
+def clean_rule(raw, require_match=True, where="rule"):
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: not an object")
+    rule = blank()
+    rule["namespace"] = clean_text(raw.get("namespace"))
+    rule["excludeNamespace"] = clean_text(raw.get("excludeNamespace"))
+    layer = str(raw.get("layer") or "")
+    rule["layer"] = layer if layer in LAYERS else ""
+    block = str(raw.get("blockOut") or "")
+    rule["blockOut"] = block if block in BLOCK_OUTS else ""
+    for f in ("atStartupOnly", "blurXray", "shadowOn", "popupBlurXray"):
+        v = raw.get(f)
+        rule[f] = v if isinstance(v, bool) else None
+    for f, hi in PCT_FIELDS.items():
+        v = raw.get(f)
+        rule[f] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+        rule[f] = max(0, min(hi, rule[f]))
+    for f in TEXT_FIELDS:
+        rule[f] = clean_text(raw.get(f), 40)
+    for f in ("blur", "shadowDrawBehind", "placeWithinBackdrop", "babaIsFloat", "popupBlur"):
+        rule[f] = raw.get(f) is True
+    if require_match and not (rule["namespace"] or rule["excludeNamespace"] or rule["layer"]
+                              or rule["atStartupOnly"] is not None):
+        raise ValueError(f"{where}: needs something to match on")
+    return rule
+
+
+def stored_rules(data):
+    value = data.get("niri", {}).get("layerRules") if isinstance(data, dict) else None
+    if not isinstance(value, list):
+        return []
+    out = []
+    for i, raw in enumerate(value):
+        try:
+            out.append(clean_rule(raw, require_match=False, where=f"rule {i + 1}"))
+        except ValueError:
+            continue
+    return out
+
+
+def kdl_string(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def pct_text(pct):
+    return ("%g" % (pct / 100))
+
+
+def effect_lines(rule, prefix, indent):
+    out = []
+    stem = "popupBlur" if prefix else "blur"
+    if rule[stem]:
+        out.append(f"{indent}blur true")
+    xray = rule[f"{stem}Xray"]
+    if xray is not None:
+        out.append(f"{indent}xray {'true' if xray else 'false'}")
+    noise = rule[f"{stem}Noise"]
+    if noise > 0:
+        out.append(f"{indent}noise {pct_text(noise)}")
+    sat = rule[f"{stem}Saturation"]
+    if sat > 0:
+        out.append(f"{indent}saturation {pct_text(sat)}")
+    return out
+
+
+def has_effect(rule, prefix):
+    if prefix:
+        return (rule["popupBlur"] or rule["popupBlurXray"] is not None
+                or rule["popupBlurNoise"] > 0 or rule["popupBlurSaturation"] > 0)
+    return (rule["blur"] or rule["blurXray"] is not None
+            or rule["blurNoise"] > 0 or rule["blurSaturation"] > 0)
+
+
+def render(rules):
+    lines = ["// Generated by aequalyn-niri-layer-rules from the Layer rules page. Do not edit.", ""]
+    if not rules:
+        lines.append("// No layer rules yet.")
+    for rule in rules:
+        lines.append("layer-rule {")
+        match = []
+        if rule["namespace"]:
+            match.append(f"namespace={kdl_string(rule['namespace'])}")
+        if rule["layer"]:
+            match.append(f"layer={kdl_string(rule['layer'])}")
+        if rule["atStartupOnly"] is not None:
+            match.append(f"at-startup={'true' if rule['atStartupOnly'] else 'false'}")
+        if match:
+            lines.append("    match " + " ".join(match))
+        if rule["excludeNamespace"]:
+            lines.append(f"    exclude namespace={kdl_string(rule['excludeNamespace'])}")
+        if rule["opacity"] > 0:
+            lines.append(f"    opacity {pct_text(rule['opacity'])}")
+        if rule["blockOut"]:
+            lines.append(f"    block-out-from {kdl_string(rule['blockOut'])}")
+        if rule["cornerRadius"] > 0:
+            lines.append(f"    geometry-corner-radius {rule['cornerRadius']}")
+        if rule["placeWithinBackdrop"]:
+            lines.append("    place-within-backdrop true")
+        if rule["babaIsFloat"]:
+            lines.append("    baba-is-float true")
+        if (rule["shadowOn"] is not None or rule["shadowSoftness"] > 0 or rule["shadowSpread"] > 0
+                or rule["shadowOffsetY"] > 0 or rule["shadowDrawBehind"]
+                or rule["shadowColor"] or rule["shadowInactiveColor"]):
+            lines.append("    shadow {")
+            if rule["shadowOn"] is not None:
+                lines.append(f"        {'on' if rule['shadowOn'] else 'off'}")
+            if rule["shadowSoftness"] > 0:
+                lines.append(f"        softness {rule['shadowSoftness']}")
+            if rule["shadowSpread"] > 0:
+                lines.append(f"        spread {rule['shadowSpread']}")
+            if rule["shadowOffsetY"] > 0:
+                lines.append(f"        offset x=0 y={rule['shadowOffsetY']}")
+            if rule["shadowDrawBehind"]:
+                lines.append("        draw-behind-window true")
+            if rule["shadowColor"]:
+                lines.append(f"        color {kdl_string(rule['shadowColor'])}")
+            if rule["shadowInactiveColor"]:
+                lines.append(f"        inactive-color {kdl_string(rule['shadowInactiveColor'])}")
+            lines.append("    }")
+        if has_effect(rule, ""):
+            lines.append("    background-effect {")
+            lines += effect_lines(rule, "", "        ")
+            lines.append("    }")
+        if (rule["popupOpacity"] > 0 or rule["popupCornerRadius"] > 0 or has_effect(rule, "popup")):
+            lines.append("    popups {")
+            if rule["popupOpacity"] > 0:
+                lines.append(f"        opacity {pct_text(rule['popupOpacity'])}")
+            if rule["popupCornerRadius"] > 0:
+                lines.append(f"        geometry-corner-radius {rule['popupCornerRadius']}")
+            if has_effect(rule, "popup"):
+                lines.append("        background-effect {")
+                lines += effect_lines(rule, "popup", "            ")
+                lines.append("        }")
+            lines.append("    }")
+        lines.append("}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def write_atomic(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def save(data, rules):
+    data.setdefault("niri", {})["layerRules"] = rules
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SETTINGS.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, SETTINGS)
+    write_atomic(OUT, render(rules))
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "list"
+    if cmd == "list":
+        print(json.dumps({"rules": stored_rules(load(SETTINGS, {}))}))
+        return 0
+    if cmd == "set":
+        if len(args) < 2:
+            print("usage: aequalyn-niri-layer-rules set '<json rules>'", file=sys.stderr)
+            return 2
+        try:
+            parsed = json.loads(args[1])
+        except ValueError as e:
+            print(f"aequalyn-niri-layer-rules: not JSON: {e}", file=sys.stderr)
+            return 2
+        raw = parsed.get("rules") if isinstance(parsed, dict) else parsed
+        if not isinstance(raw, list):
+            print("aequalyn-niri-layer-rules: expected a list of rules", file=sys.stderr)
+            return 2
+        try:
+            rules = [clean_rule(r, where=f"rule {i + 1}") for i, r in enumerate(raw)]
+        except ValueError as e:
+            print(f"aequalyn-niri-layer-rules: {e}", file=sys.stderr)
+            return 2
+        save(load(SETTINGS, {}), rules)
+        print("ok")
+        return 0
+    print("usage: aequalyn-niri-layer-rules {list|set}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

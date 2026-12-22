@@ -26,14 +26,25 @@ OUT = CONF / "niri/aequalyn/window-rules.kdl"
 
 BOOL_FIELDS = ("floating", "maximized", "maximizedToEdges", "fullscreen", "focused")
 # Tri-state fields that are not opening properties: border drawing, the
-# blur's xray, and the floating/active matchers.
-TRI_FIELDS = ("drawBorderWithBackground", "blurXray", "floatingOnly", "activeOnly")
+# blur's xray, the floating/active matchers, and (v3) the remaining state
+# matchers plus the ring/border/shadow/popups overrides.
+TRI_FIELDS = ("drawBorderWithBackground", "blurXray", "floatingOnly", "activeOnly",
+              "focusedOnly", "activeInColumnOnly", "castTargetOnly", "urgentOnly", "atStartupOnly",
+              "tiledState", "clipToGeometry", "ringOn", "borderOn", "ruleShadowOn", "popupBlurXray")
 # name -> clamp maximum (all are stored as percentages of the niri value,
-# except the min/max sizes and corner radius, which are pixels)
+# except the min/max sizes, corner radius, ring widths, shadow sizes and
+# offscreen fps, which are plain numbers)
 PCT_FIELDS = {"width": 100, "height": 100, "opacity": 100, "scrollFactor": 400,
               "blurNoise": 100, "blurSaturation": 1000,
               "minWidth": 5000, "maxWidth": 5000, "minHeight": 5000, "maxHeight": 5000,
-              "cornerRadius": 64}
+              "cornerRadius": 64,
+              "ringWidth": 32, "borderWidth": 32,
+              "ruleShadowSoftness": 100, "ruleShadowSpread": 100, "ruleShadowOffsetY": 100,
+              "popupOpacity": 100, "popupCornerRadius": 64, "popupBlurNoise": 100, "popupBlurSaturation": 1000}
+TEXT_FIELDS = ("ringActiveColor", "ringInactiveColor", "ringUrgentColor",
+               "borderActiveColor", "borderInactiveColor", "borderUrgentColor",
+               "ruleShadowColor", "ruleShadowInactiveColor",
+               "tabActiveColor", "tabInactiveColor", "tabUrgentColor")
 ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right", "top", "bottom", "left", "right")
 
 
@@ -48,7 +59,10 @@ def blank():
     rule = {"appId": "", "title": "", "excludeAppId": "", "excludeTitle": "",
             "display": "", "workspace": "", "output": "", "floatingAnchor": "",
             "blur": False, "blockOut": False, "variableRefreshRate": False,
+            "ruleShadowDrawBehind": False, "popupBlur": False, "babaIsFloat": False,
             "floatingX": 32, "floatingY": 32}
+    for f in TEXT_FIELDS:
+        rule[f] = ""
     for f in BOOL_FIELDS + TRI_FIELDS:
         rule[f] = None
     for f in PCT_FIELDS:
@@ -87,12 +101,18 @@ def clean_rule(raw, require_match=True, where="rule"):
         v = raw.get(f)
         rule[f] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 32
         rule[f] = max(-2000, min(4000, rule[f]))
+    for f in TEXT_FIELDS:
+        rule[f] = clean_text(raw.get(f), 40)
     rule["blur"] = raw.get("blur") is True
     rule["blockOut"] = raw.get("blockOut") is True
     rule["variableRefreshRate"] = raw.get("variableRefreshRate") is True
+    rule["ruleShadowDrawBehind"] = raw.get("ruleShadowDrawBehind") is True
+    rule["popupBlur"] = raw.get("popupBlur") is True
+    rule["babaIsFloat"] = raw.get("babaIsFloat") is True
+    matchers = ("floatingOnly", "activeOnly", "focusedOnly", "activeInColumnOnly",
+                "castTargetOnly", "urgentOnly", "atStartupOnly")
     if require_match and not (rule["appId"] or rule["title"] or rule["excludeAppId"]
-                              or rule["excludeTitle"] or rule["floatingOnly"] is not None
-                              or rule["activeOnly"] is not None):
+                              or rule["excludeTitle"] or any(rule[f] is not None for f in matchers)):
         raise ValueError(f"{where}: needs something to match on")
     return rule
 
@@ -133,6 +153,11 @@ def render(rules):
             match.append(f"is-floating={'true' if rule['floatingOnly'] else 'false'}")
         if rule["activeOnly"] is not None:
             match.append(f"is-active={'true' if rule['activeOnly'] else 'false'}")
+        for field, prop in (("focusedOnly", "is-focused"), ("activeInColumnOnly", "is-active-in-column"),
+                            ("castTargetOnly", "is-window-cast-target"), ("urgentOnly", "is-urgent"),
+                            ("atStartupOnly", "at-startup")):
+            if rule[field] is not None:
+                match.append(f"{prop}={'true' if rule[field] else 'false'}")
         if match:
             lines.append("    match " + " ".join(match))
         exclude = []
@@ -172,6 +197,71 @@ def render(rules):
                          + ("true" if rule["drawBorderWithBackground"] else "false"))
         if rule["variableRefreshRate"]:
             lines.append("    variable-refresh-rate true")
+        if rule["tiledState"] is not None:
+            lines.append(f"    tiled-state {'true' if rule['tiledState'] else 'false'}")
+        if rule["clipToGeometry"] is not None:
+            lines.append(f"    clip-to-geometry {'true' if rule['clipToGeometry'] else 'false'}")
+        if rule["babaIsFloat"]:
+            lines.append("    baba-is-float true")
+        for prefix, block in (("ring", "focus-ring"), ("border", "border")):
+            on_key = "ringOn" if prefix == "ring" else "borderOn"
+            width_key = "ringWidth" if prefix == "ring" else "borderWidth"
+            colours = [rule[f"{prefix}ActiveColor"], rule[f"{prefix}InactiveColor"], rule[f"{prefix}UrgentColor"]]
+            if rule[on_key] is not None or rule[width_key] > 0 or any(colours):
+                lines.append(f"    {block} {{")
+                if rule[on_key] is not None:
+                    lines.append(f"        {'on' if rule[on_key] else 'off'}")
+                if rule[width_key] > 0:
+                    lines.append(f"        width {rule[width_key]}")
+                for prop, colour in zip(("active-color", "inactive-color", "urgent-color"), colours):
+                    if colour:
+                        lines.append(f"        {prop} {kdl_string(colour)}")
+                lines.append("    }")
+        if (rule["ruleShadowOn"] is not None or rule["ruleShadowSoftness"] > 0 or rule["ruleShadowSpread"] > 0
+                or rule["ruleShadowOffsetY"] > 0 or rule["ruleShadowDrawBehind"]
+                or rule["ruleShadowColor"] or rule["ruleShadowInactiveColor"]):
+            lines.append("    shadow {")
+            if rule["ruleShadowOn"] is not None:
+                lines.append(f"        {'on' if rule['ruleShadowOn'] else 'off'}")
+            if rule["ruleShadowSoftness"] > 0:
+                lines.append(f"        softness {rule['ruleShadowSoftness']}")
+            if rule["ruleShadowSpread"] > 0:
+                lines.append(f"        spread {rule['ruleShadowSpread']}")
+            if rule["ruleShadowOffsetY"] > 0:
+                lines.append(f"        offset x=0 y={rule['ruleShadowOffsetY']}")
+            if rule["ruleShadowDrawBehind"]:
+                lines.append("        draw-behind-window true")
+            if rule["ruleShadowColor"]:
+                lines.append(f"        color {kdl_string(rule['ruleShadowColor'])}")
+            if rule["ruleShadowInactiveColor"]:
+                lines.append(f"        inactive-color {kdl_string(rule['ruleShadowInactiveColor'])}")
+            lines.append("    }")
+        if rule["tabActiveColor"] or rule["tabInactiveColor"] or rule["tabUrgentColor"]:
+            lines.append("    tab-indicator {")
+            for prop, key in (("active-color", "tabActiveColor"), ("inactive-color", "tabInactiveColor"),
+                              ("urgent-color", "tabUrgentColor")):
+                if rule[key]:
+                    lines.append(f"        {prop} {kdl_string(rule[key])}")
+            lines.append("    }")
+        if (rule["popupOpacity"] > 0 or rule["popupCornerRadius"] > 0 or rule["popupBlur"]
+                or rule["popupBlurXray"] is not None or rule["popupBlurNoise"] > 0 or rule["popupBlurSaturation"] > 0):
+            lines.append("    popups {")
+            if rule["popupOpacity"] > 0:
+                lines.append(f"        opacity {pct_text(rule['popupOpacity'])}")
+            if rule["popupCornerRadius"] > 0:
+                lines.append(f"        geometry-corner-radius {rule['popupCornerRadius']}")
+            if rule["popupBlur"] or rule["popupBlurXray"] is not None or rule["popupBlurNoise"] > 0 or rule["popupBlurSaturation"] > 0:
+                lines.append("        background-effect {")
+                if rule["popupBlur"]:
+                    lines.append("            blur true")
+                if rule["popupBlurXray"] is not None:
+                    lines.append(f"            xray {'true' if rule['popupBlurXray'] else 'false'}")
+                if rule["popupBlurNoise"] > 0:
+                    lines.append(f"            noise {pct_text(rule['popupBlurNoise'])}")
+                if rule["popupBlurSaturation"] > 0:
+                    lines.append(f"            saturation {pct_text(rule['popupBlurSaturation'])}")
+                lines.append("        }")
+            lines.append("    }")
         if rule["floatingAnchor"]:
             lines.append(f"    default-floating-position x={rule['floatingX']} y={rule['floatingY']} "
                          f"relative-to=\"{rule['floatingAnchor']}\"")
