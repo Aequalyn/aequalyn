@@ -20,7 +20,19 @@ DEFAULTS = {
     "blurEnabled": True, "blurPasses": 3, "blurOffset": 3.0,
     "blurNoise": 0.02, "blurSaturation": 1.5,
     "shadowEnabled": False, "shadowSoftness": 30, "shadowSpread": 5, "shadowOffset": 5,
+    "shadowDrawBehind": False, "shadowColor": "#00000070", "shadowInactiveColor": "",
     "animationsEnabled": True,
+    # Only written to look.kdl when a person changes them (presence-checked
+    # in aequalyn-niri-apply), so the defaults here are for reading back.
+    "blurXray": True,
+    "animationSlowdown": 1.0,
+    "windowOpenDuration": 150, "windowOpenCurve": "ease-out-expo",
+    "windowCloseDuration": 150, "windowCloseCurve": "ease-out-quad",
+    "movementDamping": 1.0, "movementStiffness": 800,
+    "strutLeft": 0, "strutRight": 0, "strutTop": 0, "strutBottom": 0,
+    "tabIndicatorOn": True, "tabHideSingle": False,
+    "tabIndicatorWidth": 4, "tabIndicatorPosition": "right",
+    "insertHintOn": True, "insertHintColor": "#ffc87f80",
 }
 
 
