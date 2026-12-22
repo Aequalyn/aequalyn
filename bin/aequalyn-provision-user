@@ -9,12 +9,39 @@ for _aequalyn_arg in "$@"; do
     esac
 done
 
-# aequalyn:summary=Link Aequalyn shell agent skills into each agent harness's skill dirs
+# aequalyn:summary=Link Aequalyn agent skills (shell + core) into each agent harness's skill dirs
 set -euo pipefail
 
 # Create the agent skill folders up front so they exist in the user's home even
 # when no skill source is available yet.
 mkdir -p ~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.gemini/config/skills ~/.hermes/skills
+
+# Also provision the core repo's SKILL.md as the `aequalyn` skill: link the
+# resolved core tree itself (its root holds SKILL.md), never a copied snapshot,
+# so the provisioned skill can never drift from the checkout/install it came from.
+link_core_skill() {
+  local cand
+  for cand in "${AEQUALYN_PATH:-}" "/usr/share/aequalyn" "$HOME/Projects/aequalyn" "/opt/aequalyn"; do
+    [[ -n "$cand" && -f "$cand/SKILL.md" ]] || continue
+    ln -sfn "$cand" ~/.agents/skills/aequalyn
+    ln -sfn "$cand" ~/.claude/skills/aequalyn
+    ln -sfn "$cand" ~/.codex/skills/aequalyn
+    ln -sfn "$cand" ~/.pi/agent/skills/aequalyn
+    ln -sfn "$cand" ~/.gemini/config/skills/aequalyn
+    ln -sfn "$cand" ~/.hermes/skills/aequalyn
+    if [[ -d ~/.hermes/profiles ]]; then
+      for profile in ~/.hermes/profiles/*/; do
+        [[ -d $profile ]] || continue
+        mkdir -p "$profile/skills"
+        ln -sfn "$cand" "$profile/skills/aequalyn"
+      done
+    fi
+    echo "Provisioned Aequalyn core skill from $cand"
+    return 0
+  done
+  return 0
+}
+link_core_skill
 
 # Locate the skills directory. Honour an explicit override, then the installed
 # tree, then a few well-known dev/clone locations.
@@ -24,7 +51,7 @@ candidates=()
 [[ -n "${AEQUALYN_SHELL_DIR:-}" ]] && candidates+=("$AEQUALYN_SHELL_DIR" "$AEQUALYN_SHELL_DIR/default")
 [[ -n "${AEQUALYN_PATH:-}" ]] && candidates+=("$AEQUALYN_PATH/shell" "$AEQUALYN_PATH/shell/default" "$AEQUALYN_PATH")
 candidates+=("/usr/share/aequalyn/shell" "/usr/share/aequalyn/shell/default")
-candidates+=("/home/mihai/Projects/aequalyn-shell" "/opt/aequalyn/shell")
+candidates+=("$HOME/Projects/aequalyn-shell" "/opt/aequalyn/shell")
 
 for base in "${candidates[@]}"; do
   [[ -z "$base" ]] && continue
@@ -38,7 +65,7 @@ done
 
 if [[ -z "$SKILLS_DIR" ]]; then
   # Last resort: search a couple of common dev locations directly.
-  for cand in /home/mihai/Projects/aequalyn-shell /opt/aequalyn/shell; do
+  for cand in "$HOME/Projects/aequalyn-shell" /opt/aequalyn/shell; do
     if [[ -d "$cand/default/agents/skills" ]]; then
       SKILLS_DIR="$cand/default/agents/skills"
       break
