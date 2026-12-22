@@ -194,6 +194,9 @@ elif anim_set:
             lines += [f"    {name} {{", f"        {spring}", "    }"]
     lines.append("}")
 
+if niri.get("overviewHotCorner") is False:
+    lines += ["", "gestures {", "    hot-corners {", "        off", "    }", "}"]
+
 lines += ["", "window-rule {", f"    geometry-corner-radius {rounding}",
           "    clip-to-geometry true", "    draw-border-with-background false", "    tiled-state true"]
 if blur_on:
@@ -235,7 +238,8 @@ kb_layout = "".join(c for c in str(niri.get("kbLayout") or "") if c.isalnum() or
 kb_options = str(niri.get("kbOptions") or "").replace('"', "").replace("\\", "")
 repeat_delay = num("keyboardRepeatDelay", None, 0, 0, 10000)
 repeat_rate = num("keyboardRepeatRate", None, 0, 0, 1000)
-if kb_layout or kb_options or repeat_delay > 0 or repeat_rate > 0 or boolean("numlock", None, False):
+kb_track_layout = _choice("kbTrackLayout", ("global", "window"))
+if kb_layout or kb_options or repeat_delay > 0 or repeat_rate > 0 or boolean("numlock", None, False) or kb_track_layout:
     input_lines.append("    keyboard {")
     if kb_layout or kb_options:
         input_lines.append("        xkb {")
@@ -248,6 +252,8 @@ if kb_layout or kb_options or repeat_delay > 0 or repeat_rate > 0 or boolean("nu
         input_lines.append(f"        repeat-delay {repeat_delay}")
     if repeat_rate > 0:
         input_lines.append(f"        repeat-rate {repeat_rate}")
+    if kb_track_layout:
+        input_lines.append(f'        track-layout "{kb_track_layout}"')
     if boolean("numlock", None, False):
         input_lines.append("        numlock")
     input_lines.append("    }")
@@ -257,8 +263,12 @@ if tap_to_click:
     input_lines.append("        tap")
 if boolean("touchpadDwt", None, False):
     input_lines.append("        dwt")
+if boolean("touchpadDwtp", None, False):
+    input_lines.append("        dwtp")
 if niri.get("touchpadDrag") is False:
     input_lines.append("        drag false")
+if boolean("touchpadDragLock", None, False):
+    input_lines.append("        drag-lock")
 if natural_scroll:
     input_lines.append("        natural-scroll")
 touchpad_profile = _choice("touchpadAccelProfile", ("flat",))
@@ -273,6 +283,17 @@ if touchpad_scroll:
     input_lines.append(f'        scroll-method "{touchpad_scroll}"')
 if boolean("touchpadDisabledExternal", None, False):
     input_lines.append("        disabled-on-external-mouse")
+touchpad_scroll_factor = num("touchpadScrollFactor", None, 1, 0.1, 10)
+if touchpad_scroll_factor != 1:
+    input_lines.append(f"        scroll-factor {touchpad_scroll_factor}")
+touchpad_tap_map = _choice("touchpadTapButtonMap",
+                           ("left-right-middle", "left-middle-right"))
+if touchpad_tap_map:
+    input_lines.append(f'        tap-button-map "{touchpad_tap_map}"')
+if boolean("touchpadLeftHanded", None, False):
+    input_lines.append("        left-handed")
+if boolean("touchpadMiddleEmulation", None, False):
+    input_lines.append("        middle-emulation")
 # A clickpad reports one physical button; button areas make a right-click
 # depend on pressing the far corner, clickfinger maps the finger count.
 input_lines.append('        click-method "clickfinger"' if clickfinger
@@ -291,6 +312,12 @@ mouse_scroll = _choice("mouseScrollMethod",
                        ("two-finger", "edge", "on-button-down", "no-scroll"))
 if mouse_scroll:
     mouse_lines.append(f'        scroll-method "{mouse_scroll}"')
+if boolean("mouseScrollButtonLock", None, False):
+    mouse_lines.append("        scroll-button-lock")
+if boolean("mouseLeftHanded", None, False):
+    mouse_lines.append("        left-handed")
+if boolean("mouseMiddleEmulation", None, False):
+    mouse_lines.append("        middle-emulation")
 if mouse_lines:
     input_lines += ["    mouse {"] + mouse_lines + ["    }"]
 
@@ -298,6 +325,8 @@ if boolean("warpMouseToFocus", None, False):
     input_lines.append("    warp-mouse-to-focus")
 if boolean("focusFollowsMouse", None, False):
     input_lines.append("    focus-follows-mouse")
+if boolean("workspaceAutoBackAndForth", None, False):
+    input_lines.append("    workspace-auto-back-and-forth")
 input_lines += ["}", ""]
 
 OUT.parent.mkdir(parents=True, exist_ok=True)

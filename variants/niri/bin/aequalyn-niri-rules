@@ -6,7 +6,9 @@ The rules live in ~/.config/aequalyn/settings.json under niri.windowRules
 ~/.config/niri/aequalyn/window-rules.kdl, which aequalyn.kdl includes
 after its built-in rules -- so a person's rules are processed last and
 win. Matchers are regular expressions, exactly as niri takes them; a
-rule needs an app id, a title, or both (both together must match).
+rule needs something to match on (app id, title, an exclusion, or a
+floating/active choice). Percent fields are 0..100, with 0 meaning
+"not set" (the page shows that as Default).
 
 Usage:
   aequalyn-niri-rules list          rules as JSON (defaults filled in)
@@ -23,7 +25,16 @@ SETTINGS = CONF / "aequalyn/settings.json"
 OUT = CONF / "niri/aequalyn/window-rules.kdl"
 
 BOOL_FIELDS = ("floating", "maximized", "maximizedToEdges", "fullscreen", "focused")
-PCT_FIELDS = ("width", "height", "opacity")
+# Tri-state fields that are not opening properties: border drawing, the
+# blur's xray, and the floating/active matchers.
+TRI_FIELDS = ("drawBorderWithBackground", "blurXray", "floatingOnly", "activeOnly")
+# name -> clamp maximum (all are stored as percentages of the niri value,
+# except the min/max sizes and corner radius, which are pixels)
+PCT_FIELDS = {"width": 100, "height": 100, "opacity": 100, "scrollFactor": 400,
+              "blurNoise": 100, "blurSaturation": 1000,
+              "minWidth": 5000, "maxWidth": 5000, "minHeight": 5000, "maxHeight": 5000,
+              "cornerRadius": 64}
+ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right", "top", "bottom", "left", "right")
 
 
 def load(path, default):
@@ -34,9 +45,11 @@ def load(path, default):
 
 
 def blank():
-    rule = {"appId": "", "title": "", "display": "", "workspace": "", "output": "",
-            "blur": False, "blockOut": False}
-    for f in BOOL_FIELDS:
+    rule = {"appId": "", "title": "", "excludeAppId": "", "excludeTitle": "",
+            "display": "", "workspace": "", "output": "", "floatingAnchor": "",
+            "blur": False, "blockOut": False, "variableRefreshRate": False,
+            "floatingX": 32, "floatingY": 32}
+    for f in BOOL_FIELDS + TRI_FIELDS:
         rule[f] = None
     for f in PCT_FIELDS:
         rule[f] = 0
@@ -55,21 +68,32 @@ def clean_rule(raw, require_match=True, where="rule"):
     rule = blank()
     rule["appId"] = clean_text(raw.get("appId"))
     rule["title"] = clean_text(raw.get("title"))
+    rule["excludeAppId"] = clean_text(raw.get("excludeAppId"))
+    rule["excludeTitle"] = clean_text(raw.get("excludeTitle"))
     rule["workspace"] = clean_text(raw.get("workspace"), 100)
     rule["output"] = clean_text(raw.get("output"), 100)
     display = str(raw.get("display") or "")
     rule["display"] = display if display in ("normal", "tabbed") else ""
-    for f in BOOL_FIELDS:
+    anchor = str(raw.get("floatingAnchor") or "")
+    rule["floatingAnchor"] = anchor if anchor in ANCHORS else ""
+    for f in BOOL_FIELDS + TRI_FIELDS:
         v = raw.get(f)
         rule[f] = v if isinstance(v, bool) else None
-    for f in PCT_FIELDS:
+    for f, hi in PCT_FIELDS.items():
         v = raw.get(f)
         rule[f] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
-        rule[f] = max(0, min(100, rule[f]))
+        rule[f] = max(0, min(hi, rule[f]))
+    for f in ("floatingX", "floatingY"):
+        v = raw.get(f)
+        rule[f] = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 32
+        rule[f] = max(-2000, min(4000, rule[f]))
     rule["blur"] = raw.get("blur") is True
     rule["blockOut"] = raw.get("blockOut") is True
-    if require_match and not rule["appId"] and not rule["title"]:
-        raise ValueError(f"{where}: needs an app id or a title")
+    rule["variableRefreshRate"] = raw.get("variableRefreshRate") is True
+    if require_match and not (rule["appId"] or rule["title"] or rule["excludeAppId"]
+                              or rule["excludeTitle"] or rule["floatingOnly"] is not None
+                              or rule["activeOnly"] is not None):
+        raise ValueError(f"{where}: needs something to match on")
     return rule
 
 
@@ -105,8 +129,19 @@ def render(rules):
             match.append(f"app-id={kdl_string(rule['appId'])}")
         if rule["title"]:
             match.append(f"title={kdl_string(rule['title'])}")
+        if rule["floatingOnly"] is not None:
+            match.append(f"is-floating={'true' if rule['floatingOnly'] else 'false'}")
+        if rule["activeOnly"] is not None:
+            match.append(f"is-active={'true' if rule['activeOnly'] else 'false'}")
         if match:
             lines.append("    match " + " ".join(match))
+        exclude = []
+        if rule["excludeAppId"]:
+            exclude.append(f"app-id={kdl_string(rule['excludeAppId'])}")
+        if rule["excludeTitle"]:
+            exclude.append(f"title={kdl_string(rule['excludeTitle'])}")
+        if exclude:
+            lines.append("    exclude " + " ".join(exclude))
         for field, prop in (("floating", "open-floating"), ("maximized", "open-maximized"),
                             ("maximizedToEdges", "open-maximized-to-edges"),
                             ("fullscreen", "open-fullscreen"), ("focused", "open-focused")):
@@ -124,8 +159,33 @@ def render(rules):
             lines.append(f"    default-window-height {{ proportion {pct_text(rule['height'])}; }}")
         if rule["opacity"] > 0:
             lines.append(f"    opacity {pct_text(rule['opacity'])}")
-        if rule["blur"]:
-            lines += ["    background-effect {", "        blur true", "    }"]
+        if rule["cornerRadius"] > 0:
+            lines.append(f"    geometry-corner-radius {rule['cornerRadius']}")
+        if rule["scrollFactor"] > 0:
+            lines.append(f"    scroll-factor {pct_text(rule['scrollFactor'])}")
+        for f, prop in (("minWidth", "min-width"), ("maxWidth", "max-width"),
+                        ("minHeight", "min-height"), ("maxHeight", "max-height")):
+            if rule[f] > 0:
+                lines.append(f"    {prop} {rule[f]}")
+        if rule["drawBorderWithBackground"] is not None:
+            lines.append("    draw-border-with-background "
+                         + ("true" if rule["drawBorderWithBackground"] else "false"))
+        if rule["variableRefreshRate"]:
+            lines.append("    variable-refresh-rate true")
+        if rule["floatingAnchor"]:
+            lines.append(f"    default-floating-position x={rule['floatingX']} y={rule['floatingY']} "
+                         f"relative-to=\"{rule['floatingAnchor']}\"")
+        if rule["blur"] or rule["blurXray"] is not None or rule["blurNoise"] > 0 or rule["blurSaturation"] > 0:
+            lines.append("    background-effect {")
+            if rule["blur"]:
+                lines.append("        blur true")
+            if rule["blurXray"] is not None:
+                lines.append(f"        xray {'true' if rule['blurXray'] else 'false'}")
+            if rule["blurNoise"] > 0:
+                lines.append(f"        noise {pct_text(rule['blurNoise'])}")
+            if rule["blurSaturation"] > 0:
+                lines.append(f"        saturation {pct_text(rule['blurSaturation'])}")
+            lines.append("    }")
         if rule["blockOut"]:
             lines.append('    block-out-from "screencast"')
         lines.append("}")
