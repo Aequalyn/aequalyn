@@ -10,6 +10,12 @@ the tool waiting forever. The whole console output is printed at the end.
 
 Run as root, by aequalyn-snapshot-manager gate-restore.
 """
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import fcntl
 import os
 import pty

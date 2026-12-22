@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # Export Aequalyn settings, pinned apps, Hyprland settings, and installed packages
 # (Arch/native + AUR/foreign) into a single JSON file for backup/import.
 set -euo pipefail

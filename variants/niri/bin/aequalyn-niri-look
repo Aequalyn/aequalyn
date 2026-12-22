@@ -5,6 +5,12 @@ Everything is stored in ~/.config/aequalyn/settings.json under "niri" and
 applied immediately, so the Window look page can change only options niri
 really has.
 """
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import json
 import os
 import subprocess

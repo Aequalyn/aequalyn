@@ -1,4 +1,14 @@
 #!/bin/bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-lock-face -- face unlock (Glance) on the hyprlock lock screens.
 #
 #   aequalyn-lock-face bind      Space looks for the face while hyprlock is up

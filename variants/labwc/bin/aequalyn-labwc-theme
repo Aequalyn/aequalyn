@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 """aequalyn-labwc-theme -- write labwc themerc-override from an Aequalyn palette."""
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import json, os, subprocess, sys
 from pathlib import Path
 

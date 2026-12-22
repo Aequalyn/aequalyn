@@ -15,6 +15,12 @@ Usage:
     aequalyn-labwc-workspace next   # switch to the next workspace
     aequalyn-labwc-workspace prev   # switch to the previous workspace
 """
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import fcntl
 import json
 import os

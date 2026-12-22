@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-temperature -- CPU temperature for the Aequalyn bar, no external tools.
 # Reads the kernel thermal zones directly (millidegrees Celsius) and reports the
 # hottest one, falling back to `sensors` if sysfs is unavailable.

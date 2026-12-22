@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-qt-screen-fix -- rebuild the patched Qt Wayland client used by the
 # shell. Qt 6.12 can segfault in QWaylandWindow::handleScreensChanged() when niri
 # reconfigures an output (theme and wallpaper changes rewrite an included KDL

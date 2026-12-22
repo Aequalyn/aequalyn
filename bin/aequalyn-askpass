@@ -1,4 +1,14 @@
 #!/bin/sh
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # GUI password prompt for sudo, used by the Aequalyn store.
 # Says WHO is asking: the title names the program at the other end of the
 # call chain, so a password prompt can never look like "the system" asking

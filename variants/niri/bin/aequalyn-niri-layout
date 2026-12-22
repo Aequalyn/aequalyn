@@ -6,6 +6,12 @@ widths, stacked windows and tabbed columns. This keeps the same catalogue the
 Hyprland layouts use, stores the choice per workspace in settings.json, and
 applies it live with niri's window/column actions. Scrolling is the default.
 """
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import json
 import os
 import subprocess

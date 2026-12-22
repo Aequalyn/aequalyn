@@ -7,6 +7,12 @@ or falls back to wallpaper-theme/preset palette JSON) and writes
 extension (nautilus-python) in running Nautilus windows.
 """
 
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import json
 import os
 import sys

@@ -11,6 +11,12 @@
 An output is {name, selectedMode "1920x1080@60.000Hz", x, y, scale, transform 0-7,
 disabled}. Screens not in the list keep what outputs.kdl says of them.
 """
+import sys as _aequalyn_sys
+
+if any(_a in ("-h", "--help") for _a in _aequalyn_sys.argv[1:]):
+    print(__doc__ or "Usage: see the header of this script.")
+    _aequalyn_sys.exit(0)
+
 import json, os, re, subprocess, sys
 
 CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "niri")

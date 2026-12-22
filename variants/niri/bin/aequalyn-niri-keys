@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-niri-keys -- write the Aequalyn keybinds as a niri KDL include.
 # The action contract is identical to the Hyprland variant: `qs ipc call ...`
 # and the aequalyn-* helpers are the same commands on both runners.

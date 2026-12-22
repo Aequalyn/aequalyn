@@ -1,4 +1,14 @@
 #!/bin/bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-lock-wake -- undo what the lock did to the display.
 # Called by the Quickshell lock service on successful authentication.
 set -u

@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+for _aequalyn_arg in "$@"; do
+    case "$_aequalyn_arg" in
+        -h|--help)
+            echo "Usage: $0 [options] - see the header of $0"
+            awk 'NR == 1 {next} /^#/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
+            exit 0
+            ;;
+    esac
+done
+
 # aequalyn-labwc-cursor -- the pointer theme and size on labwc, for the shell's cursor
 # settings (Plume).
 #

@@ -23,7 +23,9 @@ SNAPPER_CONFIG_FILE="/etc/snapper/configs/$SNAPPER_CONFIG"
 
 json_error() { jq -cn --arg e "$1" '{ok: false, error: $e}'; }
 usage() {
-    cat >&2 <<'EOF'
+    local target=/dev/stderr code=2
+    if (($#)); then target=/dev/stdout; code=$1; fi
+    cat >"$target" <<'EOF'
 usage: aequalyn-snapshot-manager <command>
 
   status                which snapshot this session booted from, if any
@@ -32,7 +34,7 @@ usage: aequalyn-snapshot-manager <command>
   delete ID [ID...]     delete snapshots
   restore               restore the snapshot this session booted from
 EOF
-    exit 2
+    exit "$code"
 }
 
 # The snapshot this session was booted from, from the kernel command line
@@ -347,6 +349,7 @@ gate-list) shift && cmd_gate_list "$@" ;;
 gate-create) shift && cmd_gate_create "$@" ;;
 gate-delete) shift && cmd_gate_delete "$@" ;;
 gate-restore) shift && cmd_gate_restore "$@" ;;
--h | --help | help | "") usage ;;
+-h | --help | help) usage 0 ;;
+"") usage ;;
 *) usage ;;
 esac

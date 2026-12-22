@@ -60,7 +60,16 @@ static const struct libinput_interface interface = {
 };
 
 int main(int argc, char **argv) {
-    (void)argc; (void)argv;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+            puts("usage: aequalyn-gestures [--help]\n"
+                 "A daemon with no options: a horizontal 3-finger swipe calls\n"
+                 "aequalyn-labwc-workspace next|prev. AEQUALYN_GESTURES_INVERT=1 swaps\n"
+                 "the direction, AEQUALYN_GESTURES_DEBUG=1 logs swipes. Requires read\n"
+                 "access to /dev/input (the `input` group) via libinput/libudev.");
+            return 0;
+        }
+    }
 
     invert = getenv("AEQUALYN_GESTURES_INVERT") != NULL;
     debug = getenv("AEQUALYN_GESTURES_DEBUG") != NULL;

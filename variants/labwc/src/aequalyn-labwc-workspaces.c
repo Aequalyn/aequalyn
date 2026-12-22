@@ -201,6 +201,13 @@ static struct ws *find_workspace(const char *target) {
 }
 
 int main(int argc, char **argv) {
+	if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
+		puts("usage: aequalyn-labwc-workspaces <state|watch|goto N>\n"
+		     "  state    one-shot JSON workspace state (the default)\n"
+		     "  watch    stream one JSON line per compositor change\n"
+		     "  goto N   activate workspace N (1-based index or name)");
+		return 0;
+	}
 	const char *cmd = argc > 1 ? argv[1] : "state";
 
 	wl_list_init(&wss);
