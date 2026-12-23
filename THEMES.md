@@ -38,6 +38,9 @@ shell's theme provider live elsewhere. See `aequalyn-themes` and
 - `~/.config/quickshell/theme.conf` — `theme:<id>` or `wallpaper`.
 - `~/.config/aequalyn/current/theme` — symlink to active theme folder.
 - `~/.config/hypr/aequalyn/colors.lua` — window-border colours.
+- `~/.config/aequalyn/hooks/palette.d/` — your own executables, run after every palette
+  change with the palette as JSON on stdin; `hooks/fonts.d/` runs after a font change.
+  For things only your machine has; a failing hook never stops the theme.
 
 ## Security
 
