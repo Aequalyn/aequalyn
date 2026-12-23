@@ -2,14 +2,75 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.7.0  ·  2026-12-23
+
+44 commits, 2026-12-22 to 2026-12-23.
+
+### Features (23)
+
+- 2026-12-23  shell: feat(panels): let every kind of panel, the bar and the docks draw their border in a custom color
+- 2026-12-23  shell: feat(showcase): follow a custom border color on the showcase cards
+- 2026-12-23  shell: feat(control-center): give the theme, wallpaper, dock and bar previews the theme picker's size
+- 2026-12-23  shell: feat(control-center): grow each page's preview and the theme and login-screen pictures with the window
+- 2026-12-23  shell: feat(control-center): size the Control Center by the screen and let the home preview fill the page
+- 2026-12-23  shell: feat(store): size the Store by the screen and grow its cards and their pictures with it
+- 2026-12-23  market: feat(market): approve plugin pony-yt at 529fe5bb4a8a (#20)
+- 2026-12-22  market: feat(market): approve plugin pony-yt at 11837da1c9b0 (#19)
+- 2026-12-22  market: feat(market): approve plugin pony-yt at c6cb15268298 (#18)
+- 2026-12-22  market: feat(market): approve plugin pony-yt at 149fb23ed7e8 (#17)
+- 2026-12-22  core: feat(scripts): provision the core aequalyn skill without hardcoded paths
+- 2026-12-22  shell: feat(scripts): help intercepts for tools and plugin helpers
+- 2026-12-22  core: feat(scripts): every helper accepts -h/--help
+- 2026-12-22  shell: feat(niri): Layer rules page and window rules v3 controls
+- 2026-12-22  shell: feat(i18n): translate layer rules and window rules v3
+- 2026-12-22  core: feat(niri): layer rules backend and window rules v3
+- 2026-12-22  shell: feat(niri): expose window rules v2 and the remaining input options
+- 2026-12-22  shell: feat(i18n): translate window rules v2 and the new input options
+- 2026-12-22  core: feat(niri): window rules v2 and the remaining input options
+- 2026-12-22  shell: feat(niri): Window rules page, animations and input settings in Control Center
+- 2026-12-22  shell: feat(i18n): Romanian, Dutch, French and Spanish for the new niri settings
+- 2026-12-22  core: feat(niri): window rules backend, blur/animations tuning and the missing input options
+- 2026-12-22  market: feat(market): approve plugin aequalyn-minimap at b97ee8f30015 (#16)
+
+### Bug fixes (8)
+
+- 2026-12-22  shell: fix(niri): own borderOn in the shell and keep the Hyprland section in step
+- 2026-12-22  core: fix(niri): stale Hyprland values no longer override a compositor's own settings
+- 2026-12-22  shell: fix(niri): match the saved column width to its Arranging-windows option
+- 2026-12-22  core: fix(niri): honour the Arranging-windows column width in look.kdl
+- 2026-12-22  shell: fix(glance): install the libcamera fork build the panel's camera needs
+- 2026-12-22  shell: fix(glance): find the lockfile beside the panel, hold the install terminal open, and ask the passphrase in a panel
+- 2026-12-22  installer: fix(installer): keep re-checking connectivity until the install starts
+- 2026-12-22  shell: fix(bar): ask for the Wi-Fi password in a keyboard-focusable panel
+
+### Small changes (13)
+
+- 2026-12-23  shell: docs(customisation): document the custom border color of panels, the bar, the docks and the showcase
+- 2026-12-22  core: docs(skill): improve Aequalyn core development guidance
+- 2026-12-22  core: docs(skill): make the core skill standalone with exact names and recipes
+- 2026-12-22  shell: docs(skill): add troubleshooting runbook and bugfix recipe
+- 2026-12-22  shell: docs(skill): installed-first paths, XDG map, and scope boundary
+- 2026-12-22  shell: docs(skill): fix docfind paths, de-duplicate scripts, flesh out compositor refs
+- 2026-12-22  core: docs(skill): replace the core monolith with a thin router
+- 2026-12-22  shell: docs(skill): split into a router with on-demand references and docfind
+- 2026-12-22  shell: docs(skill): scripts all accept -h/--help
+- 2026-12-22  shell: docs(skill): synchronize the agent skill across all sessions
+- 2026-12-22  pkgs: build(lists): add python-libcamera and libcamera-ipa for glance
+- 2026-12-22  pkgs: build(lists): bake wtype and exfatprogs into installs
+- 2026-12-22  iso: build(iso): ship the FAT/exFAT/NTFS tools in the live image
+
 ## 0.1.6.2  ·  2026-12-22
 
-2 commits, 2026-12-22.
+3 commits, 2026-12-22.
 
 ### Bug fixes (2)
 
 - 2026-12-22  shell: fix(bar): show a boxed plugin's icon in its bar slot while its process starts so a plugin turned on in the Store never leaves an empty space
 - 2026-12-22  shell: fix(bar): free a boxed plugin's bar slot while the plugin is off and bring it back when it is turned on
+
+### Small changes (1)
+
+- 2026-12-22  core: docs(release): publish Aequalyn 0.1.6.2
 
 ## 0.1.6.1  ·  2026-12-22
 
