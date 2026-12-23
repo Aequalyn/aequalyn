@@ -105,7 +105,7 @@ runs pending migrations, and restarts the shell/watchdog. The channel is
 `updateChannel` in settings and defaults to `stable`.
 
 ISO commands (`aequalyn-iso-make`, `aequalyn-iso-test`,
-`aequalyn-iso-build`, and `aequalyn-sign-iso`) belong to `aequalyn-iso`, not
+`aequalyn-iso-build`, `aequalyn-sign-iso` and `aequalyn-iso-publish`) belong to `aequalyn-iso`, not
 this repository.
 
 ### Adding a migration

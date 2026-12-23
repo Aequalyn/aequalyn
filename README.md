@@ -219,7 +219,10 @@ scripts/version.py publish      # the next version from the commits since the la
 
 ## Build the ISO
 
-See [aequalyn-iso](https://github.com/Aequalyn/aequalyn-iso):
+Only want to install it? [Download the newest ISO](https://aequalyn.com/iso/latest), one file;
+every release is also on [GitHub](https://github.com/Aequalyn/aequalyn-iso/releases), in parts.
+
+To build your own, see [aequalyn-iso](https://github.com/Aequalyn/aequalyn-iso):
 
 ```sh
 sudo ./bin/aequalyn-iso-make        # uses sibling checkouts of the other repos

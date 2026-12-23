@@ -73,6 +73,10 @@ it one, when stable needs it (a fix that cannot wait for the next release line, 
 That marks the published version `released/v0.1.2.0` beside its tag in this repository; it
 refuses a version that is not tagged yet, and has nothing to do for an `A.B.0.0`.
 
+Its ISO is built from the tagged repositories and put on GitHub by `aequalyn-iso`'s
+`bin/aequalyn-iso-publish`, one release per version. aequalyn.com takes the newest from there
+and offers it as one file, <https://aequalyn.com/iso/latest>; GitHub keeps them all.
+
 ## Channels
 
 `aequalyn-update` gets one of two channels, `updateChannel` in your settings.json (System →

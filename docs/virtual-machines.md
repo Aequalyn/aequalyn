@@ -1,8 +1,8 @@
 # Virtual machines
 
 Aequalyn runs in a virtual machine as well as on a PC, so you can try the live session or a
-full install without touching your own disks. Start from the ISO (see the download page for
-putting its parts back together), then create the machine in GNOME Boxes, Oracle VirtualBox
+full install without touching your own disks. Start from the ISO
+([one file, the newest release](https://aequalyn.com/iso/latest)), then create the machine in GNOME Boxes, Oracle VirtualBox
 or VMware Workstation.
 
 > **For testing, not for daily use.** While we offer VM support for testing purposes, we don't
