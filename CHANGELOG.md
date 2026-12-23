@@ -2,9 +2,25 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.13.0  ·  2026-12-23
+
+6 commits, 2026-12-23.
+
+### Features (5)
+
+- 2026-12-23  shell: feat(i18n): translate the remaining settings, look and Store texts into every language and keep long labels clear of their buttons
+- 2026-12-23  shell: feat(control-center): bring the bar, dock, panels, theme, wallpaper and shortcut settings to the same roomy layout, with long explanations beside their title
+- 2026-12-23  shell: feat(store): lay the Store's forms and plugin settings out like the Control Center, with its cards as they were
+- 2026-12-23  shell: feat(control-center): show the clipboard, window switcher, cursor, media and Showcase settings in the same roomy layout, a section for each heading
+- 2026-12-23  shell: feat(control-center): lay every page out with its topic on the left and roomy, readable settings beside it, with previews as they were
+
+### Small changes (1)
+
+- 2026-12-23  shell: docs(plugins): describe the roomy settings layout and check that the Store shares it
+
 ## 0.1.12.0  ·  2026-12-23
 
-3 commits, 2026-12-23.
+4 commits, 2026-12-23.
 
 ### Features (2)
 
@@ -14,6 +30,10 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 ### Bug fixes (1)
 
 - 2026-12-23  shell: fix(panels): keep corner ornaments on the shape when its ends lean in, instead of floating beside it or being cut off
+
+### Small changes (1)
+
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.12.0
 
 ## 0.1.11.0  ·  2026-12-23
 
