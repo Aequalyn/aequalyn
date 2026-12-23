@@ -2,9 +2,17 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.10.0  ·  2026-12-23
+
+1 commit, 2026-12-23.
+
+### Features (1)
+
+- 2026-12-23  shell: feat(kit): let a split plugin's display half wear the bar's panel look through KitPanelBody
+
 ## 0.1.9.0  ·  2026-12-23
 
-7 commits, 2026-12-23.
+8 commits, 2026-12-23.
 
 ### Features (4)
 
@@ -17,8 +25,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-23  shell: fix(console): count a dock that doesn't say so as following the bar, as the docks do, and line the look editor up on its page
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.9.0
 - 2026-12-23  shell: docs(console): describe the Gaming console page and what the console follows
 - 2026-12-23  core: docs(gaming): tell how the console follows the desktop's look
 
