@@ -290,6 +290,10 @@ shell showing only the console and what it opens (control center, Store, themes)
 - **Launchers**: Heroic, Lutris, Bottles, an emulator and the rest open from the Launchers tab
   as a window on their slot. Closing one (X in Playing, or its window when it would stay in
   the tray) ends it with all it started and frees the slot.
+- **Your look**: the console wears what you choose in Control Center → Look → Gaming console,
+  from any desktop: the look of the panels, the bar, the first dock or its own, and the colors
+  of the theme, the bar, the dock or your own, with the covers, text size and wallpaper. Its
+  Settings tab goes through the looks and colors with a controller.
 - **Controller, or keyboard and mouse**: the console shows the buttons of what you use and
   switches as soon as you pick up the other; the pointer hides until the mouse moves.
 
