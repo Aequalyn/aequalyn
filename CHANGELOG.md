@@ -2,17 +2,38 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.9.0  ·  2026-12-23
+
+7 commits, 2026-12-23.
+
+### Features (4)
+
+- 2026-12-23  shell: feat(control-center): add a Gaming console page for what the console follows, its colors, covers, text size and wallpaper
+- 2026-12-23  shell: feat(console): go through the console's looks and colors from its own settings with a controller
+- 2026-12-23  shell: feat(console): wear the look and colors of the panels, the bar, the dock or the theme on the gaming console
+- 2026-12-23  shell: feat(settings): keep what the gaming console's look and colors follow, in every desktop's settings
+
+### Bug fixes (1)
+
+- 2026-12-23  shell: fix(console): count a dock that doesn't say so as following the bar, as the docks do, and line the look editor up on its page
+
+### Small changes (2)
+
+- 2026-12-23  shell: docs(console): describe the Gaming console page and what the console follows
+- 2026-12-23  core: docs(gaming): tell how the console follows the desktop's look
+
 ## 0.1.8.0  ·  2026-12-23
 
-3 commits, 2026-12-23.
+4 commits, 2026-12-23.
 
 ### Features (2)
 
 - 2026-12-23  shell: feat(keybinds): draw the keys that live elsewhere as rows with key chips, like the keys above them
 - 2026-12-23  core: feat(theme): run the user's own hooks from ~/.config/aequalyn/hooks after a palette or font change
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.8.0
 - 2026-12-23  core: docs(themes): document the user's palette and font hooks
 
 ## 0.1.7.0  ·  2026-12-23
