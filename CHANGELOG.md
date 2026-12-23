@@ -4,7 +4,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.13.0  ·  2026-12-23
 
-6 commits, 2026-12-23.
+8 commits, 2026-12-23.
 
 ### Features (5)
 
@@ -14,8 +14,13 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-23  shell: feat(control-center): show the clipboard, window switcher, cursor, media and Showcase settings in the same roomy layout, a section for each heading
 - 2026-12-23  shell: feat(control-center): lay every page out with its topic on the left and roomy, readable settings beside it, with previews as they were
 
-### Small changes (1)
+### Bug fixes (1)
 
+- 2026-12-23  shell: fix(updates): keep the compositor's blur from showing around the shaped edges of the install and update terminal in every session
+
+### Small changes (2)
+
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.13.0
 - 2026-12-23  shell: docs(plugins): describe the roomy settings layout and check that the Store shares it
 
 ## 0.1.12.0  ·  2026-12-23
