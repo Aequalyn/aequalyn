@@ -4,19 +4,21 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.14.0  ·  2026-12-23
 
-6 commits, 2026-12-23.
+8 commits, 2026-12-23.
 
 ### Features (2)
 
 - 2026-12-23  iso: feat(iso): add aequalyn-iso-publish, one GitHub release per version with an upload that can go on, and write the version into the ISO
 - 2026-12-23  site: feat(iso): offer the newest released ISO as one file at /iso/latest, joined, checked and sent to the host by a workflow
 
-### Bug fixes (1)
+### Bug fixes (2)
 
+- 2026-12-23  site: fix(iso): read the host's copy back in a few large, paced ranges and wait out a refusal, as the web server blocked a hundred quick requests
 - 2026-12-23  site: fix(site): lead the footer's Get the ISO to the download page instead of the build one
 
-### Small changes (3)
+### Small changes (4)
 
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.14.0
 - 2026-12-23  iso: docs(iso): describe releasing an ISO, on GitHub in parts and on aequalyn.com as one file
 - 2026-12-23  site: docs(iso): put the one-file download first on the site, in five languages, and explain how the ISO reaches the host
 - 2026-12-23  core: docs: link the one-file ISO download and say how a release's ISO is published
