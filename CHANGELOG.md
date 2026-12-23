@@ -2,9 +2,22 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.8.0  ·  2026-12-23
+
+3 commits, 2026-12-23.
+
+### Features (2)
+
+- 2026-12-23  shell: feat(keybinds): draw the keys that live elsewhere as rows with key chips, like the keys above them
+- 2026-12-23  core: feat(theme): run the user's own hooks from ~/.config/aequalyn/hooks after a palette or font change
+
+### Small changes (1)
+
+- 2026-12-23  core: docs(themes): document the user's palette and font hooks
+
 ## 0.1.7.0  ·  2026-12-23
 
-44 commits, 2026-12-22 to 2026-12-23.
+45 commits, 2026-12-22 to 2026-12-23.
 
 ### Features (23)
 
@@ -43,8 +56,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-22  installer: fix(installer): keep re-checking connectivity until the install starts
 - 2026-12-22  shell: fix(bar): ask for the Wi-Fi password in a keyboard-focusable panel
 
-### Small changes (13)
+### Small changes (14)
 
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.7.0
 - 2026-12-23  shell: docs(customisation): document the custom border color of panels, the bar, the docks and the showcase
 - 2026-12-22  core: docs(skill): improve Aequalyn core development guidance
 - 2026-12-22  core: docs(skill): make the core skill standalone with exact names and recipes
