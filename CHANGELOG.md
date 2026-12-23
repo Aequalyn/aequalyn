@@ -2,13 +2,25 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.1.10.1  ·  2026-12-23
+## 0.1.11.0  ·  2026-12-23
 
 1 commit, 2026-12-23.
+
+### Features (1)
+
+- 2026-12-23  shell: feat(panels): let the updates and installs window follow the panels' look, with a look of its own or its plain frame by choice
+
+## 0.1.10.1  ·  2026-12-23
+
+2 commits, 2026-12-23.
 
 ### Bug fixes (1)
 
 - 2026-12-23  shell: fix(console): list ConsoleWear in the console's qmldir so the gaming session loads again, and test every plugin's qmldir for a missing type
+
+### Small changes (1)
+
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.10.1
 
 ## 0.1.10.0  ·  2026-12-23
 
