@@ -304,4 +304,10 @@ done
   if command -v hyprctl >/dev/null 2>&1 && [[ "$(hyprctl plugin list 2>/dev/null)" == *hyprbars* ]]; then
     hyprctl reload >/dev/null 2>&1 || true
   fi
+
+  # The user's own hooks: every executable in ~/.config/aequalyn/hooks/fonts.d runs once
+  # the fonts are written, for things only this machine has.
+  for hook in "$CONF_DIR"/aequalyn/hooks/fonts.d/*; do
+    [[ -f "$hook" && -x "$hook" ]] && timeout 30 "$hook" >/dev/null 2>&1 || true
+  done
 ) 9>&- </dev/null >/dev/null 2>&1 &
