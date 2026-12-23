@@ -2,13 +2,30 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.12.0  ·  2026-12-23
+
+3 commits, 2026-12-23.
+
+### Features (2)
+
+- 2026-12-23  shell: feat(console): show every shape, surface, fill, line and ornament of the bar and the docks on the console's cards, picked with the controller or in the Control Center
+- 2026-12-23  shell: feat(console): let the game, launcher and app tiles and the app picker wear the whole look, with covers cut to its shape
+
+### Bug fixes (1)
+
+- 2026-12-23  shell: fix(panels): keep corner ornaments on the shape when its ends lean in, instead of floating beside it or being cut off
+
 ## 0.1.11.0  ·  2026-12-23
 
-1 commit, 2026-12-23.
+2 commits, 2026-12-23.
 
 ### Features (1)
 
 - 2026-12-23  shell: feat(panels): let the updates and installs window follow the panels' look, with a look of its own or its plain frame by choice
+
+### Small changes (1)
+
+- 2026-12-23  core: docs(release): publish Aequalyn 0.1.11.0
 
 ## 0.1.10.1  ·  2026-12-23
 
