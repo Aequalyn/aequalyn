@@ -2,13 +2,30 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.14.2  ·  2026-12-24
+
+3 commits, 2026-12-24.
+
+### Bug fixes (2)
+
+- 2026-12-24  shell: fix(bar): keep clicks made beside an open widget panel from reaching its buttons on Hyprland
+- 2026-12-24  shell: fix(panels): keep clicks made beside the Clipscape and Showcase panels from reaching their buttons on Hyprland
+
+### Small changes (1)
+
+- 2026-12-24  shell: test(bar): check that no bar panel takes the clicks made outside it
+
 ## 0.1.14.1  ·  2026-12-24
 
-1 commit, 2026-12-24.
+2 commits, 2026-12-24.
 
 ### Bug fixes (1)
 
 - 2026-12-24  core: fix(store): install wallpaper packs without failing after their files are copied, and test installing, repeating and removing one
+
+### Small changes (1)
+
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.14.1
 
 ## 0.1.14.0  ·  2026-12-23
 
