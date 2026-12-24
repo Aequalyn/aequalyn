@@ -154,7 +154,8 @@ patterns; never add ad-hoc `sudo` strings. For a changed script, verify
 `tests/test_*.py` suite when behavior is testable.
 
 Load-bearing core scripts include `aequalyn-session`,
-`aequalyn-session-start`, `aequalyn-compositor`, `aequalyn-update`,
+`aequalyn-session-start`, `aequalyn-startup` (the user's start-up apps),
+`aequalyn-compositor`, `aequalyn-update`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
 `aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
 `aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-provision-user`, and

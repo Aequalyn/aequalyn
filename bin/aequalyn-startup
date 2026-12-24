@@ -1,0 +1,613 @@
+#!/usr/bin/env python3
+"""aequalyn-startup -- open the user's start-up apps, each on its workspace and screen.
+
+    aequalyn-startup run          at login (from aequalyn-session-start): once per session
+    aequalyn-startup now          the same, whenever it is asked for (the page's "Open them now")
+    aequalyn-startup plan         what would open and where, as JSON; nothing is started
+
+The apps are chosen in Control Center > System > Start-up and kept in settings.json:
+
+    "startup": {
+      "lists": { "hyprland": [{ "app": "firefox", "workspace": 2, "screen": "HDMI-A-1",
+                                "model": "DELL U2720Q", "on": true }], ... },
+      "same":  { "niri": "hyprland" },            this session uses that one's list
+      "main":  { "screen": "", "model": "" }      the main screen, empty: found by itself
+    }
+
+`app` is the name of an installed desktop entry, never a command: settings that came from
+someone else can only name programs that are already here. An app without a screen opens on
+the main one, and so does one whose screen is not plugged in, on the same workspace.
+
+How a window gets to its place:
+  hyprland  the new window is moved there, without following it
+  niri      the same, to the workspace that carries the number (made when it is missing)
+  labwc     has no way to move another app's window, so window rules are added to rc.xml
+            while the apps open, and taken out again after
+"""
+import json, os, re, shlex, shutil, socket, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+RUN = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+SETTINGS = os.path.join(CONF, "aequalyn", "settings.json")
+RC = os.path.join(CONF, "labwc", "rc.xml")
+SESSIONS = ("hyprland", "niri", "labwc")
+TOKEN = "AEQUALYN_STARTUP"
+WAIT = 60            # seconds an app has to show its window
+SPLASH = 20          # seconds in which a window that replaces a splash is still placed
+LOGIN = 300          # a session older than this is not logging in any more
+RULES = ("<!-- aequalyn-startup -->", "<!-- /aequalyn-startup -->")
+BUILT_IN = re.compile(r"^(eDP|LVDS|DSI)", re.I)
+TERMINALS = ["kitty", "foot", "footclient", "Alacritty", "com.mitchellh.ghostty", "org.wezfurlong.wezterm"]
+# programs that start others: their name says nothing about the window
+STARTERS = {"sh", "bash", "env", "python", "python3", "flatpak", "snap", "java", "gtk-launch", "electron"}
+
+
+# ---- the settings -----------------------------------------------------------------
+
+def settings():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            cfg = json.load(f).get("startup")
+    except (OSError, ValueError, AttributeError):
+        cfg = None
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def list_of(cfg, session):
+    """whose list a session uses: its own, or the one it shares"""
+    same = cfg.get("same") if isinstance(cfg.get("same"), dict) else {}
+    seen = session
+    for _ in SESSIONS:
+        to = same.get(seen)
+        if to not in SESSIONS or to == seen:
+            break
+        seen = to
+    return seen
+
+
+def entries(cfg, session):
+    lists = cfg.get("lists") if isinstance(cfg.get("lists"), dict) else {}
+    out = []
+    for e in lists.get(list_of(cfg, session)) or []:
+        if not isinstance(e, dict) or e.get("on") is False:
+            continue
+        app = str(e.get("app") or "")
+        if not app or "/" in app or app.startswith("."):
+            continue
+        try:
+            ws = max(1, min(10, int(e.get("workspace") or 1)))
+        except (TypeError, ValueError):
+            ws = 1
+        out.append({"app": app, "workspace": ws, "screen": str(e.get("screen") or ""), "model": str(e.get("model") or "")})
+    return out
+
+
+# ---- the screens: [{name, model, x, y}] -------------------------------------------
+
+def find_screen(screens, name, model):
+    """the screen that was chosen, if it is plugged in. A screen can come back under another
+    connector (a dock's), so its model finds it when the name is gone or is another screen's"""
+    if not name and not model:
+        return None
+    named = next((s for s in screens if s["name"] == name), None)
+    if named and (not model or not named["model"] or named["model"] == model):
+        return named
+    if model:
+        alike = [s for s in screens if s["model"] == model]
+        if len(alike) == 1:
+            return alike[0]
+    return named
+
+
+def main_screen(cfg, screens):
+    """the one chosen on the page; else the laptop's own panel, else the one at the top left"""
+    if not screens:
+        return None
+    m = cfg.get("main") if isinstance(cfg.get("main"), dict) else {}
+    return find_screen(screens, str(m.get("screen") or ""), str(m.get("model") or "")) \
+        or min(screens, key=lambda s: (not BUILT_IN.match(s["name"]), abs(s["x"]) + abs(s["y"]), s["name"]))
+
+
+def place(cfg, wanted, screens):
+    """the entries with `on`, the screen each really opens on"""
+    main = main_screen(cfg, screens)
+    out = []
+    for e in wanted:
+        s = find_screen(screens, e["screen"], e["model"]) or main
+        out.append(dict(e, on=s["name"] if s else ""))
+    return out
+
+
+# ---- the apps ---------------------------------------------------------------------
+
+def app_dirs():
+    data = [os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")]
+    data += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    data += ["/var/lib/flatpak/exports/share", os.path.join(HOME, ".local/share/flatpak/exports/share"), "/var/lib/snapd/desktop"]
+    out = []
+    for d in data:
+        d = os.path.join(d.rstrip("/"), "applications")
+        if d not in out:
+            out.append(d)
+    return out
+
+
+def desktop_file(app):
+    app = app[:-8] if app.endswith(".desktop") else app
+    for d in app_dirs():
+        p = os.path.join(d, app + ".desktop")
+        if os.path.isfile(p):
+            return p
+        # an entry in a sub folder: kde/foo.desktop is called kde-foo
+        parts = app.split("-")
+        for i in range(1, len(parts)):
+            p = os.path.join(d, *parts[:i], "-".join(parts[i:]) + ".desktop")
+            if os.path.isfile(p):
+                return p
+    return None
+
+
+def read_app(app):
+    """{app, name, cmd, cwd, terminal, classes} of an installed app, or None"""
+    path = desktop_file(app)
+    if not path:
+        return None
+    keys, on = {}, False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    on = line == "[Desktop Entry]"
+                elif on and "=" in line and not line.startswith("#"):
+                    k, v = line.split("=", 1)
+                    keys.setdefault(k.strip(), v.strip())
+    except OSError:
+        return None
+    if keys.get("Hidden", "").lower() == "true" or not keys.get("Exec"):
+        return None
+    line = keys["Exec"].replace("\\\\", "\\").replace("\\s", " ")
+    try:
+        cmd = [a.replace("%%", "%") for a in shlex.split(line) if not re.fullmatch(r"%[a-zA-Z]", a)]
+    except ValueError:
+        return None
+    if not cmd:
+        return None
+    term = keys.get("Terminal", "").lower() == "true"
+    return {"app": app, "name": keys.get("Name", app), "cmd": cmd, "cwd": keys.get("Path", ""), "terminal": term,
+            "classes": TERMINALS if term else classes(app, keys.get("StartupWMClass", ""), cmd)}
+
+
+def classes(app, wm, cmd):
+    """what the app's windows may call themselves, the surest first"""
+    at = 0
+    if os.path.basename(cmd[0]) == "env":
+        at = 1
+        while at < len(cmd) - 1 and (re.match(r"[A-Za-z_]\w*=", cmd[at]) or cmd[at].startswith("-")):
+            at += 1
+    exe = os.path.basename(cmd[at])
+    app = app[:-8] if app.endswith(".desktop") else app
+    names = [wm, app, app.split(".")[-1] if app.count(".") >= 2 else "", "" if exe in STARTERS else exe]
+    snap = re.match(r"^([a-z0-9][a-z0-9-]*)_([a-z0-9][a-z0-9._-]*)$", app)
+    if snap:
+        names += [snap[1], snap[2]]
+    out = []
+    for n in names:
+        if len(n) > 1 and n.lower() not in [o.lower() for o in out]:
+            out.append(n)
+    return out
+
+
+def start(app, token, screen):
+    env = dict(os.environ)
+    env[TOKEN] = token
+    cmd = list(app["cmd"])
+    launch = shutil.which("aequalyn-launch")
+    if launch:
+        opts = (["--screen", screen] if screen else []) + (["--cwd", app["cwd"]] if app["cwd"] else []) \
+            + (["--terminal"] if app["terminal"] else [])
+        cmd = [launch, *opts, "--", *cmd]
+    try:
+        subprocess.Popen(cmd, env=env, cwd=HOME, start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError as e:
+        say("%s: %s" % (app["app"], e))
+        return False
+
+
+def token_of(pid):
+    """the mark a window's program carries from start(), "" for any other"""
+    try:
+        with open("/proc/%d/environ" % int(pid), "rb") as f:
+            for v in f.read().split(b"\0"):
+                if v.startswith(TOKEN.encode() + b"="):
+                    return v.split(b"=", 1)[1].decode()
+    except (OSError, ValueError, TypeError):
+        pass
+    return ""
+
+
+def say(text):
+    print("aequalyn-startup: " + text, file=sys.stderr, flush=True)
+
+
+def run_json(cmd):
+    try:
+        return json.loads(subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+# ---- the sessions -----------------------------------------------------------------
+
+class Hyprland:
+    def screens(self):
+        return [{"name": m.get("name", ""), "model": m.get("model") or "", "x": m.get("x", 0), "y": m.get("y", 0)}
+                for m in run_json(["hyprctl", "monitors", "-j"]) or [] if m.get("mirrorOf", "none") in ("none", "", None)]
+
+    def windows(self):
+        return [{"id": c.get("address"), "class": c.get("class") or c.get("initialClass") or "", "pid": c.get("pid")}
+                for c in run_json(["hyprctl", "clients", "-j"]) or [] if c.get("mapped", True)]
+
+    def prepare(self, wanted):
+        pass
+
+    def workspace(self, screen, n):
+        """the n-th workspace of a screen, as the bar numbers them: its place among the
+        screen's own ids, not the id (workspaces.lua gives each screen ten)"""
+        every = [w for w in run_json(["hyprctl", "workspaces", "-j"]) or [] if int(w.get("id", 0)) > 0]
+        mine = sorted(int(w["id"]) for w in every if w.get("monitor") == screen)
+        if n <= len(mine):
+            return mine[n - 1], True
+        return max([int(w["id"]) for w in every] or [0]) + 1, False
+
+    def move(self, win, screen, n):
+        ws, there = self.workspace(screen, n)
+        at = 'window = "address:%s", follow = false' % win["id"]
+        lua = ""
+        if not there and screen:        # a new workspace is made on the window's own screen
+            lua = 'hl.dispatch(hl.dsp.window.move({ monitor = "%s", %s })); ' % (screen, at)
+        lua += 'hl.dispatch(hl.dsp.window.move({ workspace = "%d", %s }))' % (ws, at)
+        subprocess.run(["hyprctl", "eval", lua], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+
+class Niri:
+    def ask(self, request):
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(5)
+                s.connect(os.environ["NIRI_SOCKET"])
+                s.sendall(json.dumps(request).encode() + b"\n")
+                reply = json.loads(s.makefile("rb").readline())
+        except (OSError, ValueError, KeyError):
+            return None
+        ok = reply.get("Ok") if isinstance(reply, dict) else None
+        return next(iter(ok.values())) if isinstance(ok, dict) else ok
+
+    def act(self, name, /, **args):
+        return self.ask({"Action": {name: args}})
+
+    def screens(self):
+        outs = self.ask("Outputs") or {}
+        return [{"name": k, "model": o.get("model") or "", "x": o["logical"].get("x", 0), "y": o["logical"].get("y", 0)}
+                for k, o in outs.items() if o.get("logical")]
+
+    def windows(self):
+        return [{"id": w["id"], "class": w.get("app_id") or "", "pid": w.get("pid")} for w in self.ask("Windows") or []]
+
+    @staticmethod
+    def slot(w):
+        """the number a workspace carries: the shell names them "1".."10", or "3 HDMI-A-1" """
+        m = re.match(r"^(\d{1,2})(?:\s|$)", str(w.get("name") or ""))
+        return int(m[1]) if m and 1 <= int(m[1]) <= 10 else 0
+
+    def of(self, screen):
+        return sorted((w for w in self.ask("Workspaces") or [] if w.get("output") == screen), key=lambda w: w["idx"])
+
+    def prepare(self, wanted):
+        """every workspace an app goes to exists before the apps open. The shell's bar makes its
+        numbered ones in the first seconds; what is missing after that is made here"""
+        need = {}
+        for e in wanted:
+            if e["on"]:
+                need[e["on"]] = max(need.get(e["on"], 0), e["workspace"])
+        end, last, still = time.time() + 15, None, 0
+        while time.time() < end:
+            have = {s: [self.slot(w) for w in self.of(s)] for s in need}
+            still = still + 1 if have == last else 0
+            if still and all(set(range(1, n + 1)) <= set(have[s]) for s, n in need.items()):
+                return                          # all there, and the shell is not adding more
+            if still >= 4 and all(any(h) for h in have.values()):
+                break                           # the bar shows fewer than an app asks for
+            last = have
+            time.sleep(0.7)
+        focused = next((w for w in self.ask("Workspaces") or [] if w.get("is_focused")), None)
+        for screen, n in need.items():
+            # niri adds the next empty workspace only on the screen that has the focus
+            self.act("FocusMonitor", output=screen)
+            for k in range(1, n + 1):
+                self.make(screen, k)
+        if focused:
+            self.act("FocusWorkspace", reference={"Id": focused["id"]})
+
+    def make(self, screen, k):
+        mine = self.of(screen)
+        if any(self.slot(w) == k for w in mine):
+            return
+        free = next((w for w in mine if not w.get("name") and w["idx"] == k), None) \
+            or next((w for w in reversed(mine) if not w.get("name")), None)
+        if not free:
+            return
+        for name in (str(k), "%d %s" % (k, screen)):        # a name is one workspace's only
+            self.act("SetWorkspaceName", name=name, workspace={"Id": free["id"]})
+            if any(self.slot(w) == k for w in self.of(screen)):
+                return
+
+    def move(self, win, screen, n):
+        mine = self.of(screen)
+        to = next((w for w in mine if self.slot(w) == n), None) or (mine[min(n, len(mine)) - 1] if mine else None)
+        if to:
+            self.act("MoveWindowToWorkspace", window_id=win["id"], reference={"Id": to["id"]}, focus=False)
+
+
+class Labwc:
+    def screens(self):
+        out = []
+        for o in run_json(["wlr-randr", "--json"]) or []:
+            if o.get("enabled", True):
+                p = o.get("position") or {}
+                out.append({"name": o.get("name", ""), "model": o.get("model") or "", "x": p.get("x", 0), "y": p.get("y", 0)})
+        return out
+
+    def count(self):
+        try:
+            with open(RC, encoding="utf-8") as f:
+                m = re.search(r'<desktops\s+number="(\d+)"', f.read())
+            return int(m[1]) if m else 10
+        except OSError:
+            return 10
+
+    def apps(self):
+        """how many windows each app id has, or None when the shell does not say"""
+        try:
+            r = subprocess.run(["aequalyn-qs-ipc", "call", "labwc", "state"], capture_output=True, text=True, timeout=5)
+            ids = json.loads(r.stdout).get("apps")
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            return None
+        return [str(i).lower() for i in ids] if isinstance(ids, list) else None
+
+    def rules(self, wave):
+        """the wave's rules, in rc.xml and in force. Asked again while its apps open: the shell
+        writes rc.xml whole when it starts (aequalyn-labwc-apply), which is just then"""
+        done = write_rules(rules_xml(wave, self.count()))
+        if done == "written":
+            subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        return bool(done)
+
+    def open(self, wanted):
+        todo = list(wanted)
+        try:
+            while todo:
+                wave, todo = split_wave(todo)
+                if not self.rules(wave):
+                    say("rc.xml could not be written: the apps open where labwc puts them")
+                time.sleep(0.4)
+                before = self.apps()
+                for e in wave:
+                    start(e["info"], "", e["on"])
+                self.wait(wave, before)
+        finally:
+            write_rules("")
+            subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+    def wait(self, wave, before):
+        end = time.time() + WAIT
+        while time.time() < end:
+            time.sleep(0.5)
+            self.rules(wave)
+            now = self.apps()
+            if now is None or before is None:
+                before = now if before is None else before
+                continue
+            names = [[c.lower() for c in e["info"]["classes"]] for e in wave]
+            if all(sum(a in n for a in now) > sum(a in n for a in before) for n in names):
+                time.sleep(3)           # a splash's own window follows
+                return
+
+
+def split_wave(todo):
+    """(the apps that can open together, the rest): a rule knows a window by its app id alone, so
+    two entries of the same app go one after the other"""
+    wave, rest, used = [], [], set()
+    for e in todo:
+        names = {c.lower() for c in e["info"]["classes"]}
+        if used & names:
+            rest.append(e)
+        else:
+            used |= names
+            wave.append(e)
+    return wave, rest
+
+
+def rules_xml(wave, count):
+    def esc(s):
+        s = re.sub(r"([\\*?\[\]])", r"\\\1", s)
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    out = []
+    for e in wave:
+        for c in e["info"]["classes"]:
+            screen = '<action name="MoveToOutput" output="%s" />' % esc(e["on"]) if e["on"] else ""
+            out.append('    <windowRule identifier="%s">%s<action name="SendToDesktop" to="%d" follow="no" /></windowRule>'
+                       % (esc(c), screen, min(e["workspace"], count)))
+    return "\n".join(out)
+
+
+def put_rules(text, rules):
+    """rc.xml with these start-up rules and no older ones; anything else in it stays"""
+    text = re.sub(r"[ \t]*%s.*?%s[ \t]*\n?" % tuple(map(re.escape, RULES)), "", text, flags=re.S)
+    text = re.sub(r"<windowRules>\s*</windowRules>", "<windowRules />", text)
+    if not rules:
+        return text
+    block = "    %s\n%s\n    %s\n" % (RULES[0], rules, RULES[1])
+    if re.search(r"<windowRules\s*/>", text):
+        return re.sub(r"<windowRules\s*/>", lambda _: "<windowRules>\n%s  </windowRules>" % block, text, count=1)
+    if "</windowRules>" in text:
+        return re.sub(r"[ \t]*</windowRules>", lambda _: block + "  </windowRules>", text, count=1)
+    return re.sub(r"</(labwc_config|openbox_config)>", lambda m: "  <windowRules>\n%s  </windowRules>\n%s" % (block, m[0]), text, count=1)
+
+
+def write_rules(rules):
+    """"written", "there" when rc.xml has them already, or "" when it cannot be written"""
+    try:
+        with open(RC, encoding="utf-8") as f:
+            old = f.read()
+        new = put_rules(old, rules)
+        if new != old:
+            real = os.path.realpath(RC)
+            tmp = real + ".startup.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(new)
+            shutil.copymode(real, tmp)
+            os.replace(tmp, real)
+            return "written" if not rules or RULES[0] in new else ""
+        return "there" if not rules or RULES[0] in new else ""
+    except OSError:
+        return ""
+
+
+def match(win, token, waiting):
+    """which waiting app a new window belongs to: by the mark its program carries, else its name"""
+    for e in waiting:
+        if token and e["token"] == token:
+            return e
+    name = win["class"].lower()
+    for e in waiting:
+        if name and name in [c.lower() for c in e["info"]["classes"]]:
+            return e
+    return None
+
+
+def open_and_move(session, wanted):
+    """hyprland and niri: start everything, then move each app's window as it comes up"""
+    session.prepare(wanted)
+    known = {w["id"] for w in session.windows()}
+    stamp = "%d-%d" % (os.getpid(), int(time.time()))
+    waiting, placed = [], []
+    for i, e in enumerate(wanted):
+        e["token"] = "%s-%d" % (stamp, i)
+        if start(e["info"], e["token"], e["on"]):
+            waiting.append(e)
+    end = time.time() + WAIT
+    while waiting and time.time() < end or any(time.time() < p["until"] for p in placed):
+        wins = session.windows()
+        ids = {w["id"] for w in wins}
+        for w in wins:
+            if w["id"] in known or not w["class"] and not w["pid"]:
+                continue
+            known.add(w["id"])
+            token = token_of(w["pid"])
+            e = match(w, token, waiting)
+            if e:
+                waiting.remove(e)
+                placed.append(e)
+                e["until"] = time.time() + SPLASH
+            else:
+                # the window behind a splash: only once the splash is gone, so a second
+                # window the user opens by hand stays where they are
+                e = match(w, token, [p for p in placed if time.time() < p["until"] and p["window"] not in ids])
+            if e:
+                e["window"] = w["id"]
+                session.move(w, e["on"], e["workspace"])
+        time.sleep(0.15)
+    for e in waiting:
+        say("%s showed no window" % e["app"])
+
+
+# ---- once per login ---------------------------------------------------------------
+
+def session_name():
+    try:
+        r = subprocess.run(["aequalyn-compositor"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        r = ""
+    return r if r in SESSIONS else os.environ.get("AEQUALYN_COMPOSITOR", "hyprland")
+
+
+def session_key(name):
+    own = {"hyprland": "HYPRLAND_INSTANCE_SIGNATURE", "niri": "NIRI_SOCKET", "labwc": "LABWC_PID"}[name]
+    return re.sub(r"[^A-Za-z0-9._-]", "-", "%s-%s" % (name, os.environ.get(own) or os.environ.get("XDG_SESSION_ID") or "session"))[-120:]
+
+
+def session_age(name):
+    """seconds since the compositor started, or 0 when that cannot be told"""
+    ages = []
+    try:
+        with open("/proc/uptime") as f:
+            up = float(f.read().split()[0])
+        for p in os.listdir("/proc"):
+            if not p.isdigit():
+                continue
+            try:
+                if os.stat("/proc/" + p).st_uid != os.getuid():
+                    continue
+                with open("/proc/%s/stat" % p) as f:
+                    pid, rest = f.read().rsplit(")", 1)
+            except OSError:
+                continue
+            if pid.split("(", 1)[1].lower() == name:
+                ages.append(up - int(rest.split()[19]) / os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError):
+        return 0
+    return min(ages) if ages else 0
+
+
+def first_time(name):
+    """true once per session: aequalyn-session-start runs again whenever the shell restarts"""
+    try:
+        os.close(os.open(os.path.join(RUN, "aequalyn-startup-" + session_key(name)), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    except FileExistsError:
+        return False
+    except OSError:
+        pass
+    # the update that brings this helper restarts the shell in the middle of a session
+    return session_age(name) < LOGIN
+
+
+def main(argv):
+    what = argv[0] if argv else "--help"
+    if what in ("-h", "--help") or what not in ("run", "now", "plan"):
+        print(__doc__.strip())
+        return 0 if what in ("-h", "--help") else 2
+    name = session_name()
+    if what == "run" and not first_time(name):
+        return 0
+    cfg = settings()
+    wanted = []
+    for e in entries(cfg, name):
+        info = read_app(e["app"])
+        if info:
+            wanted.append(dict(e, info=info))
+        else:
+            say("%s is not installed" % e["app"])
+    if not wanted and what != "plan":
+        if name == "labwc":
+            write_rules("")             # what a session cut short may have left
+        return 0
+    session = {"hyprland": Hyprland, "niri": Niri, "labwc": Labwc}[name]()
+    wanted = place(cfg, wanted, session.screens())
+    if what == "plan":
+        print(json.dumps({"session": name, "list": list_of(cfg, name),
+                          "apps": [{"app": e["app"], "name": e["info"]["name"], "workspace": e["workspace"], "screen": e["on"],
+                                    "wanted": e["screen"], "classes": e["info"]["classes"]} for e in wanted]}))
+        return 0
+    if name == "labwc":
+        session.open(wanted)
+    else:
+        open_and_move(session, wanted)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

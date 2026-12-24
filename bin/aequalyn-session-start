@@ -336,4 +336,11 @@ if [[ $RUNNER == hyprland && ${AEQUALYN_GAMING:-} != 1 ]] && command -v aequalyn
     ( sleep 10; aequalyn-hyprbars load >/dev/null 2>&1 ) &
 fi
 
+# 6. The user's start-up apps (Control Center > System > Start-up), each on its workspace
+#    and screen: once per login, the helper keeps the mark. In the background, for it waits
+#    for their windows; not in the gaming session, nor on the live ISO.
+if [[ ${AEQUALYN_GAMING:-} != 1 && ! -d /run/archiso ]] && command -v aequalyn-startup >/dev/null 2>&1; then
+    setsid aequalyn-startup run >/dev/null 2>>"$SESSION_LOG" </dev/null &
+fi
+
 log "session started at $(date '+%F %T')${AEQUALYN_GAMING:+ (gaming)}"
