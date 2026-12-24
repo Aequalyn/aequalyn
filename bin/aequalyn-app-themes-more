@@ -1052,7 +1052,8 @@ class App:
         self.name, self.bins, self.apply, self.cleanup, self.live = name, bins, apply, cleanup, live
 
     def here(self):
-        return any(shutil.which(b) for b in self.bins)
+        """bins: its programs, or a function that tells whether it is here"""
+        return bool(self.bins()) if callable(self.bins) else any(shutil.which(b) for b in self.bins)
 
 
 APPS = {

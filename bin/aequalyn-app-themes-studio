@@ -1,0 +1,722 @@
+#!/usr/bin/env python3
+# aequalyn-app-themes-studio -- the apps with a theme format of their own: GIMP, darktable,
+# Blender, mpv, VLC, Telegram, Element and the JetBrains IDEs.
+#
+# Loaded by aequalyn-app-themes like aequalyn-app-themes-more, whose helpers it uses (they
+# keep the user's own files and give them back); not run by itself.
+#
+import colorsys
+import glob
+import json
+import os
+import re
+import shutil
+import struct
+import sys
+import zipfile
+import zlib
+
+core = None  # aequalyn-app-themes
+more = None  # aequalyn-app-themes-more
+
+NOTE = "Written by Aequalyn from the desktop theme; changed with it."
+
+
+# ---------------- another palette, moved onto this one ------------------------------
+
+# <tint>  (this part also goes into the script Blender runs)
+def blend(a, b, t):
+    return "#" + "".join("%02x" % round(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t) for i in (1, 3, 5))
+
+
+class Tint:
+    """A colour of a dark theme -> the one that does its job here: greys by their lightness,
+    from the background to the text (so a light theme turns them round), blues to the accent,
+    warnings to the theme's own. What such a theme names is all there, in any version."""
+
+    def __init__(self, c):
+        self.c = c
+        deep = blend(c["base"], "#ffffff" if c["light"] else "#000000", 0.25)
+        self.steps = [(0.0, deep), (0.11, c["base"]), (0.16, c["surf"]), (0.22, c["hover"]), (0.31, c["sel"]),
+                      (0.45, c["mut"]), (0.65, c["fg2"]), (0.9, c["fg"]), (1.0, c["fg"])]
+
+    def grey(self, light):
+        for (a, ca), (b, cb) in zip(self.steps, self.steps[1:]):
+            if light <= b:
+                return blend(ca, cb, (light - a) / (b - a))
+        return self.c["fg"]
+
+    def __call__(self, value):
+        """#rrggbb or #rrggbbaa"""
+        c, rest = self.c, value[7:]
+        if value[:7] == "#000000" and rest:
+            return value  # a shadow
+        r, g, b = (int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        hue, light, _ = colorsys.rgb_to_hls(r, g, b)
+        hue *= 360
+        if max(r, g, b) - min(r, g, b) <= 0.22:
+            return self.grey(light) + rest
+        near = c["acc"] if 185 <= hue <= 235 else c["red"] if hue < 18 or hue > 335 else c["orange"] if hue < 62 else \
+            c["green"] if hue < 165 else c["cyan"] if hue < 185 else blend(c["acc"], c["red"], 0.45)
+        return blend(c["base"], near, min(1.0, light / 0.45)) + rest
+# </tint>
+
+
+def tint_of(d):
+    return Tint(tint_colours(d))
+
+
+def tint_colours(d):
+    return dict(light=d.light, base=d.base, surf=d.surf, hover=d.hover, sel=d.sel, mut=d.mut, fg2=d.fg2, fg=d.fg,
+                acc=d.acc, red=d.red, orange=d.orange, green=d.green, cyan=d.cyan)
+
+
+def newest(*patterns):
+    """The last of the files or folders that match, by version."""
+    found = [p for pat in patterns for p in glob.glob(pat)]
+    return max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p)], default="")
+
+
+def app_data(program, *parts):
+    """A path in the program's own share folder, wherever it is installed."""
+    exe = shutil.which(program)
+    roots = [os.path.dirname(os.path.dirname(os.path.realpath(exe)))] if exe else []
+    return [os.path.join(r, "share", *parts) for r in roots + ["/usr"]]
+
+
+# --- GIMP 3: a theme that takes its own Default and gives it other colours
+
+def gimp_dirs():
+    return [p for p in glob.glob(more.conf("GIMP", "3.*")) if os.path.isdir(p)]
+
+
+def gimp_apply(d, state):
+    common = newest(*app_data("gimp", "gimp", "3.*", "themes", "Default", "common-%s.css" % ("light" if d.light else "dark")))
+    if not common:
+        return
+    v = {"fg-color": d.fg, "bg-color": d.surf, "border-color": d.border, "dimmed-fg-color": d.fg2,
+         "disabled-fg-color": d.mut, "disabled-button-color": d.mut, "hover-color": d.sel, "widget-bg-color": d.base,
+         "selected-color": d.sel, "extreme-bg-color": d.base, "extreme-selected-color": d.sel,
+         "strong-border-color": d.border, "stronger-border-color": d.border, "edge-border-color": d.border,
+         "scrollbar-slider-color": d.mut, "scrollbar-trough-color": d.surf, "ruler-color": core.rgba(d.base, 0.3)}
+    css = "/* %s */\n%s\n@import url(\"file://%s\");\n" % (
+        NOTE, "\n".join("@define-color %s %s;" % kv for kv in v.items()), common)
+    for folder in gimp_dirs():
+        core.write_if_changed(os.path.join(folder, "themes", "Aequalyn", "gimp.css"), css)
+        rc = os.path.join(folder, "gimprc")
+        more.put_line(state, "gimp:theme:" + folder, rc, r'^\(theme "[^"\n]*"\)$', '(theme "Aequalyn")')
+        more.put_line(state, "gimp:scheme:" + folder, rc, r"^\(theme-color-scheme [\w-]+\)$",
+                      "(theme-color-scheme %s)" % ("light" if d.light else "dark"))
+
+
+def lines_back(state, prefix):
+    """Take back every line put under these keys. -> the files they were in"""
+    out = []
+    for key in [k for k in state.get("backups", {}) if k.startswith(prefix)]:
+        out.append(state["backups"][key]["path"])
+        more.take_line(state, key)
+    return out
+
+
+def drop_folder(path):
+    if not core.DRY:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def gimp_cleanup(state):
+    for rc in lines_back(state, "gimp:"):
+        drop_folder(os.path.join(os.path.dirname(rc), "themes", "Aequalyn"))
+
+
+# --- darktable: its own style sheet with the greys moved. The space around a photo stays a
+# neutral middle grey, which the eye needs to judge colours
+
+def darktable_rc(folder):
+    """darktable 5.6 and newer keep the look in a file of its own, read before the other one"""
+    common = os.path.join(folder, "darktablerc-common")
+    return common if os.path.isfile(common) else os.path.join(folder, "darktablerc")
+
+
+def darktable_apply(d, state):
+    base = newest(*app_data("darktable", "darktable", "themes", "darktable.css"))
+    folder = more.conf("darktable")
+    if not base or not os.path.isfile(darktable_rc(folder)):
+        return
+    tint = tint_of(d)
+    css = ["/* %s */" % NOTE, '@import url("file://%s");' % base]
+    css += ["@define-color grey_%02d %s;" % (n, tint.grey(n / 100 * 0.9)) for n in range(0, 101, 5)]
+    css += ["@define-color %s %s;" % kv for kv in (
+        ("bg_color", d.surf), ("fg_color", d.fg), ("border_color", d.border), ("selected_bg_color", d.sel),
+        ("plugin_bg_color", d.hover), ("section_label", d.acc), ("tooltip_bg_color", d.base), ("tooltip_fg_color", d.fg),
+        ("darkroom_bg_color", "#777777"), ("darkroom_preview_bg_color", "#777777"), ("lighttable_preview_bg_color", "#777777"),
+        ("lighttable_bg_color", d.base), ("lighttable_bg_font_color", d.fg))]
+    core.write_if_changed(os.path.join(folder, "themes", "aequalyn.css"), "\n".join(css) + "\n")
+    more.put_line(state, "darktable:" + os.path.basename(darktable_rc(folder)), darktable_rc(folder),
+                  r"^ui_last/theme=.*$", "ui_last/theme=aequalyn")
+
+
+def darktable_cleanup(state):
+    for rc in lines_back(state, "darktable:"):
+        more.remove(os.path.join(os.path.dirname(rc), "themes", "aequalyn.css"))
+
+
+# --- Blender: a script in its own startup folder that moves the colours of Blender's dark theme,
+# also in an open Blender. The theme it had is kept beside it, and is back at the next start
+# once this is off
+
+BLENDER = """# @NOTE@
+# Turned off in Control Center > Look > Theme > Which apps.
+import bpy, colorsys, json, os, re
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+COLOURS = os.path.join(HERE, "..", "aequalyn-theme.json")
+MINE = os.path.join(HERE, "..", "aequalyn-theme-before.xml")
+seen = None
+
+
+@TINT@
+
+def contrast(a, b):
+    def lum(c):
+        v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    x, y = sorted((lum(a), lum(b)))
+    return (y + 0.05) / (x + 0.05)
+
+
+def recolour(text, colours):
+    tint = Tint(colours)
+    text = re.sub(r'"(#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)"', lambda m: '"%s"' % tint(m.group(1).lower()), text)
+
+    def widget(m):  # what is selected is read on the accent
+        part = m.group(0)
+        under = re.search(r'inner_sel="(#\\w{6})(\\w\\w)?"', part)
+        if under and int(under.group(2) or "ff", 16) > 0x60:
+            best = max((colours["fg"], "#ffffff", "#000000"), key=lambda c: (contrast(c, under.group(1)) >= 4.5, c == colours["fg"], contrast(c, under.group(1))))
+            part = re.sub(r'text_sel="#\\w+"', 'text_sel="%s"' % best, part)
+        return part
+    return re.sub(r"<(?!wcol_(?:menu_back|box|tooltip|pulldown))wcol_\\w+>\\s*<ThemeWidgetColors[^>]*>", widget, text)
+
+
+def xml():
+    try:
+        import _rna_xml as rna_xml  # Blender 5
+    except ImportError:
+        import rna_xml
+    return rna_xml, bpy.types.USERPREF_MT_interface_theme_presets.preset_xml_map
+
+
+def put_on(path):
+    rna_xml, themes = xml()
+    rna_xml.xml_file_run(bpy.context, path, themes)
+
+
+def follow():
+    global seen
+    prefs = bpy.context.preferences
+    dirty = prefs.is_dirty
+    try:
+        now = os.stat(COLOURS).st_mtime_ns
+        if now == seen:
+            return 2.0
+        seen = now
+        with open(COLOURS) as f:
+            colours = json.load(f)
+        rna_xml, themes = xml()
+        if not os.path.exists(MINE):
+            rna_xml.xml_file_write(bpy.context, MINE, themes)
+        ours = MINE + ".new"
+        bpy.ops.preferences.reset_default_theme()
+        rna_xml.xml_file_write(bpy.context, ours, themes)
+        with open(ours) as f:
+            text = f.read()
+        with open(ours, "w") as f:
+            f.write(recolour(text, colours))
+        put_on(ours)
+        os.remove(ours)
+    except (OSError, ValueError):
+        pass
+    prefs.is_dirty = dirty
+    return 2.0
+
+
+def give_back():
+    put_on(MINE)
+    bpy.ops.wm.save_userpref()
+    for path in (MINE, os.path.realpath(__file__)):
+        os.remove(path)
+
+
+def register():
+    if not bpy.app.background:
+        bpy.app.timers.register(follow if os.path.exists(COLOURS) else give_back, first_interval=0.1, persistent=True)
+
+
+def unregister():
+    pass
+"""
+
+
+def blender_script():
+    with open(os.path.realpath(__file__), encoding="utf-8") as f:
+        tint = f.read().split("# <tint>", 1)[1].split("\n", 1)[1].split("# </tint>")[0]
+    return BLENDER.replace("@NOTE@", NOTE).replace("@TINT@", tint)
+
+
+def blender_dirs():
+    return [os.path.join(p, "scripts") for p in glob.glob(more.conf("blender", "[0-9]*")) if os.path.isdir(p)]
+
+
+def blender_apply(d, state):
+    for folder in blender_dirs():
+        core.write_if_changed(os.path.join(folder, "aequalyn-theme.json"), json.dumps(tint_colours(d), indent=1) + "\n")
+        core.write_if_changed(os.path.join(folder, "startup", "aequalyn_theme.py"), blender_script())
+
+
+def blender_cleanup(state):
+    for folder in blender_dirs():
+        more.remove(os.path.join(folder, "aequalyn-theme.json"))
+        if not os.path.exists(os.path.join(folder, "aequalyn-theme-before.xml")):  # else the script gives it back, then goes
+            more.remove(os.path.join(folder, "startup", "aequalyn_theme.py"))
+
+
+# --- mpv: the controls over a video
+
+def mpv_apply(d, state):
+    v = {"background_color": d.base, "timecode_color": d.fg, "title_color": d.fg, "time_pos_color": d.fg,
+         "buttons_color": d.fg, "small_buttonsL_color": d.fg2, "small_buttonsR_color": d.fg2, "top_buttons_color": d.fg,
+         "held_element_color": d.acc, "time_pos_outline_color": d.base}
+    more.put_block(state, "mpv", more.conf("mpv", "script-opts", "osc.conf"), ["%s=%s" % kv for kv in v.items()])
+
+
+def mpv_cleanup(state):
+    more.take_block(state, "mpv")
+
+
+# --- VLC has two looks of its own, a dark and a light one
+
+def vlc_apply(d, state):
+    path = more.conf("vlc", "vlcrc")
+    if os.path.isfile(path):
+        more.put_ini(state, "vlc", path, "qt", "qt-dark-palette", "0" if d.light else "1")
+
+
+def vlc_cleanup(state):
+    more.take_ini(state, "vlc")
+
+
+# --- Telegram: a theme file. It is chosen once inside Telegram, which reads it again at every start
+
+TELEGRAM = """
+windowBg=17212b windowFg=f5f5f5 windowBgOver=232e3c windowBgRipple=24303d windowFgOver=e9ecf0 windowSubTextFg=708499
+windowSubTextFgOver=7c90a4 windowBoldFg=e9e8e8 windowBoldFgOver=e9e9e9 windowBgActive=5288c1 windowFgActive=ffffff
+windowActiveTextFg=6ab3f3 windowShadowFg=000000 windowShadowFgFallback=17212b shadowFg=04080e56
+slideFadeOutBg=0000003c slideFadeOutShadowFg=windowShadowFg imageBg=000000 imageBgTransparent=ffffff
+activeButtonBg=2f6ea5 activeButtonBgOver=3476ab activeButtonBgRipple=3b7cb1 activeButtonFg=ffffff
+activeButtonFgOver=ffffff activeButtonSecondaryFg=9abfe7 activeButtonSecondaryFgOver=activeButtonSecondaryFg
+activeLineFg=6396cb activeLineFgError=ef5959 lightButtonBg=17212b lightButtonBgOver=1d2a39 lightButtonBgRipple=223143
+lightButtonFg=6ab2f2 lightButtonFgOver=lightButtonFg attentionButtonFg=ec3942 attentionButtonFgOver=ec3942
+attentionButtonBgOver=592a2a64 attentionButtonBgRipple=68323264 menuBg=17212b menuBgOver=232e3c menuBgRipple=1f2934
+menuIconFg=6c7883 menuIconFgOver=dcdcdc menuSubmenuArrowFg=637c95 menuFgDisabled=3d4e5c menuSeparatorFg=232f39
+scrollBarBg=ffffff53 scrollBarBgOver=ffffff7a scrollBg=ffffff1a scrollBgOver=ffffff2c smallCloseIconFg=55616c
+smallCloseIconFgOver=a3a3a3 radialFg=windowFgActive radialBg=00000056 placeholderFg=6d7883 placeholderFgActive=4f5b67
+inputBorderFg=313c49 filterInputBorderFg=242f3d filterInputInactiveBg=242f3d checkboxFg=4f6276 sliderBgInactive=364554
+sliderBgActive=4a81bc tooltipBg=16222d tooltipFg=d4e0ea tooltipBorderFg=16222d titleShadow=00000000 titleBg=1f2936
+titleBgActive=242f3d titleButtonBg=titleBg titleButtonFg=576673 titleButtonBgOver=25303e titleButtonFgOver=e0e0e0
+titleButtonBgActive=242f3d titleButtonFgActive=titleButtonFg titleButtonBgActiveOver=2c3847
+titleButtonFgActiveOver=titleButtonFgOver titleButtonCloseBg=titleButtonBg titleButtonCloseFg=titleButtonFg
+titleButtonCloseBgOver=e92539 titleButtonCloseFgOver=windowFgActive titleButtonCloseBgActive=242f3d
+titleButtonCloseFgActive=titleButtonCloseFg titleButtonCloseBgActiveOver=e92539
+titleButtonCloseFgActiveOver=titleButtonCloseFgOver titleFg=6a7680 titleFgActive=91a3b3 trayCounterBg=f23c34
+trayCounterBgMute=888888 trayCounterFg=ffffff trayCounterBgMacInvert=ffffff trayCounterFgMacInvert=ffffff01
+layerBg=0000007f cancelIconFg=737e87 cancelIconFgOver=dcdcdc boxBg=17212b boxTextFg=windowFg boxTextFgGood=5598db
+boxTextFgError=dc3d3d boxTitleFg=ebebeb boxSearchBg=17212b boxTitleAdditionalFg=6d7f8f boxTitleCloseFg=cancelIconFg
+boxTitleCloseFgOver=cancelIconFgOver membersAboutLimitFg=677a8b contactsBg=17212b contactsBgOver=1f2c39
+contactsNameFg=boxTextFg contactsStatusFg=677a8b contactsStatusFgOver=677a8b contactsStatusFgOnline=559be0
+photoCropFadeBg=layerBg photoCropPointFg=ffffff7f callArrowFg=49a2f0 callArrowMissedFg=ed5050 introBg=windowBg
+introTitleFg=eeeeee introDescriptionFg=72879b introCoverTopBg=124a82 introCoverBottomBg=23659f
+introCoverIconsFg=3b7cbd introCoverPlaneTrace=3870a8 introCoverPlaneInner=ced9e2 introCoverPlaneOuter=97a9b5
+introCoverPlaneTop=ffffff dialogsMenuIconFg=menuIconFg dialogsMenuIconFgOver=menuIconFgOver dialogsBg=windowBg
+dialogsNameFg=f5f5f5 dialogsChatIconFg=dialogsNameFg dialogsDateFg=8696a8 dialogsTextFg=7f91a4
+dialogsTextFgService=73b9f5 dialogsDraftFg=ff525d dialogsVerifiedIconBg=6ab3f3 dialogsVerifiedIconFg=17212b
+dialogsSendingIconFg=647d96 dialogsSentIconFg=72bcfd dialogsUnreadBg=4082bc dialogsUnreadBgMuted=3e546a
+dialogsUnreadFg=ffffff dialogsBgOver=202b36 dialogsOnlineBadgeFg=63b6ff dialogsNameFgOver=windowBoldFgOver
+dialogsChatIconFgOver=dialogsNameFgOver dialogsDateFgOver=8495a9 dialogsTextFgOver=91a3b5
+dialogsTextFgServiceOver=73b9f5 dialogsDraftFgOver=dialogsDraftFg dialogsVerifiedIconBgOver=6ab3f3
+dialogsVerifiedIconFgOver=dialogsVerifiedIconFg dialogsSendingIconFgOver=dialogsSendingIconFg
+dialogsSentIconFgOver=72bcfd dialogsUnreadBgOver=4082bc dialogsUnreadBgMutedOver=4d5762
+dialogsUnreadFgOver=dialogsUnreadFg dialogsBgActive=2b5278 dialogsNameFgActive=windowFgActive
+dialogsChatIconFgActive=dialogsNameFgActive dialogsDateFgActive=windowFgActive dialogsTextFgActive=windowFgActive
+dialogsTextFgServiceActive=dialogsTextFgActive dialogsDraftFgActive=a9caf0
+dialogsVerifiedIconBgActive=dialogsTextFgActive dialogsVerifiedIconFgActive=dialogsBgActive
+dialogsSendingIconFgActive=ffffff99 dialogsSentIconFgActive=dialogsTextFgActive
+dialogsUnreadBgActive=dialogsTextFgActive dialogsUnreadBgMutedActive=7aa3ca dialogsUnreadFgActive=2a5378
+dialogsOnlineBadgeFgActive=ffffff dialogsRippleBg=25313d dialogsRippleBgActive=315a80 searchedBarBg=202b38
+searchedBarFg=8c98a4 topBarBg=17212b emojiPanBg=windowBg emojiPanCategories=17212b emojiPanHeaderFg=7c8d9e
+emojiPanHeaderBg=fffffff2 stickerPanDeleteBg=000000cc stickerPanDeleteFg=windowFgActive stickerPreviewBg=000000b0
+historyTextInFg=windowFg historyTextInFgSelected=ffffff historyTextOutFg=e4ecf2 historyTextOutFgSelected=ffffff
+historyLinkInFg=70baf5 historyLinkInFgSelected=aadcff historyLinkOutFg=83caff historyLinkOutFgSelected=aadcff
+historyFileNameInFg=historyTextInFg historyFileNameInFgSelected=ffffff historyFileNameOutFg=historyTextOutFg
+historyFileNameOutFgSelected=ffffff historyOutIconFg=6bbfff historyOutIconFgSelected=ffffff
+historyIconFgInverted=ffffffe5 historySendingOutIconFg=70a4d2 historySendingInIconFg=76838b
+historySendingInvertedIconFg=ffffffc8 historyCallArrowInFg=5093d6 historyCallArrowInFgSelected=ffffff
+historyCallArrowMissedInFg=callArrowMissedFg historyCallArrowMissedInFgSelected=ffffff historyCallArrowOutFg=ffffff
+historyCallArrowOutFgSelected=ffffff historyUnreadBarBg=182433 historyUnreadBarBorder=03080d00
+historyUnreadBarFg=ffffff historyForwardChooseBg=0000004c historyForwardChooseFg=windowFgActive
+historyPeer1NameFg=fb6169 historyPeer1NameFgSelected=ffffff historyPeer1UserpicBg=ff845e historyPeer2NameFg=85de85
+historyPeer2NameFgSelected=ffffff historyPeer2UserpicBg=9ad164 historyPeer3NameFg=f3bc5c
+historyPeer3NameFgSelected=ffffff historyPeer3UserpicBg=e5ca77 historyPeer4NameFg=65bdf3
+historyPeer4NameFgSelected=ffffff historyPeer4UserpicBg=5caffa historyPeer5NameFg=b48bf2
+historyPeer5NameFgSelected=ffffff historyPeer5UserpicBg=b694f9 historyPeer6NameFg=ff5694
+historyPeer6NameFgSelected=ffffff historyPeer6UserpicBg=ff8aac historyPeer7NameFg=62d4e3
+historyPeer7NameFgSelected=ffffff historyPeer7UserpicBg=5bcbe3 historyPeer8NameFg=faa357
+historyPeer8NameFgSelected=ffffff historyPeer8UserpicBg=febb5b historyPeerUserpicFg=windowFgActive
+historyPeer1UserpicBg2=d45246 historyPeer2UserpicBg2=46ba43 historyPeer3UserpicBg2=e5ca77
+historyPeer4UserpicBg2=408acf historyPeer5UserpicBg2=6c61df historyPeer6UserpicBg2=d95574
+historyPeer7UserpicBg2=359ad4 historyPeer8UserpicBg2=f68136 historyPeerSavedMessagesBg2=historyPeer4UserpicBg2
+historyScrollBarBg=7f84897a historyScrollBarBgOver=64686cbc historyScrollBg=565a5e4c historyScrollBgOver=5a5d616b
+msgInBg=182533 msgInBgSelected=2e70a5 msgOutBg=2b5278 msgOutBgSelected=2e70a5 msgSelectOverlay=3585d44c
+msgStickerOverlay=3585d47f msgInServiceFg=71bafa msgInServiceFgSelected=ffffff msgOutServiceFg=90caff
+msgOutServiceFgSelected=ffffff msgInShadow=748ea200 msgInShadowSelected=538ebb00 msgOutShadow=00000000
+msgOutShadowSelected=366ea600 msgInDateFg=6d7f8f msgInDateFgSelected=ffffff msgOutDateFg=7da8d3
+msgOutDateFgSelected=ffffff msgServiceFg=windowFgActive msgServiceBg=213040d5 msgServiceBgSelected=2e7ab4
+msgInReplyBarColor=429bdb msgInReplyBarSelColor=ffffff msgOutReplyBarColor=65b9f4 msgOutReplyBarSelColor=ffffff
+msgImgReplyBarColor=msgServiceFg msgInMonoFg=5a8cb7 msgOutMonoFg=aed1f3 msgInMonoFgSelected=a3cdf7
+msgOutMonoFgSelected=a3cdf7 msgDateImgFg=fffffff2 msgDateImgBg=00000054 msgDateImgBgOver=00000074
+msgDateImgBgSelected=204f7887 msgFileThumbLinkInFg=lightButtonFg msgFileThumbLinkInFgSelected=ffffff
+msgFileThumbLinkOutFg=6c9ecf msgFileThumbLinkOutFgSelected=ffffff msgFileInBg=3f96d0 msgFileInBgOver=489ed7
+msgFileInBgSelected=6ab4f4 msgFileOutBg=4c9ce2 msgFileOutBgSelected=58abf3 msgFile1Bg=3e7eba msgFile1BgDark=24679e
+msgFile1BgOver=1d5e93 msgFile1BgSelected=ffffff msgFile2Bg=3ea34a msgFile2BgDark=298835 msgFile2BgOver=1b7725
+msgFile2BgSelected=1b7725 msgFile3Bg=d6454c msgFile3BgDark=bf333a msgFile3BgOver=b2282f msgFile3BgSelected=b2282f
+msgFile4Bg=d99546 msgFile4BgDark=c17d39 msgFile4BgOver=ac6b29 msgFile4BgSelected=ac6b29 historyFileInIconFg=ffffff
+historyFileInIconFgSelected=ffffff historyFileInRadialFg=ffffff
+historyFileInRadialFgSelected=historyFileInIconFgSelected historyFileOutIconFg=ffffff
+historyFileOutIconFgSelected=ffffff historyFileOutRadialFg=ffffff historyFileOutRadialFgSelected=ffffff
+historyFileThumbIconFg=efefef historyFileThumbIconFgSelected=ffffff historyFileThumbRadialFg=historyFileThumbIconFg
+historyFileThumbRadialFgSelected=ffffff historyVideoMessageProgressFg=historyFileThumbIconFg
+msgWaveformInActive=549cd7 msgWaveformInActiveSelected=ffffff msgWaveformInInactive=3a4d61
+msgWaveformInInactiveSelected=6fa5d4 msgWaveformOutActive=62b2fd msgWaveformOutActiveSelected=ffffff
+msgWaveformOutInactive=4b7fb3 msgWaveformOutInactiveSelected=6fa5d4 msgBotKbOverBgAdd=80b1db0f
+msgBotKbIconFg=msgServiceFg msgBotKbRippleBg=92c0e50b mediaInFg=msgInDateFg mediaInFgSelected=msgInDateFgSelected
+mediaOutFg=msgOutDateFg mediaOutFgSelected=msgOutDateFgSelected youtubePlayIconBg=e83131c8
+youtubePlayIconFg=windowFgActive videoPlayIconBg=0000007f videoPlayIconFg=ffffff toastBg=000000b2
+toastFg=windowFgActive historyToDownBg=1d2b3a historyToDownBgOver=243446 historyToDownBgRipple=2b3c4f
+historyToDownFg=adb4ba historyToDownFgOver=menuIconFgOver historyToDownShadow=00000040 historyComposeAreaBg=17212b
+historyComposeAreaFg=historyTextInFg historyComposeAreaFgService=msgInDateFg historyComposeIconFg=menuIconFg
+historyComposeIconFgOver=menuIconFgOver historySendIconFg=windowBgActive historySendIconFgOver=windowBgActive
+historyPinnedBg=1b2734 historyReplyBg=historyComposeAreaBg historyReplyIconFg=windowBgActive
+historyReplyCancelFg=cancelIconFg historyReplyCancelFgOver=cancelIconFgOver
+historyComposeButtonBg=historyComposeAreaBg historyComposeButtonBgOver=1c2835 historyComposeButtonBgRipple=222f3e
+overviewCheckBg=00000040 overviewCheckFgActive=ffffff overviewPhotoSelectOverlay=3fa2e333 profileStatusFgOver=677a8b
+profileVerifiedCheckBg=windowBgActive profileVerifiedCheckFg=ffffff profileAdminStartFg=62a9e6
+notificationsBoxMonitorFg=windowFg notificationsBoxScreenBg=dialogsBgActive notificationSampleUserpicFg=windowBgActive
+notificationSampleCloseFg=d7d7d7 notificationSampleTextFg=d7d7d7 notificationSampleNameFg=939393 mainMenuBg=windowBg
+mainMenuCoverBg=276899 mainMenuCloudFg=activeButtonFg mainMenuCloudBg=185680 mediaPlayerBg=windowBg
+mediaPlayerActiveFg=windowBgActive mediaPlayerInactiveFg=sliderBgInactive mediaPlayerDisabledFg=9dd1ef
+mediaviewFileBg=windowBg mediaviewFileNameFg=windowFg mediaviewFileSizeFg=windowSubTextFg
+mediaviewFileRedCornerFg=d55959 mediaviewFileYellowCornerFg=e8a659 mediaviewFileGreenCornerFg=49a957
+mediaviewFileBlueCornerFg=599dcf mediaviewFileExtFg=activeButtonFg mediaviewMenuBg=383838 mediaviewMenuBgOver=505050
+mediaviewMenuBgRipple=676767 mediaviewMenuFg=windowFgActive mediaviewBg=222222eb mediaviewVideoBg=imageBg
+mediaviewControlBg=0000003c mediaviewControlFg=windowFgActive mediaviewCaptionBg=11111180
+mediaviewCaptionFg=mediaviewControlFg mediaviewTextLinkFg=70baf5 mediaviewSaveMsgBg=toastBg mediaviewSaveMsgFg=toastFg
+mediaviewPlaybackActive=c7c7c7 mediaviewPlaybackInactive=252525 mediaviewPlaybackActiveOver=ffffff
+mediaviewPlaybackInactiveOver=474747 mediaviewPlaybackProgressFg=ffffffc7
+mediaviewPlaybackIconFg=mediaviewPlaybackActive mediaviewPlaybackIconFgOver=mediaviewPlaybackActiveOver
+mediaviewTransparentBg=ffffff mediaviewTransparentFg=cccccc notificationBg=windowBg callBg=14191ff5 callNameFg=ffffff
+callStatusFg=aaabac callIconFg=ffffff callAnswerBg=488fc9 callAnswerRipple=4286c2 callAnswerBgOuter=3f95eb26
+callHangupBg=cc4646 callHangupRipple=ca4141 callMuteRipple=ffffff12 callBarBg=366693 callBarMuteRipple=4b7dab
+callBarBgMuted=35495d callBarFg=dialogsNameFgActive importantTooltipBg=toastBg importantTooltipFg=toastFg
+importantTooltipFgLink=65b6fc filterInputActiveBg=242f3d botKbBg=242f3d botKbDownBg=2d3a49 emojiIconFg=6c7883
+overviewCheckBorder=e4eaef sideBarBg=0e1621 sideBarBgActive=25303e sideBarBgRipple=1e2733 sideBarTextFg=768c9e
+sideBarTextFgActive=64b9fa sideBarIconFg=768c9e sideBarIconFgActive=5eb5f7 sideBarBadgeBg=5eb5f7
+sideBarBadgeBgMuted=768c9e statisticsChartInactive=313d4cc8 statisticsChartActive=526679d8 botKbPrimaryBg=298acfcc
+botKbDangerBg=e05356cc botKbSuccessBg=61c752cc botKbInlinePrimaryBg=378eaeb3 botKbInlineDangerBg=c9543eb3
+botKbInlineSuccessBg=489d38b3 secretChatFg=4ab44a paymentsTipActive=01ad0f dialogsArchiveFg=#525252
+dialogsArchiveFgOver=#525252 searchedTextMatchBg=fffc67 searchedTextMatchFg=f2f2f2 searchedTextCurrentMatchBg=f5ab5c
+searchedTextCurrentMatchFg=f2f2f2 emojiSubIconFgActive=#666666 stickerPanPremium1=5a99ff stickerPanPremium2=45b9f3
+settingsIconBg1=f06964 settingsIconBg2=6dc534 settingsIconBg3=ed9f20 settingsIconBg4=56b3f5 settingsIconBg5=7595ff
+settingsIconBg6=b580e2 settingsIconBg8=f2925b settingsIconBgArchive=646464 settingsIconFg=191919 mapPointDrop=fd4444
+mapPointDot=191919 mediaviewPlaybackIconRipple=ffffff14 mediaviewPipControlsFg=ffffffd9
+mediaviewPipControlsFgOver=191919 mediaviewPipPlaybackActive=ffffffda mediaviewPipPlaybackInactive=ffffff26
+callBgOpaque=d7d7d7 callBgButton=1b1f237f callIconBg=ffffff1f callIconBgActive=ffffffe5 callIconFgActive=d5d5d5
+callIconActiveRipple=252525 groupCallBg=d7d7d7 groupCallActiveFg=4db8ff groupCallMembersBg=c5c5c5
+groupCallMembersBgOver=bfbfbf groupCallMembersBgRipple=b8b8b8 groupCallMembersFg=191919
+groupCallMemberActiveIcon=8deb90 groupCallMemberActiveStatus=8deb90 groupCallMemberInactiveIcon=7d7d7d
+groupCallMemberInactiveStatus=61c0ff groupCallMemberMutedIcon=ed7372 groupCallMemberNotJoinedStatus=717171
+groupCallIconFg=191919 groupCallLive1=0dcc39 groupCallLive2=0bb6bd groupCallMuted1=0992ef groupCallMuted2=16ccfb
+groupCallForceMutedBar1=c65493 groupCallForceMutedBar2=7a6af1 groupCallForceMutedBar3=5f95e8
+groupCallForceMuted1=4f9cff groupCallForceMuted2=9b52e9 groupCallForceMuted3=eb5353 groupCallMenuBg=cbcbcb
+groupCallMenuBgOver=c0c0c0 groupCallMenuBgRipple=bbbbbb groupCallLeaveBg=f75c5c7f groupCallLeaveBgRipple=f75c5c9e
+groupCallVideoTextFg=ffffffe0 groupCallVideoSubTextFg=ffffffc0 outdatedFg=191919 outdateSoonBg=e08543
+outdatedBg=e05745 spellUnderline=#ff000088 walletTitleBg=e2e2e2 walletTitleButtonFg=a5a5a5
+walletTitleButtonBgOver=c3c3c3 walletTitleButtonFgOver=8f8f8f walletTopBg=d7d7d7 walletBalanceFg=191919
+walletSubBalanceFg=1e1e1e walletTopLabelFg=707070 walletTopIconRipple=ffffff12 sideBarBadgeFg=191919
+songCoverOverlayFg=00000066 photoEditorItemBaseHandleFg=3ccaef premiumButtonBg1=55a5ff premiumButtonBg2=a767ff
+premiumButtonBg3=db5c9d premiumButtonFg=191919 premiumIconBg1=f38926 premiumIconBg2=e44456 premiumIconBg3=4acd43
+statisticsChartLineBlue=327fe5 statisticsChartLineGreen=61c752 statisticsChartLineRed=e05356
+statisticsChartLineGolden=eba52d statisticsChartLineLightblue=58a8ed statisticsChartLineLightgreen=8fcf39
+statisticsChartLineOrange=f28c39 statisticsChartLineIndigo=7f79f3 statisticsChartLinePurple=9f79e8
+statisticsChartLineCyan=40d0ca creditsBg1=ffb222 creditsBg2=ffd951 creditsBg3=f0b400 creditsFg=ba7000
+creditsStroke=da8735 currencyFg=168acd rankAdminFg=49a355 rankOwnerFg=956ac8 dialogsMentionIconFg=#40a7e3
+dialogsReactionIconFg=#e05356 dialogsPollIconFg=#997be1
+"""
+
+
+def png(colour, size=32):
+    row = b"\0" + bytes(int(colour[i:i + 2], 16) for i in (1, 3, 5)) * size
+
+    def part(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + part(b"IDAT", zlib.compress(row * size, 9)) + part(b"IEND", b""))
+
+
+def pack(path, files):
+    """Write a zip, the same bytes for the same content."""
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files:
+            info = zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    new = buf.getvalue()
+    try:
+        with open(path, "rb") as f:
+            if f.read() == new:
+                return
+    except OSError:
+        pass
+    if core.DRY:
+        core.log("dry-run: would write", path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".aequalyn-tmp", "wb") as f:
+        f.write(new)
+    os.replace(path + ".aequalyn-tmp", path)
+
+
+def telegram_file():
+    return os.path.join(core.DATA, "aequalyn", "telegram", "Aequalyn.tdesktop-theme")
+
+
+def telegram_colours(d):
+    tint, out = tint_of(d), []
+    for item in TELEGRAM.split():
+        key, value = item.split("=")
+        if re.fullmatch(r"[0-9a-f]{6}(?:[0-9a-f]{2})?", value):
+            value = tint("#" + value)
+            if re.search(r"(Active|activeButton|historyFileThumbIcon|dialogsUnread)\w*Fg", key) and "ActiveTextFg" not in key:
+                value = d.on_acc + value[7:]  # what is written on the accent
+        out.append("%s: %s;" % (key, value))
+    return "// %s\n" % NOTE + "\n".join(out) + "\n"
+
+
+def telegram_apply(d, state):
+    pack(telegram_file(), [("colors.tdesktop-theme", telegram_colours(d)), ("tiled.png", png(d.base))])
+
+
+def telegram_cleanup(state):
+    more.remove(telegram_file())
+
+
+# --- Element: a theme of its config file, the one it uses until another is chosen
+
+def element_file():
+    return more.conf("Element", "config.json")
+
+
+def element_apply(d, state):
+    names = [core.ensure_contrast(c, d.base, 3.0) for c in (d.acc, d.cyan, d.green, d.orange, d.red, core.mix(d.acc, d.red, 0.45),
+                                                             core.mix(d.cyan, d.green, 0.5), core.mix(d.orange, d.red, 0.5))]
+    theme = {"name": "Aequalyn", "is_dark": not d.light, "colors": {
+        "accent-color": d.acc, "primary-color": d.acc, "warning-color": d.red, "sidebar-color": d.base,
+        "roomlist-background-color": d.surf, "roomlist-text-color": d.fg, "roomlist-text-secondary-color": d.fg2,
+        "roomlist-highlights-color": d.sel, "roomlist-separator-color": d.border, "timeline-background-color": d.base,
+        "timeline-text-color": d.fg, "timeline-text-secondary-color": d.fg2, "timeline-highlights-color": d.hover,
+        "username-colors": names, "avatar-background-colors": names},
+        "compound": {"--cpd-color-bg-canvas-default": d.base, "--cpd-color-bg-subtle-secondary": d.surf,
+                     "--cpd-color-bg-subtle-primary": d.sel, "--cpd-color-bg-canvas-disabled": d.surf,
+                     "--cpd-color-text-primary": d.fg, "--cpd-color-text-secondary": d.fg2, "--cpd-color-icon-primary": d.fg,
+                     "--cpd-color-icon-secondary": d.fg2, "--cpd-color-icon-tertiary": d.mut,
+                     "--cpd-color-bg-action-primary-rest": d.acc, "--cpd-color-bg-action-primary-hovered": d.bright(d.acc),
+                     "--cpd-color-text-on-solid-primary": d.on_acc, "--cpd-color-icon-on-solid-primary": d.on_acc,
+                     "--cpd-color-text-action-accent": d.acc, "--cpd-color-icon-accent-tertiary": d.acc,
+                     "--cpd-color-border-interactive-secondary": d.border, "--cpd-color-border-interactive-primary": d.mut,
+                     "--cpd-color-separator-primary": d.border}}
+    path = element_file()
+    data = core.read_jsonc(path)[0] if os.path.isfile(path) else {}
+    if not isinstance(data, dict):
+        return
+    # this group replaces the one Element brings, so what that one says is said here too
+    defaults = data.setdefault("setting_defaults", {"breadcrumbs": True})
+    if "element" not in state.get("backups", {}):
+        core.backup_once(state, "element", {"default_theme": data.get("default_theme")})
+    defaults["custom_themes"] = [t for t in defaults.get("custom_themes") or [] if t.get("name") != "Aequalyn"] + [theme]
+    data["default_theme"] = "custom-Aequalyn"
+    more.write_theirs(state, path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def element_cleanup(state):
+    entry = state.get("backups", {}).get("element")
+    if not isinstance(entry, dict):
+        return
+
+    def without(text):
+        try:
+            data = json.loads(core.strip_jsonc(text))
+        except ValueError:
+            return text
+        defaults = data.get("setting_defaults") or {}
+        defaults["custom_themes"] = [t for t in defaults.get("custom_themes") or [] if t.get("name") != "Aequalyn"]
+        if not defaults["custom_themes"]:
+            del defaults["custom_themes"]
+        if not defaults:
+            data.pop("setting_defaults", None)
+        if data.get("default_theme") == "custom-Aequalyn":
+            data.pop("default_theme")
+            if entry["default_theme"] is not None:
+                data["default_theme"] = entry["default_theme"]
+        return json.dumps(data, indent=2, ensure_ascii=False) + "\n" if data else ""
+    more.give_back(state, element_file(), without)
+    core.drop_backup(state, "element")
+
+
+# --- JetBrains IDEs and Android Studio: a small plugin that brings the theme, chosen for the
+# user while they are on a theme of the IDE's own
+
+JET_ID = "org.aequalyn.theme"
+
+
+def jet_dirs():
+    """[(settings folder, plugins folder)] of every IDE that has been run, from 2024.1 on"""
+    out = []
+    for maker in ("JetBrains", "Google"):  # Google: Android Studio
+        for p in glob.glob(more.conf(maker, "*20[0-9][0-9].*")):
+            if os.path.isdir(os.path.join(p, "options")) and int(p.rsplit("20", 1)[1][:2]) >= 24:
+                out.append((p, os.path.join(core.DATA, maker, os.path.basename(p))))
+    return out
+
+
+def jet_theme(d):
+    line = {"startBackground": d.acc, "endBackground": d.acc, "startBorderColor": d.acc, "endBorderColor": d.acc,
+            "foreground": d.on_acc, "focusedBorderColor": d.fg}
+    ui = {"*": {"background": d.surf, "foreground": d.fg, "infoForeground": d.fg2, "selectionBackground": d.sel,
+                "selectionForeground": d.fg, "selectionInactiveBackground": d.hover, "selectionBackgroundInactive": d.hover,
+                "disabledForeground": d.mut, "disabledText": d.mut, "inactiveForeground": d.fg2, "errorForeground": d.red,
+                "borderColor": d.border, "separatorColor": d.border, "lineSeparatorColor": d.border,
+                "focusColor": d.acc, "focusedBorderColor": d.acc, "hoverBackground": d.hover, "pressedBackground": d.sel,
+                "underlineColor": d.acc},
+          "Button": {"startBackground": d.hover, "endBackground": d.hover, "startBorderColor": d.border,
+                     "endBorderColor": d.border, "default": line},
+          "Editor": {"background": d.base, "foreground": d.fg2, "shortcutForeground": d.acc},
+          "EditorTabs": {"background": d.surf, "underlinedTabBackground": d.base, "underlineColor": d.acc, "hoverBackground": d.hover},
+          "MainToolbar": {"background": d.base, "foreground": d.fg, "inactiveBackground": d.base},
+          "MainWindow": {"background": d.base}, "TitlePane": {"background": d.base, "inactiveBackground": d.base},
+          "Link": {"activeForeground": d.acc, "hoverForeground": d.bright(d.acc), "visitedForeground": d.acc},
+          "ProgressBar": {"progressColor": d.acc, "trackColor": d.border}, "Popup": {"borderColor": d.border},
+          "TextField": {"background": d.base}, "ComboBox": {"background": d.base, "nonEditableBackground": d.hover},
+          "TextArea": {"background": d.base}, "PasswordField": {"background": d.base},
+          "StatusBar": {"background": d.surf, "borderColor": d.border}, "ToolWindow": {"background": d.surf,
+          "Header": {"background": d.surf, "inactiveBackground": d.surf}},
+          "Tree": {"background": d.surf, "selectionBackground": d.sel}, "WelcomeScreen": {"Projects": {"background": d.surf}}}
+    return {"name": "Aequalyn", "dark": not d.light, "author": "Aequalyn", "parentTheme": "ExperimentalLight" if d.light else "ExperimentalDark",
+            "editorScheme": "/aequalyn.xml", "ui": ui}
+
+
+def jet_scheme(d):
+    s = d.syntax()
+
+    def c(name):
+        return s[name].lstrip("#")
+    colours = {"CARET_COLOR": d.acc, "CARET_ROW_COLOR": d.surf, "CONSOLE_BACKGROUND_KEY": d.base, "GUTTER_BACKGROUND": d.base,
+               "INDENT_GUIDE": d.border, "LINE_NUMBERS_COLOR": d.mut, "LINE_NUMBER_ON_CARET_ROW_COLOR": d.fg2,
+               "SELECTION_BACKGROUND": d.sel, "SELECTION_FOREGROUND": d.fg, "RIGHT_MARGIN_COLOR": d.border, "TEARLINE_COLOR": d.border}
+    text = {"TEXT": None, "DEFAULT_KEYWORD": "keyword", "DEFAULT_STRING": "string", "DEFAULT_NUMBER": "number",
+            "DEFAULT_LINE_COMMENT": "comment", "DEFAULT_BLOCK_COMMENT": "comment", "DEFAULT_DOC_COMMENT": "comment.doc",
+            "DEFAULT_CONSTANT": "constant", "DEFAULT_FUNCTION_DECLARATION": "function", "DEFAULT_FUNCTION_CALL": "function",
+            "DEFAULT_INSTANCE_METHOD": "function", "DEFAULT_STATIC_METHOD": "function", "DEFAULT_CLASS_NAME": "type",
+            "DEFAULT_CLASS_REFERENCE": "type", "DEFAULT_INTERFACE_NAME": "type", "DEFAULT_INSTANCE_FIELD": "property",
+            "DEFAULT_PARAMETER": "parameter", "DEFAULT_LOCAL_VARIABLE": "variable", "DEFAULT_TAG": "tag",
+            "DEFAULT_ATTRIBUTE": "attribute", "DEFAULT_METADATA": "preproc", "DEFAULT_OPERATION_SIGN": "operator",
+            "DEFAULT_COMMA": "punctuation", "DEFAULT_SEMICOLON": "punctuation", "DEFAULT_DOT": "punctuation"}
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<scheme name="Aequalyn" version="142" parent_scheme="%s">'
+           % ("Default" if d.light else "Darcula"), "  <colors>"]
+    out += ['    <option name="%s" value="%s" />' % (k, v.lstrip("#")) for k, v in colours.items()]
+    out += ["  </colors>", "  <attributes>"]
+    for key, role in text.items():
+        out += ['    <option name="%s">' % key, "      <value>",
+                '        <option name="FOREGROUND" value="%s" />' % (c(role) if role else d.fg.lstrip("#"))]
+        if key == "TEXT":
+            out.append('        <option name="BACKGROUND" value="%s" />' % d.base.lstrip("#"))
+        out += ["      </value>", "    </option>"]
+    return "\n".join(out + ["  </attributes>", "</scheme>", ""])
+
+
+JET_PLUGIN = """<idea-plugin>
+  <id>%s</id>
+  <name>Aequalyn</name>
+  <version>1.0</version>
+  <vendor>Aequalyn</vendor>
+  <description>The colours of your Aequalyn desktop, written by it and changed with it.</description>
+  <idea-version since-build="241"/>
+  <depends>com.intellij.modules.platform</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <themeProvider id="%s" path="/aequalyn.theme.json"/>
+  </extensions>
+</idea-plugin>
+""" % (JET_ID, JET_ID)
+JET_LAF = '    <laf themeId="%s" />' % JET_ID
+
+
+def jet_apply(d, state):
+    files = [("META-INF/plugin.xml", JET_PLUGIN), ("aequalyn.theme.json", json.dumps(jet_theme(d), indent=1)),
+             ("aequalyn.xml", jet_scheme(d))]
+    for settings, plugins in jet_dirs():
+        pack(os.path.join(plugins, "aequalyn", "lib", "aequalyn.jar"), files)
+        laf = os.path.join(settings, "options", "laf.xml")
+        key = "jetbrains:" + settings
+        if key in state.get("backups", {}):
+            continue  # chosen before: what the user has picked since stays
+        old = more.read(laf)
+        core.backup_once(state, key, {"path": laf})
+        if old is None or 'name="LafManager"' not in old:
+            new = '<application>\n  <component name="LafManager">\n%s\n  </component>\n</application>\n' % JET_LAF
+        elif re.search(r"^\s*<laf .*?/>", old, re.M):
+            new = re.sub(r"^\s*<laf .*?/>", lambda _: JET_LAF, old, count=1, flags=re.M)
+        else:
+            new = re.sub(r'(<component name="LafManager"[^>/]*)(/?)>', lambda m: m.group(1) + ">\n" + JET_LAF + ("\n  </component>" if m.group(2) else ""), old, count=1)
+        new = re.sub(r'(<component name="LafManager"[^>]*?) autodetect="true"', r"\1", new)
+        more.write_theirs(state, laf, new)
+
+
+def jet_cleanup(state):
+    for key in [k for k in state.get("backups", {}) if k.startswith("jetbrains:")]:
+        laf = state["backups"][key]["path"]
+        more.give_back(state, laf, lambda text: "".join(x for x in text.splitlines(True) if JET_ID not in x))
+        core.drop_backup(state, key)
+        name = os.path.dirname(os.path.dirname(laf))
+        drop_folder(os.path.join(core.DATA, os.path.basename(os.path.dirname(name)), os.path.basename(name), "aequalyn"))
+
+
+# ---------------- the list ------------------------------------------------------------------
+
+def apps(App):
+    return {
+        "gimp": App("GIMP", ["gimp", "gimp-3.0"], gimp_apply, gimp_cleanup),
+        "darktable": App("darktable", ["darktable"], darktable_apply, darktable_cleanup),
+        "blender": App("Blender", ["blender"], blender_apply, blender_cleanup, True),
+        "mpv": App("mpv", ["mpv"], mpv_apply, mpv_cleanup),
+        "vlc": App("VLC", ["vlc"], vlc_apply, vlc_cleanup),
+        "telegram": App("Telegram", ["Telegram", "telegram-desktop"], telegram_apply, telegram_cleanup),
+        "element": App("Element", ["element-desktop"], element_apply, element_cleanup),
+        "jetbrains": App("JetBrains IDEs and Android Studio", jet_dirs, jet_apply, jet_cleanup),
+    }
+
+
+if __name__ == "__main__":
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print("Part of aequalyn-app-themes, which loads it; see aequalyn-app-themes --help and --list.")
+        sys.exit(0)
+    sys.exit("aequalyn-app-themes-studio is loaded by aequalyn-app-themes; run that instead")

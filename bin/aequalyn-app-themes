@@ -1556,21 +1556,27 @@ RETIRED = []
 
 
 def all_apps():
-    """This file's apps and those of aequalyn-app-themes-more, kept beside it."""
+    """This file's apps, those of aequalyn-app-themes-more and of aequalyn-app-themes-studio."""
     global _all
     if _all is None:
         _all = dict(APPS)
-        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "aequalyn-app-themes-more")
-        try:
+        def beside(name):
+            """a file of this command, kept next to it"""
             sys.dont_write_bytecode = True
-            loader = SourceFileLoader("aequalyn_app_themes_more", path)
-            more = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-            loader.exec_module(more)
-            more.core = sys.modules[__name__]
+            loader = SourceFileLoader(name.replace("-", "_"), os.path.join(os.path.dirname(os.path.realpath(__file__)), name))
+            mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+            loader.exec_module(mod)
+            mod.core = sys.modules[__name__]
+            return mod
+        try:
+            more = beside("aequalyn-app-themes-more")
             _all.update(more.APPS)
             RETIRED.extend(more.RETIRED)
-        except Exception as exc:  # noqa: BLE001 - the apps of this file still work
-            warn("aequalyn-app-themes-more:", exc)
+            studio = beside("aequalyn-app-themes-studio")
+            studio.more = more
+            _all.update(studio.apps(more.App))
+        except Exception as exc:  # noqa: BLE001 - the apps loaded so far still work
+            warn("aequalyn-app-themes:", exc)
     return _all
 
 
