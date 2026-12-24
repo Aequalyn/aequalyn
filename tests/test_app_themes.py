@@ -252,6 +252,45 @@ with tempfile.TemporaryDirectory() as td:
        "cleanup discord restore")
     ok(not (cfg / "Vencord/themes/aequalyn.theme.css").exists(), "cleanup discord css gone")
 
+# --- turned off with nothing taken over: the user's own settings stay as written ----
+with tempfile.TemporaryDirectory() as td:
+    home = pathlib.Path(td)
+    cfg = home / ".config"
+    (cfg / "zed").mkdir(parents=True)
+    (cfg / "Code/User").mkdir(parents=True)
+    (home / "dotfiles").mkdir()
+    zed_text = '{\n  // mine\n  "theme": "One Dark",\n}\n'
+    code_text = '{\n  // mine\n  "editor.fontSize": 14,\n}\n'
+    (home / "dotfiles/zed.json").write_text(zed_text)
+    (home / "dotfiles/zed.json").chmod(0o600)
+    (cfg / "zed/settings.json").symlink_to(home / "dotfiles/zed.json")
+    (cfg / "Code/User/settings.json").write_text(code_text)
+    (cfg / "aequalyn").mkdir()
+    switch = cfg / "aequalyn/settings.json"
+    switch.write_text(json.dumps({"appearance": {"themeApps": False}}))
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(cfg),
+               XDG_DATA_HOME=str(home / ".local/share"),
+               XDG_STATE_HOME=str(home / ".local/state"))
+    pal = home / "pal.json"
+    pal.write_text(json.dumps(DARK))
+    cmd = [sys.executable, str(GEN), str(pal)]
+    subprocess.run(cmd, env=env, capture_output=True)
+    ok((cfg / "zed/settings.json").read_text() == zed_text, "off keeps the user's own Zed theme")
+    ok((cfg / "Code/User/settings.json").read_text() == code_text, "off keeps VS Code's comments")
+
+    # two runs at once, as on every theme change: the backup holds the user's value
+    switch.write_text(json.dumps({"appearance": {"themeApps": True}}))
+    runs = [subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL) for _ in range(4)]
+    ok(all(r.wait(60) == 0 for r in runs), "runs side by side all succeed")
+    ok((cfg / "zed/settings.json").is_symlink(), "a linked settings file stays a link")
+    ok((home / "dotfiles/zed.json").stat().st_mode & 0o777 == 0o600, "and keeps its permissions")
+    ok(json.loads((home / "dotfiles/zed.json").read_text())["theme"]["dark"] == "Aequalyn",
+       "the change reaches the linked file")
+    subprocess.run([sys.executable, str(GEN), "--cleanup"], env=env, capture_output=True)
+    ok(json.loads((home / "dotfiles/zed.json").read_text())["theme"] == "One Dark",
+       "the user's theme comes back after runs side by side")
+
 print("app-themes: %s (%d shipped palettes contrast-checked)"
       % ("ok" if not fails else f"{fails} failed", checked))
 sys.exit(1 if fails else 0)

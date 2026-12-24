@@ -22,12 +22,14 @@
 # Env: AEQUALYN_APP_THEMES_ONLY=vesktop,discord,zed,vscode  (subset, for testing)
 #      AEQUALYN_APP_THEMES_DRY_RUN=1               (report, write nothing)
 import copy
+import fcntl
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 
 PALETTE_KEYS = ["bgBase", "bgSurface", "bgHover", "bgSelected", "bgBorder",
                 "textPrimary", "textSecondary", "textMuted",
@@ -250,6 +252,21 @@ class Derived:
 
 # ---------------- file / settings plumbing ----------------------------------
 
+def replace_file(path, content):
+    """Write through a link (a settings file kept in a dotfiles folder stays a
+    link) and keep the file's permissions."""
+    path = os.path.realpath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp-aequalyn"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    try:
+        shutil.copymode(path, tmp)
+    except OSError:
+        pass
+    os.replace(tmp, path)
+
+
 def write_if_changed(path, content):
     try:
         with open(path, encoding="utf-8") as f:
@@ -260,11 +277,7 @@ def write_if_changed(path, content):
     if DRY:
         log("dry-run: would write", path)
         return True
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp-aequalyn"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(content)
-    os.replace(tmp, path)
+    replace_file(path, content)
     return True
 
 
@@ -339,12 +352,30 @@ def write_settings(path, data, force=False):
     if DRY:
         log("dry-run: would touch", path)
         return True
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp-aequalyn"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(content)
-    os.replace(tmp, path)
+    replace_file(path, content)
     return True
+
+
+def one_at_a_time():
+    """The shell and aequalyn-apply-palette both call this on a theme change. Two
+    runs side by side could back up settings the other one had just changed, so
+    a second one waits. The lock goes with the process."""
+    if DRY:
+        return None
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+        lock = open(STATE_FILE + ".lock", "w", encoding="utf-8")
+        for _ in range(300):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock
+            except BlockingIOError:
+                time.sleep(0.1)
+        warn("another run is still going; carrying on")
+        return lock
+    except OSError as exc:
+        warn("no lock:", exc)
+        return None
 
 
 def load_state():
@@ -958,6 +989,9 @@ def cleanup_zed(state):
                 os.remove(os.path.join(themes_dir, name))
             except OSError:
                 pass
+    # nothing taken over: the theme in there is the user's own
+    if "zed:theme" not in state.get("backups", {}):
+        return
     settings_path = os.path.join(zed_dir(), "settings.json")
     data, _ = read_jsonc(settings_path)
     if data is not None:
@@ -1427,11 +1461,14 @@ def cleanup_vscode(state):
             dirname = key.split(":", 1)[1]
             flavors.setdefault(dirname, os.path.join(CONF, dirname, "User"))
     for flavor, user_dir in flavors.items():
+        # nothing taken over: leave the file, comments and all, as the user wrote it
+        entry = backups.get("vscode:" + flavor)
+        if not isinstance(entry, dict):
+            continue
         settings_path = os.path.join(user_dir, "settings.json")
         data, _ = read_jsonc(settings_path)
         if data is None:
             continue
-        entry = backups.get("vscode:" + flavor)
         if isinstance(entry, dict):
             for setting_key in VSCODE_MANAGED:
                 old = entry.get(setting_key, ABSENT)
@@ -1547,6 +1584,7 @@ def main(argv):
     except (OSError, ValueError) as exc:
         log("cannot read palette:", exc)
         return 2
+    _lock = one_at_a_time()  # noqa: F841 - held until this process ends
 
     if mode == "cleanup":
         cleanup_all(only)
