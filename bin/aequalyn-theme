@@ -202,6 +202,11 @@ if [[ "$(setting '.appearance.themeApps' 'true')" == "true" ]] \
     unset _pal
 fi
 
+# The terminals' cursor, from the colours matugen just gave kitty (does nothing while off)
+if command -v aequalyn-terminal-cursor >/dev/null 2>&1; then
+    aequalyn-terminal-cursor apply >/dev/null 2>&1 || warn "aequalyn-terminal-cursor failed"
+fi
+
 # 4. Browser policy (opt-in), using the accent just generated. The helper is a
 # no-op while "Browsers use these colours too" is off.
 if command -v aequalyn-browser-theme >/dev/null 2>&1; then

@@ -448,6 +448,14 @@ try:
 except Exception:
     pass
 
+# The terminals' cursor takes its colours from kitty's, written above (does nothing while off)
+try:
+    _cmd = os.path.join(os.path.expanduser('~'), '.local', 'bin', 'aequalyn-terminal-cursor')
+    if os.path.exists(_cmd):
+        subprocess.run([_cmd, 'apply'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+except Exception:
+    pass
+
 # The user's own hooks: every executable in ~/.config/aequalyn/hooks/palette.d gets the
 # palette as JSON on its stdin, for things only this machine has. A failing or slow hook
 # never breaks applying the palette.
