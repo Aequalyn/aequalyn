@@ -2,9 +2,21 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.23.0  ·  2026-12-24
+
+2 commits, 2026-12-24.
+
+### Features (1)
+
+- 2026-12-24  shell: feat(fm): drag the sidebar's rows and sections into any order and drop folders on the bookmarks to add them
+
+### Small changes (1)
+
+- 2026-12-24  shell: docs(fm): explain how the sidebar is put in order
+
 ## 0.1.22.0  ·  2026-12-24
 
-6 commits, 2026-12-24.
+7 commits, 2026-12-24.
 
 ### Features (2)
 
@@ -16,8 +28,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: fix(fm): draw the address field's icons instead of writing their names
 - 2026-12-24  shell: fix(fm): pick the rows a selection box covers and name the side the sidebar moves to
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.22.0
 - 2026-12-24  core: docs(readme): name the Files page
 - 2026-12-24  shell: docs(fm): explain the Files page and the new keys
 
