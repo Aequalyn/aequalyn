@@ -159,7 +159,8 @@ Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-compositor`, `aequalyn-update`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
 `aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
-`aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-provision-user`, and
+`aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-printing` (printers, through CUPS),
+`aequalyn-provision-user`, and
 `aequalyn-boot`.
 
 Per-runner generators include:

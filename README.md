@@ -18,7 +18,8 @@ turns the same machine into a console for the controller.
   groups: **Look** (wallpaper, theme, panels, theme picker, text, fastfetch, screensaver,
   cursor, login screen), **Desktop** (bar, dock, notifications, media, clipboard, showcase,
   context menu), **Windows** (arranging, look, switcher),
-  **Devices** (screens, sound, keyboard and mouse, shortcuts, Bluetooth, Wi-Fi, VPN) and
+  **Devices** (screens, sound, keyboard and mouse, shortcuts, Bluetooth, Wi-Fi, VPN,
+  printers) and
   **System** (lock and sleep, clock, language, updates, backup, firewall, about). Backed by
   `~/.config/aequalyn/settings.json`.
 - **Store** (`Super + Alt + S`) — plugins, themes, cursors, wallpapers and looks, apps from
@@ -64,6 +65,9 @@ turns the same machine into a console for the controller.
   from the setup file a school gives out), a speed test, and **VPNs**: WireGuard and OpenVPN
   from a provider's file, with a switch in the quick panel and a lock on the bar while one is
   on.
+- **Printing** — `aequalyn-printing`, through CUPS: turned on from the Printers page, it finds
+  printers on the network and on USB, adds them (no driver for most), and prints documents,
+  pictures and text from Aequalyn FM's right-click menu; every app prints on the same printers.
 - **A fast start** — `aequalyn-boot` measures every start against its targets and keeps the
   boot image to the graphics driver the screens need ([docs/boot.md](docs/boot.md)).
 - **Snapshots** — `snapper` on Btrfs plus
