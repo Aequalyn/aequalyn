@@ -191,6 +191,7 @@ with tempfile.TemporaryDirectory() as tmp:
     p = powers(with_needs("ghbad", "background", {"logins": ["facebook"]}))
     ok(p.get("ok") is None and "logins" in p.get("error", ""), f"an unknown login is refused: {p}")
     for name, needs in (("keys", {"files": ["~/.ssh:read"]}), ("parent", {"files": ["~/.config:read"]}),
+                        ("terminal", {"files": ["~/.config/kitty:write"]}),
                         ("out", {"files": ["~/../x"]}), ("abs", {"files": ["/etc"]}), ("odd", {"camera": True}),
                         ("word", {"network": "yes"})):
         p = powers(with_needs(name, "background", needs))
