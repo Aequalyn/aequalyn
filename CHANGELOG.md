@@ -2,16 +2,31 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.24.0  ·  2026-12-24
+
+4 commits, 2026-12-24.
+
+### Features (3)
+
+- 2026-12-24  shell: feat(fm): read what folders hold and what is written in files in the background
+- 2026-12-24  shell: feat(fm): show full details for every folder and file in the preview pane and keep them up to date
+- 2026-12-24  shell: feat(settings): add a switch for every detail in the file preview
+
+### Small changes (1)
+
+- 2026-12-24  shell: docs(fm): explain where the preview's details come from
+
 ## 0.1.23.0  ·  2026-12-24
 
-2 commits, 2026-12-24.
+3 commits, 2026-12-24.
 
 ### Features (1)
 
 - 2026-12-24  shell: feat(fm): drag the sidebar's rows and sections into any order and drop folders on the bookmarks to add them
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.23.0
 - 2026-12-24  shell: docs(fm): explain how the sidebar is put in order
 
 ## 0.1.22.0  ·  2026-12-24
