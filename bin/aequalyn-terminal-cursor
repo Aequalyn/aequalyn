@@ -1,0 +1,950 @@
+#!/usr/bin/env python3
+"""aequalyn-terminal-cursor -- the text cursor of the terminals: light, trails and halos.
+
+    aequalyn-terminal-cursor apply      bring every installed terminal to the settings
+    aequalyn-terminal-cursor list       the installed terminals and what each can do, as JSON
+    aequalyn-terminal-cursor cleanup    take everything out again
+
+The settings are "terminalCursor" in ~/.config/aequalyn/settings.json (Control Center ->
+Terminal cursor); off, nothing is written. The colours are the ones Aequalyn gives kitty
+(~/.config/kitty/aequalyn-colors.conf), so aequalyn-apply-palette and aequalyn-theme run
+this after them. "Same as the mouse cursor" reads what Plume wears now, which Plume
+keeps in ~/.local/state/aequalyn-plume/worn.json.
+
+kitty and Ghostty run a shader made here (CORE below, one drawing for both). Rio has a
+trail of its own. The others can only change the cursor's shape, blinking and colour.
+
+What is written goes in files of its own, named aequalyn-cursor. The user's config gets
+one marked block (Alacritty: one import; Rio, which cannot include a file: the changed
+keys, their old values kept), and cleanup takes it out.
+
+The lantern and the embers are after an idea of Alex Arrufat's ghostty-lantern-cursor and
+its kitty port by kastormdz (both MIT); the drawing here is Aequalyn's own.
+"""
+import fcntl
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state")
+SETTINGS = os.path.join(CONF, "aequalyn", "settings.json")
+KEPT = os.path.join(STATE, "aequalyn", "terminal-cursor.json")
+# aequalyn-app-themes changes some of the same files: one at a time
+LOCK = os.path.join(STATE, "aequalyn", "app-themes-backup.json.lock")
+WORN = os.path.join(STATE, "aequalyn-plume", "worn.json")
+
+BEGIN = "aequalyn cursor: added by Aequalyn, removed when the terminal cursor is turned off"
+END = "end of aequalyn cursor"
+
+TRAILS = ("none", "comet", "beads", "ribbon", "sparks", "echoes", "bubbles")
+HALOS = ("none", "glow", "ring", "pulse", "spotlight", "crosshair", "target")
+COLOURS = ("theme", "palette", "border", "custom", "gradient", "rainbow", "fade", "speed")
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+# kitty can run shaders from 0.49 on; the cursor's last places came with 0.50
+KITTY_SINCE = (0, 50)
+ROW = 20.0     # the mouse cursor's sizes are pixels: this many are one line of text
+
+DEFAULTS = {
+    "on": False, "follow": "own", "without": [],
+    "lantern": True, "lanternReach": 8, "lanternStrength": 80, "embers": True,
+    "trail": "comet", "trailLife": 45, "trailSize": 50, "trailStrength": 85,
+    "halo": "glow", "haloSize": 300, "haloStrength": 60, "haloShow": "typing",
+    "colorMode": "theme", "customColor": "#7aa2f7", "customColor2": "#f7768e",
+    "shape": "", "blink": "",
+}
+CHOICES = {"follow": ("own", "cursor"), "trail": TRAILS, "halo": HALOS, "haloShow": ("typing", "always"),
+           "colorMode": COLOURS, "shape": ("", "block", "beam", "underline"), "blink": ("", "on", "off")}
+RANGES = {"lanternReach": (2, 30), "lanternStrength": (10, 100), "trailLife": (15, 150),
+          "trailSize": (10, 150), "trailStrength": (10, 100), "haloSize": (100, 1200), "haloStrength": (10, 100)}
+
+
+# ---- reading -----------------------------------------------------------------------------
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def read_json(path):
+    try:
+        d = json.loads(read(path) or "")
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def clean(raw):
+    """The settings, each one that is not as it should be back at its default."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(DEFAULTS)
+    for k, fallback in DEFAULTS.items():
+        v = raw.get(k, fallback)
+        if k in CHOICES:
+            out[k] = v if isinstance(v, str) and v in CHOICES[k] else fallback
+        elif k in RANGES:
+            ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+            out[k] = max(RANGES[k][0], min(RANGES[k][1], v)) if ok else fallback
+        elif isinstance(fallback, bool):
+            out[k] = v if isinstance(v, bool) else fallback
+        elif k == "without":
+            out[k] = [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+        else:
+            out[k] = v.lower() if isinstance(v, str) and HEX.match(v) else fallback
+    return out
+
+
+def hexes(v):
+    return [c.lower() for c in v if isinstance(c, str) and HEX.match(c)] if isinstance(v, list) else []
+
+
+def follow_mouse(cfg, worn):
+    """The trail, the halo and the colours of the mouse cursor, in place of the own ones."""
+    out = dict(cfg)
+    if not worn:
+        return out, {}
+    num = lambda k, d: worn[k] if isinstance(worn.get(k), (int, float)) and not isinstance(worn.get(k), bool) else d
+    out.update(trail=worn.get("trail"), halo=worn.get("halo"), colorMode=worn.get("colorMode"),
+               customColor=worn.get("customColor"), customColor2=worn.get("customColor2"),
+               trailLife=num("trailLife", cfg["trailLife"]), trailStrength=num("trailStrength", cfg["trailStrength"]),
+               trailSize=num("trailSize", 10) * 100 / ROW, haloSize=num("haloSize", 60) * 100 / ROW,
+               haloStrength=num("haloStrength", cfg["haloStrength"]))
+    return clean(out), {"accent": hexes([worn.get("accent")]), "palette": hexes(worn.get("palette")),
+                        "border": hexes(worn.get("border"))}
+
+
+def theme_colours():
+    """What Aequalyn last gave kitty: the theme's own colours."""
+    found = dict(re.findall(r"^(\w+)[ \t]+(#[0-9a-fA-F]{6})\b", read(os.path.join(CONF, "kitty", "aequalyn-colors.conf")) or "", re.M))
+    accent = found.get("cursor", "#7aa2f7").lower()
+    pal = [accent]
+    for k in ("color6", "color2", "color3", "color1"):
+        c = found.get(k, "").lower()
+        if c and c not in pal:
+            pal.append(c)
+    return {"accent": [accent], "palette": pal, "border": [], "base": found.get("background", "#101014").lower()}
+
+
+def ink(cfg, theme, worn):
+    """-> (how the colour runs, its stops): see INK in CORE."""
+    accent = (worn.get("accent") or theme["accent"])[0]
+    palette = worn.get("palette") or theme["palette"]
+    border = worn.get("border") or palette[:2]
+    mode = cfg["colorMode"]
+    if mode == "rainbow":
+        return 1, [accent]
+    if mode == "fade":
+        return 2, [accent]
+    return 0, {"palette": palette, "border": border, "custom": [cfg["customColor"]],
+               "gradient": [cfg["customColor"], cfg["customColor2"]],
+               "speed": ["#4775f0", "#47f0c4", "#f0e347", "#f04747"]}.get(mode, [accent])[:6]
+
+
+# ---- the drawing -------------------------------------------------------------------------
+# One source for GLSL (Ghostty) and Slang (kitty): only what both read alike. Places are in
+# pixels, y up; colours are sRGB. A frame around it gives SCREEN(p), the text as drawn, and
+# the cursor's last moves, newest first: MOVES of them, MOVE_TO/MOVE_FROM (left, bottom,
+# width, height) and MOVE_AGE in seconds, below 0 when there is none.
+CORE = r"""
+vec3 to_srgb(vec3 c) {
+    c = max(c, vec3(0.0, 0.0, 0.0));
+    return mix(c * 12.92, 1.055 * pow(c, vec3(0.4166667, 0.4166667, 0.4166667)) - 0.055, step(vec3(0.0031308, 0.0031308, 0.0031308), c));
+}
+vec3 to_linear(vec3 c) {
+    c = max(c, vec3(0.0, 0.0, 0.0));
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4, 2.4, 2.4)), step(vec3(0.04045, 0.04045, 0.04045), c));
+}
+
+vec3 stop_at(int i) {
+    if (i <= 0) return INK0;
+    if (i == 1) return INK1;
+    if (i == 2) return INK2;
+    if (i == 3) return INK3;
+    if (i == 4) return INK4;
+    return INK5;
+}
+
+vec3 hue(float h, float s, float l) {
+    vec3 k = abs(fract(vec3(h, h + 0.6666667, h + 0.3333333)) * 6.0 - 3.0) - 1.0;
+    return l + s * (1.0 - abs(2.0 * l - 1.0)) * (clamp(k, 0.0, 1.0) - 0.5);
+}
+
+// the colour at t: 0 at the cursor, 1 at the end of the tail
+vec3 ink(float t, float now) {
+    if (INK_MODE == 1) return hue(fract(now * 0.111 + t * 0.83), 0.85, 0.62);
+    if (INK_MODE == 2) return hue(fract(INK_HUE + sin(now * 0.25) * 0.19 + t * 0.08), 0.75, 0.62);
+    float x = clamp(t, 0.0, 1.0) * float(INK_LAST);
+    int i = int(floor(x));
+    return mix(stop_at(i), stop_at(min(i + 1, INK_LAST)), x - float(i));
+}
+
+vec4 over(vec4 c, vec3 color, float k) {
+    k = clamp(k, 0.0, 1.0);
+    return vec4(mix(c.rgb, color, k), mix(c.a, 1.0, k));
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+uint scramble(uint x) {
+    x = (x ^ (x >> 16u)) * 0x45d9f3bu;
+    x = (x ^ (x >> 16u)) * 0x45d9f3bu;
+    return x ^ (x >> 16u);
+}
+float dice(uint seed, uint n) { return float(scramble(seed * 31u + n * 2654435769u) & 0xffffu) / 65535.0; }
+
+float disc(vec2 q, float r) { return 1.0 - smoothstep(r - 0.8, r + 0.8, length(q)); }
+float ring(vec2 q, float r, float w) { return 1.0 - smoothstep(w * 0.5 - 0.3, w * 0.5 + 0.9, abs(length(q) - r)); }
+float line(vec2 q, vec2 a, vec2 b, float w) {
+    vec2 d = b - a;
+    float f = clamp(dot(q - a, d) / max(dot(d, d), 0.001), 0.0, 1.0);
+    return 1.0 - smoothstep(w * 0.5 - 0.3, w * 0.5 + 0.9, length(q - a - d * f));
+}
+float outside(vec2 p, vec4 r) {
+    vec2 q = abs(p - r.xy - r.zw * 0.5) - r.zw * 0.5;
+    return length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0);
+}
+
+// how lit it is since the last key: held, then let go
+float lit(float age) { return 1.0 - smoothstep(0.45, 1.0, age); }
+
+vec2 middle(vec4 r) { return r.xy + r.zw * 0.5; }
+
+// what one move leaves behind: a the new place, b the old one, row a line's height
+vec4 draw_trail(vec4 c, vec2 p, vec2 a, vec2 b, float age, float now, float row, uint seed) {
+    float size = TRAIL_SIZE * row;
+    float gone = age / TRAIL_LIFE;
+    vec2 d = b - a;
+    float len = length(d);
+    float reach = size * 3.0 + row * 3.0;
+    if (gone >= 1.0 || len < 0.5) return c;
+    if (any(lessThan(p, min(a, b) - reach)) || any(greaterThan(p, max(a, b) + reach))) return c;
+    vec2 dir = d / len;
+    float along = clamp(dot(p - a, dir), 0.0, len);
+    float off = length(p - a - dir * along);
+    // the far end goes first, so the tail draws in towards the cursor
+    float t = gone + along / len * 0.85;
+
+    if (TRAIL == 1) {
+        if (t >= 1.0) return c;
+        float w = size * 0.5 * (0.15 + 0.85 * (1.0 - t));
+        return over(c, ink(t, now), (1.0 - smoothstep(w - 1.0, w + 1.0, off)) * pow(1.0 - t, 1.3) * TRAIL_STRENGTH);
+    }
+    if (TRAIL == 3) {
+        if (t >= 1.0) return c;
+        float k = (1.0 - t) * TRAIL_STRENGTH;
+        c = over(c, ink(t, now), exp(-off * off / (size * size * 0.8)) * k * 0.3);
+        return over(c, ink(t, now), (1.0 - smoothstep(size * 0.4 - 1.0, size * 0.4 + 1.0, off)) * k);
+    }
+    if (TRAIL == 2 || TRAIL == 5) {
+        float gap = max(4.0, size * (TRAIL == 2 ? 1.6 : 2.0));
+        float near = floor(dot(p - a, dir) / gap + 0.5);
+        for (int i = -1; i <= 1; i++) {
+            float at = (near + float(i)) * gap;
+            float s = gone + at / len * 0.85;
+            if (at < 0.0 || at > len || s >= 1.0) continue;
+            vec2 q = p - a - dir * at;
+            float k = TRAIL == 2 ? disc(q, max(0.8, size * 0.5 * (1.0 - 0.7 * s)))
+                                 : ring(q, size * (0.4 + 1.4 * s), max(1.0, size * 0.14));
+            c = over(c, ink(s, now), k * (1.0 - s) * TRAIL_STRENGTH);
+        }
+        return c;
+    }
+    // sparks and bubbles: let go along the way, more of them on a longer one
+    int many = int(clamp(3.0 + len / row * 0.8, 4.0, TRAIL == 4 ? 22.0 : 14.0));
+    for (int i = 0; i < many; i++) {
+        uint s = scramble(seed + uint(i) * 977u);
+        float life = TRAIL_LIFE * (0.45 + 0.55 * dice(s, 1u));
+        float u = age / life;
+        if (u >= 1.0) continue;
+        vec2 from = a + d * (float(i) + dice(s, 2u)) / float(many);
+        if (TRAIL == 4) {
+            float turn = dice(s, 3u) * 6.2831853;
+            vec2 v = vec2(cos(turn), sin(turn)) * row * (1.0 + 4.5 * dice(s, 4u)) + vec2(0.0, row * 1.5);
+            vec2 fall = vec2(0.0, -row * 8.0);
+            vec2 at = from + v * age + fall * 0.5 * age * age;
+            c = over(c, ink(u, now), line(p, at, at - (v + fall * age) * 0.045, max(1.0, size * 0.22 * (1.0 - 0.6 * u)))
+                                     * (1.0 - u) * TRAIL_STRENGTH);
+        } else {
+            float r = size * (0.2 + 0.3 * dice(s, 5u)) * (1.0 + 0.8 * u);
+            vec2 q = p - from - vec2(sin(dice(s, 6u) * 6.28 + age * 4.0) * size * 0.35, age * row * 1.6);
+            c = over(c, ink(u, now), ring(q, r, max(1.0, size * 0.1)) * (1.0 - u) * TRAIL_STRENGTH);
+            c = over(c, ink(u, now), disc(q + vec2(r * 0.35, -r * 0.35), max(0.6, r * 0.18)) * (1.0 - u) * 0.5 * TRAIL_STRENGTH);
+        }
+    }
+    return c;
+}
+
+vec4 draw_halo(vec4 c, vec2 p, vec2 at, vec4 cur, float now, float row, float k) {
+    vec2 q = p - at;
+    float size = HALO_SIZE * row;
+    float r = length(q);
+    k *= HALO_STRENGTH;
+    if (k <= 0.0) return c;
+    if (HALO == 1) {
+        float x = clamp(r / size, 0.0, 1.0);
+        // fainter over the cursor itself: the letter in it stays readable
+        return over(c, ink(x * 0.6, now), 0.6 * pow(1.0 - x, 2.0) * k * mix(0.85, 1.0, smoothstep(-1.0, 1.0, outside(p, cur))));
+    }
+    if (HALO == 2) {
+        c = over(c, ink(0.0, now), 0.12 * disc(q, size * 0.5) * k);
+        return over(c, ink(0.0, now), 0.9 * ring(q, size * 0.5, max(1.2, size * 0.04)) * k);
+    }
+    if (HALO == 3) {
+        float w = fract(now / 1.4);
+        c = over(c, ink(0.0, now), 0.85 * ring(q, size * 0.42 * (1.0 + 0.08 * sin(now * 3.2)), max(1.2, size * 0.04)) * k);
+        return over(c, ink(w, now), 0.6 * (1.0 - w) * ring(q, size * 0.42 * (1.0 + 1.2 * w), max(1.2, size * 0.03)) * k);
+    }
+    if (HALO == 4) {
+        // a wide pool: what is being read stays lit
+        float x = length(q * vec2(0.45, 1.0));
+        return over(c, vec3(0.0, 0.0, 0.0), 0.6 * smoothstep(size * 0.5, size, x) * k);
+    }
+    if (HALO == 5) {
+        float far = max(abs(q.x), abs(q.y)) - size * 0.35;
+        float thin = 1.0 - smoothstep(0.4, 1.2, min(abs(q.x), abs(q.y)));
+        return over(c, ink(clamp(far / (row * 40.0), 0.0, 1.0), now),
+                    far < 0.0 ? 0.0 : thin * (0.12 + 0.6 * exp(-far / (row * 6.0))) * k);
+    }
+    float turn = now * 0.6;
+    q = abs(vec2(q.x * cos(turn) + q.y * sin(turn), q.y * cos(turn) - q.x * sin(turn)));
+    float e = size * 0.5, w = max(1.5, size * 0.045);
+    return over(c, ink(0.0, now), 0.9 * k * max(line(q, vec2(e, e * 0.55), vec2(e, e), w), line(q, vec2(e * 0.55, e), vec2(e, e), w)));
+}
+
+// embers belong to the columns of the text, not to the cursor: they rise on undisturbed
+// while the cursor types away from them
+vec4 draw_embers(vec4 c, vec2 p, vec4 cur, vec2 cell, float age, float now, bool typed) {
+    vec2 q = (p - cur.xy) / cell;
+    if (q.y < -0.5 || q.y > 4.0 || q.x > 3.0 || q.x < -9.0) return c;
+    float column = floor(cur.x / cell.x + 0.5);
+    for (int back = 0; back < 7; back++) {
+        if (back > 0 && !typed) break;
+        float glow = lit(age) * (1.0 - float(back) / 7.0);
+        for (int n = 0; n < 2; n++) {
+            uint home = uint(max(column - float(back), 0.0)) * 131u + uint(n) * 7919u + uint(max(cur.y, 0.0));
+            float beat = now / 0.9 + dice(home, 9u);
+            float u = fract(beat);
+            uint s = scramble(home + uint(floor(beat)) * 7u);
+            if (dice(s, 0u) > 0.6) continue;
+            vec2 at = vec2(dice(s, 1u) - float(back) + (dice(s, 2u) - 0.5) * 1.6 * u + 0.18 * sin(u * 7.0 + 6.28 * dice(s, 3u)),
+                           0.7 + (1.0 + 1.4 * dice(s, 4u)) * u * (2.0 - u));
+            vec2 far = (q - at) * vec2(cell.x / cell.y, 1.0);
+            float r = 0.075 * (0.7 + 0.9 * dice(s, 5u)) * (1.0 - 0.6 * u);
+            float k = exp(-dot(far, far) / (r * r)) + 0.25 * exp(-dot(far, far) / (r * r * 7.0));
+            c = over(c, mix(ink(u, now), vec3(1.0, 1.0, 1.0), 0.25 * (1.0 - u)),
+                     k * glow * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.5, 1.0, u)));
+        }
+    }
+    return c;
+}
+
+vec4 aequalyn_cursor(vec4 c, vec2 p, float now, bool halo, bool rest CTX_IN) {
+    vec4 cur = MOVE_TO(0);
+    float age = MOVE_AGE(0);
+    if (age < 0.0 || cur.z <= 0.0 || cur.w <= 0.0) return c;
+    // the size of a letter, whatever the cursor's shape
+    float row = cur.w < cur.z * 0.6 ? cur.z * 2.0 : cur.w;
+    vec2 cell = vec2(cur.z < cur.w * 0.3 ? row * 0.5 : cur.z, row);
+    vec2 to = vec2(cur.x + cell.x * 0.5, cur.y + row * 0.5);
+    vec4 old = MOVE_FROM(0);
+    bool known = old.z > 0.0 && old.w > 0.0;
+    vec2 step_ = known ? middle(old) - middle(cur) : vec2(0.0, 0.0);
+    bool typed = known && abs(step_.x) < cell.x * 2.5 && abs(step_.y) < row * 0.5;
+    // the light glides to where the cursor went
+    float glide = 1.0 - pow(1.0 - clamp(age / 0.14, 0.0, 1.0), 3.0);
+    vec2 at = to + step_ * (1.0 - glide);
+
+    if (LANTERN && rest) {
+        vec2 q = (p - at) / vec2(LANTERN_REACH * cell.x, max(1.7, LANTERN_REACH * 0.22) * row);
+        float k = lit(age) * LANTERN_STRENGTH * (1.0 - smoothstep(0.1, 1.0, length(q)));
+        if (k > 0.0 && outside(p, cur) > 0.0) {
+            // the paper is what two corners of this letter's cell agree on
+            vec2 home = cur.xy + floor((p - cur.xy) / cell) * cell;
+            vec3 paper = SCREEN(home + vec2(0.5, 0.5));
+            vec3 other = SCREEN(home + cell - vec2(1.0, 1.0));
+            float text = smoothstep(0.1, 0.45, distance(c.rgb, paper)) * (1.0 - smoothstep(0.03, 0.1, distance(paper, other)));
+            c.rgb = mix(c.rgb, mix(ink(length(q) * 0.5, now), c.rgb, 0.12), k * text);
+        }
+    }
+    if (HALO > 0 && halo) c = draw_halo(c, p, at, cur, now, row, HALO_ALWAYS ? 1.0 : lit(age));
+    if (TRAIL > 0 && rest) {
+        vec4 before = c;
+        for (int i = MOVES - 1; i >= 0; i--) {
+            float then = MOVE_AGE(i);
+            vec4 a = MOVE_TO(i);
+            vec4 b = MOVE_FROM(i);
+            if (then < 0.0 || then >= TRAIL_LIFE || b.z <= 0.0) continue;
+            c = draw_trail(c, p, middle(a), middle(b), then, now, row, uint(max(a.x * 7.0 + a.y * 13.0, 0.0)));
+        }
+        // it comes out from behind the cursor: the letter there stays readable
+        if (outside(p, cur) <= 0.0) c = before;
+    }
+    if (EMBERS && rest && age < 1.0) c = draw_embers(c, p, cur, cell, age, now, typed);
+    return c;
+}
+"""
+
+GHOSTTY = r"""
+#define MOVES 1
+#define CTX_IN
+#define SCREEN(p) to_srgb(texture(iChannel0, (p) / iResolution.xy).rgb)
+#define RECT(r) vec4((r).x, (r).y - (r).w, (r).z, (r).w)
+#define MOVE_TO(i) RECT(iCurrentCursor)
+#define MOVE_FROM(i) RECT(iPreviousCursor)
+#define MOVE_AGE(i) (iTime - iTimeCursorChange)
+%s
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    // Ghostty draws in linear light on Linux: its textures and what comes out of here are both
+    fragColor = texture(iChannel0, fragCoord / iResolution.xy);
+    if (iFocus == 0 || iCursorVisible == 0) return;
+    vec4 was = vec4(to_srgb(fragColor.rgb), fragColor.a);
+    vec4 c = aequalyn_cursor(was, fragCoord, iTime, true, true);
+    if (c != was) fragColor = vec4(to_linear(c.rgb), c.a);
+}
+"""
+
+KITTY = r"""#language slang 2026
+import kitty_custom_shader_types;
+
+#define vec2 float2
+#define vec3 float3
+#define vec4 float4
+#define mix lerp
+#define fract frac
+#define lessThan(a, b) ((a) < (b))
+#define greaterThan(a, b) ((a) > (b))
+%s
+#define MOVES 8
+#define CTX_IN , KittyTextures t, KittyCustomShaderData d, vec2 size
+#define SCREEN(p) to_srgb(t.backbuffer.Sample((p) / size).rgb)
+#define RECT(e) vec4((e).x * size.x, (e).w * size.y, ((e).y - (e).x) * size.x, ((e).z - (e).w) * size.y)
+#define MOVE_TO(i) RECT(d.cursor_trail_history_to[i])
+#define MOVE_FROM(i) RECT(d.cursor_trail_history_from[i])
+#define MOVE_AGE(i) d.cursor_trail_history_age[(i) / 4][(i) %% 4]
+
+static const bool DRAW_HALO = true;
+static const bool DRAW_REST = true;
+
+%s
+public float4 fragment_main(float4 color, KittyTextures t, KittyCustomShaderData d) {
+    vec2 size = vec2(d.viewport_size_pixels);
+    vec4 was = vec4(to_srgb(color.rgb), color.a);
+    vec4 c = aequalyn_cursor(was, t.pos * size, d.wrapped_time(3600u), DRAW_HALO, DRAW_REST, t, d, size);
+    // untouched pixels go back exactly as they came
+    return all(c == was) ? color : vec4(to_linear(c.rgb), c.a);
+}
+"""
+
+
+def vec(c):
+    return "vec3(%s)" % ", ".join("%.4f" % (int(c[i:i + 2], 16) / 255) for i in (1, 3, 5))
+
+
+def hue_of(c):
+    import colorsys
+    return colorsys.rgb_to_hls(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0]
+
+
+def defines(cfg, mode, stops):
+    d = {"TRAIL": TRAILS.index(cfg["trail"]), "TRAIL_LIFE": "%.3f" % (cfg["trailLife"] / 100),
+         "TRAIL_SIZE": "%.3f" % (cfg["trailSize"] / 100), "TRAIL_STRENGTH": "%.3f" % (cfg["trailStrength"] / 100),
+         "HALO": HALOS.index(cfg["halo"]), "HALO_SIZE": "%.3f" % (cfg["haloSize"] / 100),
+         "HALO_STRENGTH": "%.3f" % (cfg["haloStrength"] / 100),
+         "HALO_ALWAYS": "true" if cfg["haloShow"] == "always" else "false",
+         "LANTERN": "true" if cfg["lantern"] else "false", "LANTERN_REACH": "%.1f" % cfg["lanternReach"],
+         "LANTERN_STRENGTH": "%.3f" % (cfg["lanternStrength"] / 100), "EMBERS": "true" if cfg["embers"] else "false",
+         "INK_MODE": mode, "INK_HUE": "%.4f" % hue_of(stops[0]), "INK_LAST": len(stops) - 1}
+    d.update({"INK%d" % i: vec(stops[min(i, len(stops) - 1)]) for i in range(6)})
+    return "\n".join("#define %s %s" % kv for kv in d.items())
+
+
+def draws(cfg):
+    return cfg["lantern"] or cfg["embers"] or cfg["trail"] != "none" or cfg["halo"] != "none"
+
+
+def ghostty_shader(cfg, mode, stops):
+    return "// Written by aequalyn-terminal-cursor; changed with your settings.\n" + defines(cfg, mode, stops) + GHOSTTY % CORE
+
+
+def kitty_shader(cfg, mode, stops):
+    return KITTY % (defines(cfg, mode, stops), CORE)
+
+
+def kitty_pipeline(cfg, name):
+    """When kitty draws: while something moves, and for a halo that stays, once more
+    whenever the text changes (all the time only for one that moves by itself)."""
+    last = max(1.0 if cfg["lantern"] or cfg["embers"] or cfg["halo"] != "none" else 0, cfg["trailLife"] / 100 if cfg["trail"] != "none" else 0)
+    group = lambda stop, step, halo, rest: "\n".join([
+        "startgroup", "    animation_start cursor-trail-move", "    animation_stop %s" % stop, "    animation_step %d" % step,
+        "    var bool DRAW_HALO %s" % halo, "    var bool DRAW_REST %s" % rest, "    shaders " + name, "endgroup", ""])
+    moving = int(last * 1000) + 100
+    if cfg["halo"] == "none" or cfg["haloShow"] != "always":
+        return group(moving, 16, "true", "true")
+    itself = cfg["halo"] in ("pulse", "target") or cfg["colorMode"] in ("rainbow", "fade")
+    return group("never", 33 if itself else 0, "true", "false") + group(moving, 16, "false", "true")
+
+
+# ---- writing -----------------------------------------------------------------------------
+def write(path, text):
+    """-> True when it changed. Through a link, and with the permissions it had."""
+    if read(path) == text:
+        return False
+    path = os.path.realpath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp-aequalyn"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    if os.path.exists(path):
+        shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+    return True
+
+
+def remove(*paths):
+    gone = False
+    for p in paths:
+        try:
+            os.remove(p)
+            gone = True
+        except FileNotFoundError:
+            pass
+    return gone
+
+
+def without_block(text):
+    return re.sub(r"^[^\n]*%s[^\n]*\n.*?^[^\n]*%s[^\n]*(?:\n|\Z)" % (re.escape(BEGIN), re.escape(END)), "", text, flags=re.M | re.S)
+
+
+def put_block(kept, app, path, lines, mark="#", before=None):
+    """One marked block in the user's file: at its end, or before the first line that
+    matches `before`. A file made for it is remembered, to go away with it."""
+    old = read(path)
+    if old is None:
+        kept.setdefault("made", {})[app] = path
+    text = without_block(old or "")
+    ours = "\n".join(["%s %s" % (mark, BEGIN)] + lines + ["%s %s" % (mark, END)]) + "\n"
+    cut = re.search(before, text, re.M) if before else None
+    at = cut.start() if cut else len(text)
+    head = text[:at]
+    return write(path, head + ("" if not head or head.endswith("\n") else "\n") + ours + text[at:])
+
+
+def drop_made(kept, app, path, text):
+    """A file that is empty now, and was made here, goes; another one is written back."""
+    made = kept.get("made", {}).pop(app, None)
+    return remove(path) if made == path and not text.strip() else write(path, text)
+
+
+def take_block(kept, app, path):
+    old = read(path)
+    return bool(old and BEGIN in old) and drop_made(kept, app, path, without_block(old))
+
+
+def processes(name):
+    out = []
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(d).st_uid != os.getuid():
+                continue
+            with open(d + "/cmdline", "rb") as f:
+                exe = os.path.basename(f.read().split(b"\0")[0].decode(errors="replace"))
+            comm = (read(d + "/comm") or "").strip()
+            # a wrapped program is called .name-wrapped
+            if name in (exe, comm) or comm.startswith("." + name):
+                out.append(int(os.path.basename(d)))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def tell(sig, name):
+    """Signal the running ones that handle it: it would end the others."""
+    for pid in processes(name):
+        try:
+            caught = int(re.search(r"^SigCgt:\s*([0-9a-f]+)", read("/proc/%d/status" % pid) or "", re.M).group(1), 16)
+            if caught >> (sig - 1) & 1:
+                os.kill(pid, sig)
+        except (OSError, AttributeError, ValueError):
+            continue
+
+
+# ---- the terminals -----------------------------------------------------------------------
+class Look:
+    """What a terminal is given: the settings, the colours, and the cursor's own colour
+    (None: the theme's, which the terminal has already)."""
+
+    def __init__(self, cfg, theme, worn):
+        self.cfg, self.base = cfg, theme["base"]
+        self.mode, self.stops = ink(cfg, theme, worn)
+        self.accent = theme["accent"][0]
+        self.colour = self.stops[0] if self.mode == 0 and self.stops[0] != self.accent else None
+        light = lambda c: sum(int(c[i:i + 2], 16) * w for i, w in ((1, .299), (3, .587), (5, .114))) > 140
+        self.on_colour = "#101010" if self.colour and light(self.colour) else "#ffffff"
+
+
+def last_value(text, pattern):
+    found = re.findall(pattern, text or "", re.M)
+    return found[-1].strip() if found else ""
+
+
+def kitty_can():
+    """'' when kitty can draw it, or what is missing."""
+    try:
+        out = subprocess.run(["kitty", "--version"], capture_output=True, text=True, timeout=10).stdout
+        v = tuple(int(x) for x in re.search(r"(\d+)\.(\d+)", out).groups())
+    except (OSError, subprocess.SubprocessError, AttributeError):
+        return "version"
+    if v < KITTY_SINCE:
+        return "version"
+    return "" if shutil.which("slangc") else "slangc"
+
+
+def kitty_shaders(but=""):
+    """The shader files made here, without the ones in use."""
+    return [f for f in glob.glob(os.path.join(glob.escape(CONF), "kitty", "shaders", "aequalyn-cursor-*"))
+            if not but or os.path.basename(f).rpartition(".")[0] != but]
+
+
+def kitty_apply(look, kept):
+    cfg, d = look.cfg, os.path.join(CONF, "kitty")
+    path = os.path.join(d, "kitty.conf")
+    out = ["# Written by aequalyn-terminal-cursor; changed with your settings."]
+    name = ""
+    if look.colour:
+        out += ["cursor " + look.colour, "cursor_text_color " + look.on_colour]
+    if cfg["shape"]:
+        has = last_value(without_block(read(path) or ""), r"^shell_integration[ \t]+([^\n#]+)").split()
+        # kitty's shell integration makes the cursor a beam at the prompt
+        out += ["cursor_shape " + cfg["shape"], "shell_integration " + " ".join(
+            has if "disabled" in has or "no-cursor" in has else [x for x in has if x != "enabled"] + ["no-cursor"])]
+    if cfg["blink"]:
+        out.append("cursor_blink_interval " + ("-1" if cfg["blink"] == "on" else "0"))
+    if draws(cfg) and not kitty_can():
+        # kitty tells where the cursor was only while its own trail is on: as short as can be
+        shader = kitty_shader(cfg, look.mode, look.stops)
+        # an open kitty reads a shader again only under another name
+        name = "aequalyn-cursor-" + hashlib.sha256((shader + kitty_pipeline(cfg, "")).encode()).hexdigest()[:10]
+        write(os.path.join(d, "shaders", name + ".slang"), shader)
+        write(os.path.join(d, "shaders", name + ".pipeline"), kitty_pipeline(cfg, name))
+        mine = last_value(without_block(read(path) or ""), r"^custom_shaders[ \t]+([^\n]+)")
+        out += ["cursor_trail 1", "cursor_trail_start_threshold 0", "cursor_trail_decay 0.01 0.02",
+                "custom_shaders " + " ".join(x for x in (mine, name) if x)]
+    changed = write(os.path.join(d, "aequalyn-cursor.conf"), "\n".join(out) + "\n")
+    if put_block(kept, "kitty", path, ["include aequalyn-cursor.conf"]) or changed:
+        tell(signal.SIGUSR1, "kitty")
+    remove(*kitty_shaders(but=name))
+
+
+def kitty_cleanup(kept):
+    d = os.path.join(CONF, "kitty")
+    if take_block(kept, "kitty", os.path.join(d, "kitty.conf")):
+        tell(signal.SIGUSR1, "kitty")
+    remove(os.path.join(d, "aequalyn-cursor.conf"), *kitty_shaders())
+
+
+def ghostty_file():
+    for name in ("config.ghostty", "config"):
+        if os.path.isfile(os.path.join(CONF, "ghostty", name)):
+            return os.path.join(CONF, "ghostty", name)
+    return os.path.join(CONF, "ghostty", "config")
+
+
+def ghostty_apply(look, kept):
+    cfg, d, path = look.cfg, os.path.join(CONF, "ghostty"), ghostty_file()
+    out = ["# Written by aequalyn-terminal-cursor; changed with your settings."]
+    changed = False
+    if look.colour:
+        out += ["cursor-color = " + look.colour, "cursor-text = " + look.on_colour]
+    if cfg["shape"]:
+        has = [x.strip() for x in last_value(without_block(read(path) or ""), r"^shell-integration-features[ \t]*=([^\n]*)").split(",")]
+        out += ["cursor-style = " + {"beam": "bar"}.get(cfg["shape"], cfg["shape"]),
+                "shell-integration-features = " + ",".join([x for x in has if x and x not in ("cursor", "no-cursor", "true")] + ["no-cursor"])]
+    if cfg["blink"]:
+        out.append("cursor-style-blink = " + ("true" if cfg["blink"] == "on" else "false"))
+    if draws(cfg):
+        out.append("custom-shader = aequalyn-cursor.glsl")
+        changed = write(os.path.join(d, "aequalyn-cursor.glsl"), ghostty_shader(cfg, look.mode, look.stops))
+    changed = write(os.path.join(d, "aequalyn-cursor"), "\n".join(out) + "\n") or changed
+    if put_block(kept, "ghostty", path, ["config-file = ?aequalyn-cursor"]) or changed:
+        tell(signal.SIGUSR2, "ghostty")
+
+
+def ghostty_cleanup(kept):
+    if take_block(kept, "ghostty", ghostty_file()):
+        tell(signal.SIGUSR2, "ghostty")
+    remove(os.path.join(CONF, "ghostty", "aequalyn-cursor"), os.path.join(CONF, "ghostty", "aequalyn-cursor.glsl"))
+
+
+def foot_apply(look, kept):
+    cfg = look.cfg
+    out = ["# Written by aequalyn-terminal-cursor; changed with your settings.", "[cursor]"]
+    if cfg["shape"]:
+        out.append("style=" + cfg["shape"])
+    if cfg["blink"]:
+        out.append("blink=" + ("yes" if cfg["blink"] == "on" else "no"))
+    if look.colour:
+        out += ["[colors-dark]", "cursor=%s %s" % (look.on_colour[1:], look.colour[1:])]
+    mine = os.path.join(CONF, "foot", "aequalyn-cursor.ini")
+    write(mine, "\n".join(out) + "\n")
+    # an include stands before the first section
+    put_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini"), ["include=" + mine], before=r"^\[")
+
+
+def foot_cleanup(kept):
+    take_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini"))
+    remove(os.path.join(CONF, "foot", "aequalyn-cursor.ini"))
+
+
+def alacritty_file():
+    for p in (os.path.join(CONF, "alacritty", "alacritty.toml"), os.path.join(HOME, ".alacritty.toml")):
+        if os.path.isfile(p):
+            return p
+    return os.path.join(CONF, "alacritty", "alacritty.toml")
+
+
+def with_import(text, ours):
+    """Alacritty's import list with one more file, last, so it wins over the others."""
+    import tomllib
+    have = tomllib.loads(text)
+    if json.loads(ours) in have.get("general", have).get("import", have.get("import", [])):
+        return text
+    if "import" in have.get("general", {}) or "import" in have:
+        new = re.sub(r"^((?:general\.)?import\s*=\s*\[)([^\]]*)\]", lambda m: "%s%s%s]" % (
+            m.group(1), m.group(2).rstrip().rstrip(",") + ", " if m.group(2).strip() else "", ours), text, count=1, flags=re.M)
+    elif "general" in have:
+        new = re.sub(r"^\[general\][^\n]*(\n|\Z)", lambda m: "%s\nimport = [%s]\n" % (m.group(0).rstrip("\n"), ours), text, count=1, flags=re.M)
+    else:
+        new = text + ("" if not text or text.endswith("\n") else "\n") + "[general]\nimport = [%s]\n" % ours
+    after = tomllib.loads(new)
+    if json.loads(ours) not in after.get("general", after).get("import", after.get("import", [])):
+        raise ValueError("no place for the import")
+    return new
+
+
+def without_import(text, ours):
+    text = re.sub(r"(,[ \t]*)?" + re.escape(ours), "", text, count=1)
+    # the table that held nothing else
+    return re.sub(r"^\[general\]\nimport = \[\]\n", "", text, count=1, flags=re.M)
+
+
+def alacritty_mine():
+    return os.path.join(CONF, "alacritty", "aequalyn-cursor.toml")
+
+
+def alacritty_apply(look, kept):
+    cfg, out = look.cfg, ["# Written by aequalyn-terminal-cursor; changed with your settings."]
+    style = (['shape = "%s"' % cfg["shape"].capitalize()] if cfg["shape"] else []) + \
+            (['blinking = "%s"' % {"on": "Always", "off": "Never"}[cfg["blink"]]] if cfg["blink"] else [])
+    if style:
+        out += ["[cursor]", "style = { %s }" % ", ".join(style)]
+    if look.colour:
+        out += ["[colors.cursor]", 'text = "%s"' % look.on_colour, 'cursor = "%s"' % look.colour]
+    path = alacritty_file()
+    old = read(path)
+    new = with_import(old or "", json.dumps(alacritty_mine()))
+    write(alacritty_mine(), "\n".join(out) + "\n")
+    if old is None:
+        kept.setdefault("made", {})["alacritty"] = path
+    write(path, new)
+
+
+def alacritty_cleanup(kept):
+    path, ours = alacritty_file(), json.dumps(alacritty_mine())
+    old = read(path)
+    if old and ours in old:
+        drop_made(kept, "alacritty", path, without_import(old, ours))
+    remove(alacritty_mine())
+
+
+WEZTERM_BLOCK = 'pcall(function() dofile(%s)(%s) end)'
+
+
+def wezterm_file():
+    for p in (os.path.join(CONF, "wezterm", "wezterm.lua"), os.path.join(HOME, ".wezterm.lua")):
+        if os.path.isfile(p):
+            return p
+    return os.path.join(CONF, "wezterm", "wezterm.lua")
+
+
+def wezterm_apply(look, kept):
+    cfg, path = look.cfg, wezterm_file()
+    out = ["-- Written by aequalyn-terminal-cursor; changed with your settings.", "return function(config)"]
+    if cfg["shape"] or cfg["blink"]:
+        out.append('  config.default_cursor_style = "%s%s"' % (
+            "Blinking" if cfg["blink"] == "on" else "Steady", {"beam": "Bar", "underline": "Underline"}.get(cfg["shape"], "Block")))
+    if look.colour:
+        out += ["  config.colors = config.colors or {}", '  config.colors.cursor_bg = "%s"' % look.colour,
+                '  config.colors.cursor_border = "%s"' % look.colour, '  config.colors.cursor_fg = "%s"' % look.on_colour]
+    text = read(path)
+    if text is None:
+        return      # it runs on its own defaults: no config of the user's to add to
+    ends = re.findall(r"^return[ \t]+([A-Za-z_]\w*)[ \t]*;?[ \t]*$", without_block(text), re.M)
+    if len(ends) != 1:
+        return      # not the usual "return config": left alone
+    mine = os.path.join(CONF, "wezterm", "aequalyn-cursor.lua")
+    write(mine, "\n".join(out + ["end"]) + "\n")
+    put_block(kept, "wezterm", path, [WEZTERM_BLOCK % (json.dumps(mine), ends[0])], mark="--", before=r"^return[ \t]+[A-Za-z_]\w*[ \t]*;?[ \t]*$")
+
+
+def wezterm_cleanup(kept):
+    take_block(kept, "wezterm", wezterm_file())
+    remove(os.path.join(CONF, "wezterm", "aequalyn-cursor.lua"))
+
+
+def toml_get(text, table, key):
+    m = re.search(r"^\[%s\][^\n]*\n(?:(?!\[)[^\n]*\n)*?%s[ \t]*=[ \t]*([^\n]*)" % (re.escape(table), re.escape(key)), text, re.M)
+    return m.group(1).strip() if m else None
+
+
+def toml_set(text, table, key, value):
+    """One key of a table, the rest untouched; value None takes it out, and the table with
+    it when nothing is left there."""
+    lines = text.splitlines()
+    at = next((i for i, x in enumerate(lines) if x.strip() == "[%s]" % table), None)
+    if at is None:
+        if value is None:
+            return text
+        return text + ("" if not text or text.endswith("\n") else "\n") + "[%s]\n%s = %s\n" % (table, key, value)
+    end = next((i for i in range(at + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+    where = next((i for i in range(at + 1, end) if re.match(re.escape(key) + r"[ \t]*=", lines[i].strip())), None)
+    if value is None:
+        if where is not None:
+            del lines[where]
+            if not any(x.strip() for x in lines[at + 1:end - 1]):
+                del lines[at:end - 1]
+    elif where is not None:
+        lines[where] = "%s = %s" % (key, value)
+    else:
+        lines.insert(at + 1, "%s = %s" % (key, value))
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+def rio_file():
+    return os.path.join(CONF, "rio", "config.toml")
+
+
+def rio_apply(look, kept):
+    import tomllib
+    cfg, want = look.cfg, {}
+    trail = cfg["trail"] != "none"
+    want["effects", "trail-cursor"] = "true" if trail else "false"
+    if trail:
+        ms = cfg["trailLife"] * 10
+        want["effects", "trail-cursor-color"] = '"%s"' % look.stops[0]
+        want["effects", "trail-cursor-opacity"] = "%.2f" % (cfg["trailStrength"] / 100)
+        want["effects", "trail-cursor-decay"] = "[%d, %d]" % (ms * 0.25, ms)
+        want["effects", "trail-cursor-start-threshold"] = "0"
+    if cfg["shape"]:
+        want["cursor", "shape"] = '"%s"' % cfg["shape"]
+    if cfg["blink"]:
+        want["cursor", "blinking"] = "true" if cfg["blink"] == "on" else "false"
+    if look.colour:
+        want["colors", "cursor"] = '"%s"' % look.colour
+    text = read(rio_file())
+    if text is None:
+        kept.setdefault("made", {})["rio"] = rio_file()
+    text = rio_back(text or "", kept)
+    tomllib.loads(text)     # one that cannot be read is left alone
+    olds = []
+    for (table, key), value in want.items():
+        olds.append([table, key, toml_get(text, table, key), value])
+        text = toml_set(text, table, key, value)
+    tomllib.loads(text)
+    kept["rio"] = olds
+    write(rio_file(), text)
+
+
+def rio_back(text, kept):
+    for table, key, old, ours in reversed(kept.get("rio", [])):
+        if toml_get(text, table, key) == ours:      # not when the user chose another since
+            text = toml_set(text, table, key, old)
+    return text
+
+
+def rio_cleanup(kept):
+    text = read(rio_file())
+    if text is not None and kept.get("rio"):
+        drop_made(kept, "rio", rio_file(), rio_back(text, kept))
+    kept.pop("rio", None)
+
+
+# id: name, program, apply, cleanup, what it can do
+TERMINALS = {
+    "kitty": ("kitty", "kitty", kitty_apply, kitty_cleanup, "all"),
+    "ghostty": ("Ghostty", "ghostty", ghostty_apply, ghostty_cleanup, "all"),
+    "rio": ("Rio", "rio", rio_apply, rio_cleanup, "trail"),
+    "alacritty": ("Alacritty", "alacritty", alacritty_apply, alacritty_cleanup, "shape"),
+    "foot": ("foot", "foot", foot_apply, foot_cleanup, "shape"),
+    "wezterm": ("WezTerm", "wezterm", wezterm_apply, wezterm_cleanup, "shape"),
+}
+
+
+def listing():
+    out = []
+    for key, (name, program, _, _, does) in TERMINALS.items():
+        if shutil.which(program):
+            out.append({"id": key, "name": name, "does": does, "missing": kitty_can() if key == "kitty" else ""})
+    return out
+
+
+def one_at_a_time():
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    lock = open(LOCK, "w", encoding="utf-8")
+    for _ in range(300):
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            time.sleep(0.1)
+    return lock
+
+
+def apply(off=False):
+    lock = one_at_a_time()      # goes with the process
+    # read after the wait, so the newest settings win
+    raw = read_json(SETTINGS).get("terminalCursor")
+    cfg, worn = clean(raw), {}
+    if cfg["follow"] == "cursor":
+        cfg, worn = follow_mouse(cfg, read_json(WORN))
+    kept = read_json(KEPT)
+    was = json.dumps(kept, sort_keys=True)
+    look = Look(cfg, theme_colours(), worn)
+    bad = 0
+    for key, (name, program, put, take, _) in TERMINALS.items():
+        wanted = cfg["on"] and not off and key not in cfg["without"] and shutil.which(program)
+        if not wanted and key not in kept.get("in", []):
+            continue
+        try:
+            put(look, kept) if wanted else take(kept)
+            kept["in"] = sorted(set(kept.get("in", [])) - {key} | ({key} if wanted else set()))
+        except (OSError, ValueError) as e:
+            bad = 1
+            print("aequalyn-terminal-cursor: %s left as it is: %s" % (name, e), file=sys.stderr)
+    if json.dumps(kept, sort_keys=True) != was:
+        write(KEPT, json.dumps(kept, indent=2) + "\n")
+    lock.close()
+    return bad
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(listing()))
+        return 0
+    if argv in (["apply"], ["cleanup"]):
+        return apply(off=argv == ["cleanup"])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
