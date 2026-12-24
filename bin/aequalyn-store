@@ -1024,8 +1024,6 @@ def fetch_pack(root, idx, dest, src):
     if dest.exists():
         shutil.rmtree(dest)
     staged.rename(dest)
-    if kind == "look":
-        write_parts()
 
 
 def activate(kind, ident, enable):

@@ -302,5 +302,29 @@ with tempfile.TemporaryDirectory() as t:
     doc = json.loads(pj.read_text()) if pj.exists() else {}
     ok(r.returncode == 0 and "harbour" not in doc.get("looks", {}), f"a removed look's parts are gone: {r.stderr.strip()[:160]}")
 
+# a wallpaper pack: installed, recorded, installed again over itself, and removed
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    env = dict(os.environ, HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config"), XDG_DATA_HOME=str(tmp / "data"),
+               XDG_STATE_HOME=str(tmp / "state"))
+    src = tmp / "aequalyn-wallpapers-moss"
+    src.mkdir()
+    (src / "01-moss.png").write_bytes(png())
+    (src / "index.json").write_text(json.dumps([{"file": "01-moss.png", "title": "Moss", "credit": "me",
+                                                 "url": "https://example.org/01-moss.png"}]))
+    dest = tmp / "data/aequalyn/wallpapers/moss"
+    def pack(*a):
+        return subprocess.run([sys.executable, str(STORE), *a], env=env, capture_output=True, text=True, timeout=60)
+    # the second time over a folder no record knows, as an install that broke halfway leaves it
+    for again in (False, True):
+        if again:
+            (tmp / "state/aequalyn-store/installed.json").unlink(missing_ok=True)
+        r = pack("install", "wallpaper", str(src))
+        ok(r.returncode == 0 and (dest / "01-moss.png").is_file(), f"a wallpaper pack installs: {(r.stdout + r.stderr)[-200:]}")
+        ok([i["id"] for i in json.loads(pack("list", "wallpaper", "--json").stdout or "[]")] == ["moss"],
+           "an installed wallpaper pack is recorded")
+    r = pack("remove", "wallpaper", "moss")
+    ok(r.returncode == 0 and not dest.exists(), f"a wallpaper pack is removed: {(r.stdout + r.stderr)[-200:]}")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
