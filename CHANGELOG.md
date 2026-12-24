@@ -2,9 +2,23 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.19.0  ·  2026-12-24
+
+4 commits, 2026-12-24.
+
+### Features (3)
+
+- 2026-12-24  shell: feat(kit): give split plugins the sound's levels, Now Playing's visuals and the looks a surface can follow
+- 2026-12-24  shell: feat(store): say in every language when a plugin follows the sound playing
+- 2026-12-24  core: feat(store): let split plugins declare that they follow the sound playing and say it before installing
+
+### Small changes (1)
+
+- 2026-12-24  market: docs(plugins): describe the sound need, KitVisualizer and KitLook for split plugins
+
 ## 0.1.18.0  ·  2026-12-24
 
-9 commits, 2026-12-24.
+10 commits, 2026-12-24.
 
 ### Features (4)
 
@@ -19,8 +33,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  core: fix(apps): recolour open Konsole, Zathura and btop windows as the theme changes and give KDE apps the theme outside Plasma
 - 2026-12-24  core: fix(browser-theme): colour Firefox from the Browsers switch alone, by the names today's Firefox uses, and take out what 0.1.16.0 added beside it
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.18.0
 - 2026-12-24  shell: docs(apps): describe which apps follow the theme and when an app is opened again
 - 2026-12-24  core: docs(themes): describe the new app themes, the browsers' own helper and aequalyn-reopen
 
