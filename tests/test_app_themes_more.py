@@ -166,6 +166,7 @@ for label, extra in (("with the user's own files", SEEDED), ("with none", {})):
         ok([x for x in rules if x.strip()][0] == '@import url("aequalyn.css");', "thunderbird: the import is the first rule")
         ok("legacyUserProfileCustomizations" in h.text(TB + "/user.js"), "thunderbird reads userChrome.css")
         kde = h.text(".config/kdeglobals")
+        ok("[UiSettings]\nColorScheme=Aequalyn\n" in kde, "kde apps outside Plasma are told the scheme")
         ok("ColorScheme=Aequalyn\n" in kde and kde.count("[Colors:View]") == 1 and "BackgroundNormal=14,23,24" in kde, "kde colours")
         ok("Theme=org.aequalyn.Desktop\n" in h.text(".config/obs-studio/user.ini"), "obs theme chosen")
         snippets = json.loads(h.text(VAULT + "/.obsidian/appearance.json"))["enabledCssSnippets"]

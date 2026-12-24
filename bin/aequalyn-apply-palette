@@ -30,7 +30,7 @@ cleanup() { [[ -n "$tmp" ]] && rm -f "$tmp"; }
 trap cleanup EXIT
 
 python3 - "$src" <<'PY'
-import json, os, sys, glob, subprocess
+import json, os, re, signal, sys, glob, subprocess
 
 src = sys.argv[1]
 with open(src, 'r', encoding='utf-8') as f:
@@ -376,6 +376,17 @@ else:
         f.write('color_theme = "aequalyn"\ntheme_background = False\n')
 
 # Reload hooks (best effort)
+# an open btop reads its theme again on SIGUSR2; one too old to know the signal would end by it
+for _status in glob.glob('/proc/[0-9]*/status'):
+    try:
+        if os.stat(_status).st_uid != os.getuid():
+            continue
+        _s = open(_status, encoding='utf-8', errors='replace').read()
+        if re.match(r'Name:\s*btop\n', _s) and int(re.search(r'^SigCgt:\s*(\w+)', _s, re.M).group(1), 16) >> (signal.SIGUSR2 - 1) & 1:
+            os.kill(int(_status.split('/')[2]), signal.SIGUSR2)
+    except (OSError, AttributeError, ValueError):
+        continue
+
 # kitty reads its config again on SIGUSR1 (remote control is off); the theme picker's
 # preview gives way to the colours just written
 try:

@@ -93,6 +93,32 @@ def tell(sig, *names):
             continue
 
 
+def recolour_ttys(d, *terminals):
+    """The colours of what these terminals show now, by the escape codes every terminal
+    knows. For one that reads its colours only as a tab opens."""
+    owners = set(running(*terminals))
+    if not owners or core.DRY:
+        return
+    codes = "".join("\033]4;%d;%s\033\\" % (i, c) for i, c in enumerate(ansi16(d)))
+    codes += "\033]10;%s\033\\\033]11;%s\033\\\033]12;%s\033\\" % (d.fg, d.base, d.acc)
+    seen = set()
+    for stat in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            with open(stat, encoding="utf-8", errors="replace") as f:
+                parent = int(f.read().rsplit(")", 1)[1].split()[1])
+            tty = os.readlink(os.path.dirname(stat) + "/fd/0") if parent in owners else ""
+            if not re.fullmatch(r"/dev/pts/\d+", tty) or tty in seen:
+                continue
+            seen.add(tty)
+            fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+            try:
+                os.write(fd, codes.encode())
+            finally:
+                os.close(fd)
+        except (OSError, ValueError, IndexError):
+            continue
+
+
 # --- the user's own files: as they were, and as Aequalyn left them
 
 def write_theirs(state, path, new, force=False):
@@ -387,6 +413,7 @@ def konsole_apply(d, state):
         profile = name if os.path.isabs(name) else os.path.join(konsole_dir(), name)
         if os.path.isfile(profile):
             put_ini(state, "konsole:colours", profile, "Appearance", "ColorScheme", "Aequalyn")
+    recolour_ttys(d, "konsole")  # the open tabs; new ones read the files
 
 
 def konsole_cleanup(state):
@@ -683,6 +710,14 @@ def zathura_apply(d, state):
                           "# Written by Aequalyn from the desktop theme; changed with it.\n"
                           + "".join('set %s "%s"\n' % kv for kv in vals.items()))
     put_block(state, "zathura", conf("zathura", "zathurarc"), ["include aequalyn-colors"])
+    zathura_reload()
+
+
+def zathura_reload():
+    """The open ones read their settings again."""
+    for pid in running("zathura") if shutil.which("dbus-send") else []:
+        run("dbus-send", "--session", "--type=method_call", "--dest=org.pwmt.zathura.PID-%d" % pid,
+            "/org/pwmt/zathura", "org.pwmt.zathura.SourceConfig", timeout=3)
 
 
 def zathura_cleanup(state):
@@ -976,7 +1011,13 @@ def kde_apply(d, state):
                           "[General]\nColorScheme=Aequalyn\nName=Aequalyn\n\n" + colours)
     core.backup_once(state, "kde", {"scheme": ini_get(text or "", "General", "ColorScheme"),
                                     "groups": "".join(m.group(0) for m in KDE_GROUPS.finditer(text or ""))})
+    # outside Plasma an app takes the scheme named here, and Breeze when none is
+    ui = {"path": path, "section": "UiSettings", "name": "ColorScheme", "value": "Aequalyn",
+          "old": ini_get(text or "", "UiSettings", "ColorScheme")}
+    if ui["old"] != "Aequalyn":
+        core.backup_once(state, "kde:ui", ui)
     rest = ini_with(KDE_GROUPS.sub("", text or ""), "General", "ColorScheme", "Aequalyn")
+    rest = ini_with(rest, "UiSettings", "ColorScheme", "Aequalyn")
     if write_theirs(state, path, rest.rstrip("\n") + "\n\n" + colours):
         kde_tell()
 
@@ -991,6 +1032,7 @@ def kde_cleanup(state):
     entry = state.get("backups", {}).get("kde")
     if not isinstance(entry, dict):
         return
+    take_ini(state, "kde:ui")
 
     def without(text):
         if ini_get(text, "General", "ColorScheme") != "Aequalyn":
@@ -1016,7 +1058,7 @@ class App:
 APPS = {
     "alacritty": App("Alacritty", ["alacritty"], alacritty_apply, alacritty_cleanup, True),
     "ghostty": App("Ghostty", ["ghostty"], ghostty_apply, ghostty_cleanup, True),
-    "konsole": App("Konsole", ["konsole"], konsole_apply, konsole_cleanup),
+    "konsole": App("Konsole", ["konsole"], konsole_apply, konsole_cleanup, True),
     "xfce4-terminal": App("Xfce Terminal", ["xfce4-terminal"], xfce_apply, xfce_cleanup, True),
     "tmux": App("tmux", ["tmux"], tmux_apply, tmux_cleanup, True),
     "zellij": App("Zellij", ["zellij"], zellij_apply, zellij_cleanup, True),
@@ -1024,7 +1066,7 @@ APPS = {
     "helix": App("Helix", ["helix", "hx"], helix_apply, helix_cleanup, True),
     "neovim": App("Neovim", ["nvim"], nvim_apply, nvim_cleanup, True),
     "cava": App("cava", ["cava"], cava_apply, cava_cleanup, True),
-    "zathura": App("Zathura", ["zathura"], zathura_apply, zathura_cleanup),
+    "zathura": App("Zathura", ["zathura"], zathura_apply, zathura_cleanup, True),
     "qutebrowser": App("qutebrowser", ["qutebrowser"], qute_apply, qute_cleanup, True),
     "thunderbird": App("Thunderbird", ["thunderbird"], thunderbird_apply,
                        lambda state: gecko_cleanup(state, "thunderbird")),
