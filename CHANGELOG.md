@@ -2,9 +2,32 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.20.0  ·  2026-12-24
+
+10 commits, 2026-12-24.
+
+### Features (6)
+
+- 2026-12-24  shell: feat(settings): keep the terminal cursor's look in the settings and give it to the terminals
+- 2026-12-24  shell: feat(plume): write down what the mouse cursor wears so the terminals can wear the same
+- 2026-12-24  shell: feat(control-center): add the Terminal cursor page with a moving preview
+- 2026-12-24  core: feat(terminals): add aequalyn-terminal-cursor, which gives the terminals' text cursor a light, embers, a trail and a halo
+- 2026-12-24  core: feat(theme): recolour the terminals' cursor with every theme change
+- 2026-12-24  market: feat(market): approve plugin cava-wallpaper at 1663307c1dfe (#22)
+
+### Bug fixes (2)
+
+- 2026-12-24  shell: fix(watchdog): never hand a community plugin a terminal's settings folder
+- 2026-12-24  core: fix(store): refuse community plugins that ask for a terminal's settings folder
+
+### Small changes (2)
+
+- 2026-12-24  shell: docs(control-center): describe the Terminal cursor page
+- 2026-12-24  core: docs(terminals): describe aequalyn-terminal-cursor
+
 ## 0.1.19.0  ·  2026-12-24
 
-4 commits, 2026-12-24.
+5 commits, 2026-12-24.
 
 ### Features (3)
 
@@ -12,8 +35,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: feat(store): say in every language when a plugin follows the sound playing
 - 2026-12-24  core: feat(store): let split plugins declare that they follow the sound playing and say it before installing
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.19.0
 - 2026-12-24  market: docs(plugins): describe the sound need, KitVisualizer and KitLook for split plugins
 
 ## 0.1.18.0  ·  2026-12-24
