@@ -39,6 +39,9 @@ shell's theme provider live elsewhere. See `aequalyn-themes` and
   `tests/test_app_themes_studio.py`.
 - `aequalyn-browser-theme` — Firefox and its relatives (`chrome/aequalyn.css`) and the
   Chromium browsers (a managed policy), under `appearance.themeBrowser`.
+- `aequalyn-terminal-cursor` — the light, trail and halo around the text cursor in kitty and
+  Ghostty, and the cursor's shape and colour in Rio, Alacritty, foot and WezTerm, from
+  `terminalCursor` (off until turned on). `cleanup` takes it out of every file again.
 - `aequalyn-reopen` — after a theme change, opens the apps that read their colours only at
   start again, on their own workspace and only when nothing open would be lost;
   `appearance.themeReopen` turns it off, `aequalyn-reopen plan` shows what it would do.
