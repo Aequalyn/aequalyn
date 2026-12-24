@@ -4,17 +4,20 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.24.1  ·  2026-12-24
 
-7 commits, 2026-12-24.
+10 commits, 2026-12-24.
 
-### Bug fixes (4)
+### Bug fixes (6)
 
+- 2026-12-24  shell: fix(fm): stop the shell from crashing when a click opens a folder while the clicked row's picture is still being taken
+- 2026-12-24  shell: fix(fm): ignore the second click of a double click when the folder has already changed
 - 2026-12-24  shell: fix(bar): stop a white block from flashing behind the bar's widgets when its groups part
 - 2026-12-24  shell: fix(fm): stop a GIF preview from keeping every frame in memory until the watchdog restarts the shell
 - 2026-12-24  shell: fix(fm): sort folders of thousands of files at once instead of freezing the shell until the watchdog restarts it
 - 2026-12-24  shell: fix(fm): leave a file's cell alone when its folder changed before it was placed
 
-### Small changes (3)
+### Small changes (4)
 
+- 2026-12-24  core: docs(changelog): add the bar's white block fix to 0.1.24.1
 - 2026-12-24  core: docs(release): publish Aequalyn 0.1.24.1
 - 2026-12-24  shell: docs(fm): explain how a folder's rows change order
 - 2026-12-24  shell: docs(watchdog): give the memory limit and check interval in use
