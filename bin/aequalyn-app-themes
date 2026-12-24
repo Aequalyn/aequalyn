@@ -1552,6 +1552,7 @@ APPS = {
     "vscode": App("VS Code and its relatives", lambda: bool(vscode_flavors_present()), apply_vscode, cleanup_vscode),
 }
 _all = None
+RETIRED = []
 
 
 def all_apps():
@@ -1567,6 +1568,7 @@ def all_apps():
             loader.exec_module(more)
             more.core = sys.modules[__name__]
             _all.update(more.APPS)
+            RETIRED.extend(more.RETIRED)
         except Exception as exc:  # noqa: BLE001 - the apps of this file still work
             warn("aequalyn-app-themes-more:", exc)
     return _all
@@ -1580,6 +1582,16 @@ def cleanup_all(only):
                 app.cleanup(state)
             except Exception as exc:  # noqa: BLE001 - best effort fan-out
                 warn(app_id, "cleanup:", exc)
+
+
+def clean_retired():
+    all_apps()
+    state = load_state()
+    for retire in RETIRED:
+        try:
+            retire(state)
+        except Exception as exc:  # noqa: BLE001 - best effort fan-out
+            warn(retire.__name__ + ":", exc)
 
 
 def load_palette_arg(argv):
@@ -1631,6 +1643,7 @@ def main(argv):
                           for i, a in all_apps().items() if a.here()]))
         return 0
     _lock = one_at_a_time()  # noqa: F841 - held until this process ends
+    clean_retired()
 
     if mode == "cleanup":
         cleanup_all(only)

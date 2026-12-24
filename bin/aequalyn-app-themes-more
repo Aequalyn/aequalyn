@@ -752,8 +752,6 @@ def qute_cleanup(state):
 
 # --- Firefox and its relatives, Thunderbird: a stylesheet in each profile
 
-FIREFOX_HOMES = [".mozilla/firefox", ".config/mozilla/firefox", ".librewolf", ".config/librewolf/librewolf",
-                 ".waterfox", ".floorp"]
 THUNDERBIRD_HOMES = [".thunderbird", ".config/thunderbird"]
 GECKO_PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);'
 
@@ -776,50 +774,6 @@ def gecko_profiles(homes):
             if os.path.isfile(os.path.join(full, "prefs.js")) and full not in out:
                 out.append(full)
     return out
-
-
-def firefox_css(d):
-    scheme = "light" if d.light else "dark"
-    # the names of today's Firefox, then those before them, which its relatives still have
-    v = {"--toolbox-background-color": d.surf, "--toolbox-background-color-inactive": d.surf,
-         "--toolbox-text-color": d.fg, "--toolbox-text-color-inactive": d.fg2,
-         "--toolbar-background-color": d.base, "--toolbar-text-color": d.fg, "--toolbar-color-scheme": scheme,
-         "--toolbarbutton-icon-fill": d.fg2, "--toolbar-field-text-color": d.fg,
-         "--toolbar-field-text-color-focus": d.fg, "--toolbar-field-background-color-focus": d.surf,
-         "--toolbar-field-border-color-focus": d.acc, "--tab-selected-color-scheme": scheme,
-         "--tab-text-color": d.fg2, "--urlbarview-background-color-selected": d.sel,
-         "--urlbarview-text-color-selected": d.fg, "--urlbarview-background-color-hover": d.hover,
-         "--lwt-accent-color": d.surf, "--lwt-accent-color-inactive": d.surf, "--lwt-text-color": d.fg,
-         "--toolbox-bgcolor": d.surf, "--toolbox-bgcolor-inactive": d.surf, "--toolbox-textcolor": d.fg,
-         "--toolbox-textcolor-inactive": d.fg2, "--toolbar-bgcolor": d.base, "--toolbar-color": d.fg,
-         "--toolbar-field-background-color": d.surf, "--toolbar-field-color": d.fg,
-         "--toolbar-field-border-color": d.border, "--toolbar-field-focus-background-color": d.surf,
-         "--toolbar-field-focus-color": d.fg, "--toolbar-field-focus-border-color": d.acc,
-         "--tab-selected-bgcolor": d.sel, "--tab-selected-textcolor": d.fg,
-         "--tab-background-color-selected": d.sel, "--tab-text-color-selected": d.fg,
-         "--tabpanel-background-color": d.base, "--chrome-content-separator-color": d.border,
-         "--arrowpanel-background": d.surf, "--arrowpanel-color": d.fg, "--arrowpanel-border-color": d.border,
-         "--panel-background-color": d.surf, "--panel-text-color": d.fg, "--panel-border-color": d.border,
-         "--sidebar-background-color": d.surf, "--sidebar-text-color": d.fg, "--sidebar-border-color": d.border,
-         "--urlbarView-highlight-background": d.sel, "--urlbarView-highlight-color": d.fg,
-         "--color-accent-primary": d.acc, "--focus-outline-color": d.acc}
-    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n:root {\n"
-            + "".join("  %s: %s !important;\n" % kv for kv in v.items())
-            + "  color-scheme: %s !important;\n}\n" % scheme
-            + "#navigator-toolbox { background-color: %s !important; color: %s !important; }\n" % (d.surf, d.fg)
-            + "#nav-bar, #PersonalToolbar { background-color: %s !important; }\n" % d.base
-            + "#sidebar-box, #sidebar-main { background-color: %s !important; color: %s !important; }\n" % (d.surf, d.fg))
-
-
-def firefox_pages(d):
-    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n"
-            '@-moz-document url("about:newtab"), url("about:home"), url("about:privatebrowsing"), url("about:blank") {\n'
-            "  :root, body {\n    --newtab-background-color: %s !important;\n"
-            "    --newtab-background-color-secondary: %s !important;\n    --newtab-text-primary-color: %s !important;\n"
-            "    --newtab-primary-action-background: %s !important;\n    --newtab-wordmark-color: %s !important;\n"
-            "    --color-accent-primary: %s !important;\n    background-color: %s !important;\n"
-            "    color-scheme: %s !important;\n  }\n}\n"
-            % (d.base, d.surf, d.fg, d.acc, d.fg, d.acc, d.base, "light" if d.light else "dark"))
 
 
 def thunderbird_css(d):
@@ -862,9 +816,18 @@ def gecko_cleanup(state, app):
                 remove(os.path.join(folder, name))
 
 
-def firefox_apply(d, state):
-    gecko_apply(state, "firefox", FIREFOX_HOMES, {"userChrome.css": ("aequalyn.css", firefox_css(d)),
-                                                  "userContent.css": ("aequalyn-pages.css", firefox_pages(d))})
+def firefox_retired(state):
+    """Firefox and its relatives are aequalyn-browser-theme's. 0.1.16.0 dressed them from here
+    as well, in the same aequalyn.css: what it added to the profiles goes, that file stays
+    for the switch that owns it."""
+    for key in [k for k in state.get("backups", {}) if k.startswith("firefox:")]:
+        folder = os.path.dirname(state["backups"][key]["path"])
+        take_block(state, key)
+        if os.path.basename(folder) != "chrome":
+            continue
+        for name, user_file in (("aequalyn.css", "userChrome.css"), ("aequalyn-pages.css", "userContent.css")):
+            if name not in (read(os.path.join(folder, user_file)) or ""):
+                remove(os.path.join(folder, name))
 
 
 def thunderbird_apply(d, state):
@@ -1063,9 +1026,6 @@ APPS = {
     "cava": App("cava", ["cava"], cava_apply, cava_cleanup, True),
     "zathura": App("Zathura", ["zathura"], zathura_apply, zathura_cleanup),
     "qutebrowser": App("qutebrowser", ["qutebrowser"], qute_apply, qute_cleanup, True),
-    "firefox": App("Firefox and its relatives", ["firefox", "firefox-developer-edition", "firefox-esr", "librewolf",
-                                                 "waterfox", "floorp"],
-                   firefox_apply, lambda state: gecko_cleanup(state, "firefox")),
     "thunderbird": App("Thunderbird", ["thunderbird"], thunderbird_apply,
                        lambda state: gecko_cleanup(state, "thunderbird")),
     "obsidian": App("Obsidian", ["obsidian"], obsidian_apply, obsidian_cleanup, True),
@@ -1074,6 +1034,9 @@ APPS = {
                             "falkon", "marble"],
                kde_apply, kde_cleanup),
 }
+
+# run every time, whatever is chosen: what earlier versions left behind
+RETIRED = [firefox_retired]
 
 
 if __name__ == "__main__":

@@ -268,14 +268,16 @@ policy_any() {
 }
 
 # ---- Firefox and its like: a style sheet in each profile ---------------------
-# Three things, and nothing of yours: chrome/aequalyn.css (ours whole), one @import line at the
-# top of chrome/userChrome.css, and one pref in user.js that has the browser read it.
+# Only what is named here, and nothing of yours: chrome/aequalyn.css and aequalyn-pages.css (ours
+# whole), one @import line at the top of chrome/userChrome.css and of userContent.css (the new
+# tab page), and one pref in user.js that has the browser read them.
 IMPORT='@import "aequalyn.css"; /* Aequalyn */'
+PAGES='@import "aequalyn-pages.css"; /* Aequalyn */'
 PREF='user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // Aequalyn'
 gecko_profiles() {
     local root
     for root in "$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox" "$HOME/.zen" "${XDG_CONFIG_HOME:-$HOME/.config}/zen" \
-                "$HOME/.librewolf" "$HOME/.waterfox" "$HOME/.floorp" "$HOME/.var/app/org.mozilla.firefox/.mozilla/firefox" \
+                "$HOME/.librewolf" "${XDG_CONFIG_HOME:-$HOME/.config}/librewolf/librewolf" "$HOME/.waterfox" "$HOME/.floorp" "$HOME/.var/app/org.mozilla.firefox/.mozilla/firefox" \
                 "$HOME/.var/app/app.zen_browser.zen/.zen" "$HOME/.var/app/io.gitlab.librewolf-community/.librewolf"; do
         [[ -f "$root/profiles.ini" ]] || continue
         sed -n 's/^Path=//p' "$root/profiles.ini" | while IFS= read -r p; do
@@ -285,16 +287,37 @@ gecko_profiles() {
         done
     done
 }
+# one import line of ours in a file of the profile, first: it counts only before everything else
+gecko_import() { # <file> <line>
+    grep -qF "$2" "$1" 2>/dev/null && return 0
+    { printf '%s\n' "$2"; cat "$1" 2>/dev/null || true; } > "$1.aq" && mv -f "$1.aq" "$1"
+}
+# aequalyn-app-themes takes what 0.1.16.0 added out of these same files: one at a time
+gecko_lock() {
+    local f="${XDG_STATE_HOME:-$HOME/.local/state}/aequalyn/app-themes-backup.json.lock"
+    command -v flock >/dev/null 2>&1 && mkdir -p "${f%/*}" && exec 9>"$f" && flock -w 20 9 || true
+}
 gecko_on() {
-    local base surface hover border text muted accent c p css
+    local base surface hover border text muted accent c p css pages scheme=dark
     [[ -n "$colors" ]] || colors=$(current_palette)
     IFS=, read -r base surface hover border text muted accent <<< "$colors"
     for c in "$base" "$surface" "$hover" "$border" "$text" "$muted" "$accent"; do
         [[ "$c" =~ ^#[0-9a-fA-F]{6}$ ]] || return 0          # no whole palette: left as it is
     done
     [[ -n "$(gecko_profiles | head -1)" ]] || return 0
+    (( (299 * 16#${base:1:2} + 587 * 16#${base:3:2} + 114 * 16#${base:5:2}) / 1000 > 140 )) && scheme=light
+    # the names of today's Firefox first, then those before them, which its relatives still have
     css="/* Written by aequalyn-browser-theme: your desktop's colours. Not for editing: your own go in userChrome.css. */
 :root, :root[lwtheme], :root:not([lwtheme]) {
+  color-scheme: $scheme !important; --toolbar-color-scheme: $scheme !important; --tab-selected-color-scheme: $scheme !important;
+  --toolbox-background-color: $base !important; --toolbox-background-color-inactive: $base !important;
+  --toolbox-text-color: $text !important; --toolbox-text-color-inactive: $muted !important;
+  --toolbar-background-color: $surface !important; --toolbar-text-color: $text !important; --toolbar-field-text-color: $text !important;
+  --toolbar-field-text-color-focus: $text !important; --toolbar-field-background-color-focus: $base !important; --toolbar-field-border-color-focus: $accent !important;
+  --tab-text-color: $text !important; --tab-background-color-selected: $surface !important; --tab-text-color-selected: $text !important;
+  --tabpanel-background-color: $base !important; --sidebar-border-color: $border !important;
+  --urlbarview-background-color-selected: $hover !important; --urlbarview-text-color-selected: $text !important; --urlbarview-background-color-hover: $hover !important;
+  --panel-background-color: $surface !important; --panel-text-color: $text !important; --panel-border-color: $border !important;
   --toolbox-bgcolor: $base !important; --toolbox-bgcolor-inactive: $base !important;
   --lwt-accent-color: $base !important; --lwt-accent-color-inactive: $base !important; --lwt-text-color: $text !important;
   --toolbar-bgcolor: $surface !important; --toolbar-color: $text !important; --toolbar-field-background-color: $base !important;
@@ -311,25 +334,33 @@ gecko_on() {
 }
 #navigator-toolbox, #TabsToolbar, #titlebar { background-color: $base !important; color: $text !important; }
 #nav-bar, #PersonalToolbar { background-color: $surface !important; color: $text !important; }
-.tab-label { color: $text !important; } .tabbrowser-tab:not([selected]) .tab-label { color: $muted !important; }"
+.tab-label { color: $text !important; } .tabbrowser-tab:not([selected]) .tab-label { color: $muted !important; }
+#sidebar-box, #sidebar-main { background-color: $base !important; color: $text !important; }"
+    pages="/* Written by aequalyn-browser-theme: your desktop's colours, on the new tab page. */
+@-moz-document url(\"about:newtab\"), url(\"about:home\"), url(\"about:privatebrowsing\"), url(\"about:blank\") {
+  :root, body {
+    --newtab-background-color: $base !important; --newtab-background-color-secondary: $surface !important;
+    --newtab-text-primary-color: $text !important; --newtab-primary-action-background: $accent !important;
+    --newtab-wordmark-color: $text !important; --color-accent-primary: $accent !important;
+    background-color: $base !important; color-scheme: $scheme !important;
+  }
+}"
     while IFS= read -r p; do
         mkdir -p "$p/chrome" || continue
         [[ "$(cat "$p/chrome/aequalyn.css" 2>/dev/null)" == "$css" ]] || printf '%s\n' "$css" > "$p/chrome/aequalyn.css"
-        if ! grep -qF "$IMPORT" "$p/chrome/userChrome.css" 2>/dev/null; then
-            # an @import counts only before everything else (a @charset aside)
-            { printf '%s\n' "$IMPORT"; cat "$p/chrome/userChrome.css" 2>/dev/null || true; } > "$p/chrome/userChrome.css.aq" \
-                && mv -f "$p/chrome/userChrome.css.aq" "$p/chrome/userChrome.css"
-        fi
+        [[ "$(cat "$p/chrome/aequalyn-pages.css" 2>/dev/null)" == "$pages" ]] || printf '%s\n' "$pages" > "$p/chrome/aequalyn-pages.css"
+        gecko_import "$p/chrome/userChrome.css" "$IMPORT"
+        gecko_import "$p/chrome/userContent.css" "$PAGES"
         grep -qF "$PREF" "$p/user.js" 2>/dev/null || printf '%s\n' "$PREF" >> "$p/user.js"
     done < <(gecko_profiles | sort -u)
 }
 gecko_off() {
     local p f
     while IFS= read -r p; do
-        rm -f "$p/chrome/aequalyn.css"
-        for f in "$p/chrome/userChrome.css" "$p/user.js"; do
+        rm -f "$p/chrome/aequalyn.css" "$p/chrome/aequalyn-pages.css"
+        for f in "$p/chrome/userChrome.css" "$p/chrome/userContent.css" "$p/user.js"; do
             [[ -f "$f" ]] || continue
-            grep -vF -e "$IMPORT" -e "$PREF" "$f" > "$f.aq" || true
+            grep -vF -e "$IMPORT" -e "$PAGES" -e "$PREF" "$f" > "$f.aq" || true
             if [[ -s "$f.aq" ]]; then mv -f "$f.aq" "$f"; else rm -f "$f.aq" "$f"; fi
         done
     done < <(gecko_profiles | sort -u)
@@ -359,18 +390,18 @@ case "$action" in
         enabled=$(jq -r '.appearance.themeBrowser // false' "$SETTINGS" 2>/dev/null || echo false)
         [[ $enabled == true ]] || exit 0
         [[ -n $color ]] || color=$(current_color)
-        gecko_on
+        ( gecko_lock; gecko_on )
         policy_has "$color" && exit 0
         write_policy || true
         ;;
     on)
         [[ -n $color ]] || color=$(current_color)
-        gecko_on
+        ( gecko_lock; gecko_on )
         policy_has "$color" && exit 0
         write_policy || true
         ;;
     off)
-        gecko_off
+        ( gecko_lock; gecko_off )
         policy_any || exit 0
         remove_policy || true
         ;;

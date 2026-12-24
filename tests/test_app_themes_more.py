@@ -29,9 +29,9 @@ LIGHT = {**DARK, "name": "Day", "bgBase": "#f0f6f7", "bgSurface": "#e6eff2", "bg
          "bgSelected": "#c8dfe4", "bgBorder": "#c6d8dd", "textPrimary": "#1d2027",
          "textSecondary": "#4d5156", "textMuted": "#81868a", "accentPrimary": "#2a766b"}
 BINS = ["alacritty", "ghostty", "konsole", "xfce4-terminal", "tmux", "zellij", "bat", "helix", "nvim",
-        "cava", "zathura", "qutebrowser", "firefox", "thunderbird", "obsidian", "obs", "kate"]
+        "cava", "zathura", "qutebrowser", "thunderbird", "obsidian", "obs", "kate"]
 IDS = ["alacritty", "ghostty", "konsole", "xfce4-terminal", "tmux", "zellij", "bat", "helix", "neovim",
-       "cava", "zathura", "qutebrowser", "firefox", "thunderbird", "obsidian", "obs", "kde"]
+       "cava", "zathura", "qutebrowser", "thunderbird", "obsidian", "obs", "kde"]
 FF, TB = ".mozilla/firefox/ab.default", ".thunderbird/cd.default"
 VAULT = "Notes"
 
@@ -51,15 +51,15 @@ SEEDED = {
     ".config/qutebrowser/config.py": "config.load_autoconfig(False)\nc.zoom.default = 110\n",
     ".config/kdeglobals": "[Colors:View]\nBackgroundNormal=1,2,3\n\n[General]\nColorScheme=BreezeDark\nfixed=Hack\n\n[KDE]\nSingleClick=false\n",
     ".config/obs-studio/user.ini": "[General]\nA=1\n\n[Appearance]\nTheme=com.obsproject.Yami.Acri\nPadding=4\n",
-    FF + "/chrome/userChrome.css": '@import "mine.css";\n#tabs { color: red }\n',
-    FF + "/user.js": 'user_pref("a.b", 1);\n',
+    TB + "/chrome/userChrome.css": '@import "mine.css";\n#tabs { color: red }\n',
+    TB + "/user.js": 'user_pref("a.b", 1);\n',
     VAULT + "/.obsidian/appearance.json": json.dumps({"theme": "obsidian", "enabledCssSnippets": ["mine"]}, indent=2),
 }
 # what each needs to be found at all
 NEEDED = {
     ".mozilla/firefox/profiles.ini": "[Profile0]\nName=default\nIsRelative=1\nPath=ab.default\n\n[Profile1]\nPath=never.used\n",
     FF + "/prefs.js": "", TB + "/prefs.js": "",
-    ".thunderbird/profiles.ini": "[Profile0]\nIsRelative=1\nPath=cd.default\n",
+    ".thunderbird/profiles.ini": "[Profile0]\nIsRelative=1\nPath=cd.default\n\n[Profile1]\nPath=never.used\n",
     ".config/obs-studio/user.ini": "[General]\nA=1\n",
     VAULT + "/.obsidian/app.json": "{}",
 }
@@ -145,11 +145,12 @@ for label, extra in (("with the user's own files", SEEDED), ("with none", {})):
                     ".config/zellij/themes/aequalyn.kdl", ".config/helix/themes/aequalyn.toml",
                     ".config/nvim/colors/aequalyn.lua", ".config/nvim/plugin/aequalyn-theme.lua",
                     ".config/zathura/aequalyn-colors", ".config/qutebrowser/aequalyn.py",
-                    FF + "/chrome/aequalyn.css", FF + "/chrome/aequalyn-pages.css", TB + "/chrome/aequalyn.css",
+                    TB + "/chrome/aequalyn.css",
                     VAULT + "/.obsidian/snippets/aequalyn.css", ".config/obs-studio/themes/Aequalyn.ovt",
                     ".local/share/color-schemes/Aequalyn.colors"):
             ok(rel in dark, "%s: %s written" % (label, rel))
-        ok(".mozilla/firefox/never.used/user.js" not in dark, "an unused profile is left alone")
+        ok(".thunderbird/never.used/user.js" not in dark, "an unused profile is left alone")
+        ok(not [k for k in differ(before, dark) if ".mozilla" in k], "Firefox is aequalyn-browser-theme's: not touched")
 
         al = tomllib.loads(h.text(".config/alacritty/alacritty.toml"))
         ok(al["general"]["import"][-1] == "~/.config/alacritty/aequalyn.toml", "alacritty: ours is the last import")
@@ -160,10 +161,10 @@ for label, extra in (("with the user's own files", SEEDED), ("with none", {})):
         ok(re.findall(r"^theme .*$", h.text(".config/zellij/config.kdl"), re.M) == ['theme "aequalyn"'], "zellij has one theme")
         ok(re.findall(r"^--theme.*$", h.text(".config/bat/config"), re.M) == ['--theme="ansi"'], "bat has one theme")
         ok(h.text(".config/ghostty/config").rstrip().splitlines()[-2] == "config-file = ?aequalyn-colors", "ghostty includes ours last")
-        chrome = h.text(FF + "/chrome/userChrome.css")
+        chrome = h.text(TB + "/chrome/userChrome.css")
         rules = re.sub(r"/\*.*?\*/", "", chrome, flags=re.S).split("\n")
-        ok([x for x in rules if x.strip()][0] == '@import url("aequalyn.css");', "firefox: the import is the first rule")
-        ok("legacyUserProfileCustomizations" in h.text(FF + "/user.js"), "firefox reads userChrome.css")
+        ok([x for x in rules if x.strip()][0] == '@import url("aequalyn.css");', "thunderbird: the import is the first rule")
+        ok("legacyUserProfileCustomizations" in h.text(TB + "/user.js"), "thunderbird reads userChrome.css")
         kde = h.text(".config/kdeglobals")
         ok("ColorScheme=Aequalyn\n" in kde and kde.count("[Colors:View]") == 1 and "BackgroundNormal=14,23,24" in kde, "kde colours")
         ok("Theme=org.aequalyn.Desktop\n" in h.text(".config/obs-studio/user.ini"), "obs theme chosen")
@@ -185,7 +186,7 @@ for label, extra in (("with the user's own files", SEEDED), ("with none", {})):
         h.run(LIGHT)
         light = h.files()
         ok('background = "light"' in light[".config/nvim/colors/aequalyn.lua"], "neovim turns light")
-        ok("color-scheme: light" in light[FF + "/chrome/aequalyn.css"], "firefox turns light")
+        ok("color-scheme: light" in light[TB + "/chrome/aequalyn.css"], "thunderbird turns light")
         ok("#0e1718" not in "".join(v for k, v in light.items() if "equalyn" in k), "no dark colour is left behind")
 
         # one app off gives back that app only
@@ -221,6 +222,35 @@ with tempfile.TemporaryDirectory() as td:
     al = tomllib.loads(h.text(".config/alacritty/alacritty.toml"))
     ok(al["font"]["size"] == 15 and al["general"]["import"] == ["~/own.toml"], "alacritty: only our import goes")
     ok(h.text(".tmux.conf").startswith("set -g mouse off\nrun") and "aequalyn" not in h.text(".tmux.conf"), "tmux: only our block goes")
+
+# --- 0.1.16.0 dressed Firefox from here as well: its part goes, the browsers' own stays ---
+MARK = ("/* aequalyn colours: added by Aequalyn, removed when app colours are turned off */\n%s\n"
+        "/* end of aequalyn colours */\n")
+for browsers in (True, False):
+    with tempfile.TemporaryDirectory() as td:
+        own = '@import "aequalyn.css"; /* Aequalyn */\n' if browsers else ""
+        mine = "#tabs { color: red }\n"
+        first = MARK % '@import url("aequalyn.css");' + own + mine
+        h = Home(td, {**NEEDED, FF + "/chrome/userChrome.css": first, FF + "/chrome/aequalyn.css": "x",
+                      FF + "/chrome/userContent.css": MARK % '@import url("aequalyn-pages.css");',
+                      FF + "/chrome/aequalyn-pages.css": "x",
+                      FF + "/user.js": 'user_pref("a.b", 1);\n' + (MARK % "user_pref(1);").replace("/*", "//").replace(" */", "")})
+        at = str(h.home / FF)
+        keys = {"firefox:userChrome.css:" + at: "/chrome/userChrome.css", "firefox:userContent.css:" + at: "/chrome/userContent.css",
+                "firefox:user.js:" + at: "/user.js"}
+        saved = {k: {"path": at + v, "existed": "Content" not in v} for k, v in keys.items()}
+        saved["file:" + at + "/chrome/userContent.css"] = {"text": None, "after": "", "exact": False}
+        st = h.home / ".local/state/aequalyn/app-themes-backup.json"
+        st.parent.mkdir(parents=True)
+        st.write_text(json.dumps({"backups": saved}))
+        for _ in range(2):
+            h.run(DARK)
+            now = h.files()
+            ok(now[FF + "/chrome/userChrome.css"] == own + mine, "0.1.16.0's line is out of userChrome.css")
+            ok((FF + "/chrome/aequalyn.css" in now) == browsers, "the colours stay only for the Browsers switch")
+            ok(FF + "/chrome/userContent.css" not in now and FF + "/chrome/aequalyn-pages.css" not in now, "and the new tab page's part goes")
+            ok(now[FF + "/user.js"] == 'user_pref("a.b", 1);\n', "user.js too")
+        ok("firefox" not in st.read_text(), "nothing is remembered of it")
 
 # --- nothing installed: nothing written; Plasma keeps its own colours -------------------
 with tempfile.TemporaryDirectory() as td:
