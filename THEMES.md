@@ -21,7 +21,17 @@ shell's theme provider live elsewhere. See `aequalyn-themes` and
   `appearance.themeApps` (off cleans up and restores the backed-up settings
   in `~/.local/state/aequalyn/app-themes-backup.json`, and unpatches Discord
   via `aequalyn-discord-patch --unpatch`). `--cleanup` forces cleanup,
-  `--all-installed` regenerates the static Zed picker files.
+  `--all-installed` regenerates the static Zed picker files. `--list` prints the
+  installed apps it can colour as JSON; `appearance.themeAppsOff` names the ones
+  left out, which get their own settings back.
+- `aequalyn-app-themes-more` — the rest of the apps, loaded by the one above:
+  Alacritty, Ghostty, Konsole, Xfce Terminal, tmux, Zellij, bat, Helix, Neovim,
+  cava, Zathura, qutebrowser, Firefox and its relatives, Thunderbird, Obsidian,
+  OBS Studio and KDE's apps outside Plasma. Each app's colours are a file of
+  their own named aequalyn; the user's config gets one marked block or one
+  changed line. To add an app, write its `apply` and `cleanup` there, add it to
+  `APPS` and to `tests/test_app_themes_more.py`, which checks that turning it
+  off gives every file back byte for byte.
 - `aequalyn-discord-patch` — get Vencord into the official Discord so the
   fan-out above can theme it, the way the official Vencord Installer does:
   the dist files in `~/.config/Vencord/dist/` plus a tiny `app.asar`
