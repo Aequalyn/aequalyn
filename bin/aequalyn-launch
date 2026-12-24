@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """aequalyn-launch -- start an app the right size, whatever the screen's scale.
 
-    aequalyn-launch [--cwd DIR] [--terminal] -- <command...>
+    aequalyn-launch [--cwd DIR] [--terminal] [--screen NAME] -- <command...>
 
 A screen scaled below 1 (0.75, 0.5) shows more, but every app on it is drawn smaller than it
 was made to be: small, thin text and cramped windows. The desktop (its launcher, docks and
@@ -26,7 +26,7 @@ sun.java2d.uiScale in their options, right at one scale only, is left out of it 
 Above 1 (1.25, 1.5, 2), Chromium and Electron apps start on Wayland, which draws them sharp at
 any scale: through XWayland, Hyprland and labwc would stretch them, which blurs them. At exactly
 1 the command runs as it is. X11 apps below 1 are made sharp by Hyprland itself
-(aequalyn/scale.lua, and Monitor Manager when it changes a scale). The scale is the focused screen's, asked of Hyprland, niri or
+(aequalyn/scale.lua, and Monitor Manager when it changes a scale). The scale is the focused screen's (or that of --screen, where a start-up app will go), asked of Hyprland, niri or
 labwc (wlr-randr). AEQUALYN_LAUNCH_DRY_RUN=1 prints what would run instead of running it.
 """
 import json, os, re, shutil, subprocess, sys
@@ -40,14 +40,16 @@ def run_json(cmd):
         return None
 
 
-def screen_scale():
+def screen_scale(name=""):
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
         mons = run_json(["hyprctl", "monitors", "-j"]) or []
-        m = next((m for m in mons if m.get("focused")), None) or (mons[0] if mons else None)
+        m = next((m for m in mons if name and m.get("name") == name), None) \
+            or next((m for m in mons if m.get("focused")), None) or (mons[0] if mons else None)
         if m and m.get("scale"):
             return float(m["scale"])
     if os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
-        o = run_json(["niri", "msg", "-j", "focused-output"]) or {}
+        o = (run_json(["niri", "msg", "-j", "outputs"]) or {}).get(name) if name else None
+        o = o or run_json(["niri", "msg", "-j", "focused-output"]) or {}
         s = (o.get("logical") or {}).get("scale")
         if s:
             return float(s)
@@ -55,7 +57,7 @@ def screen_scale():
         outs = run_json(["wlr-randr", "--json"]) or []
         on = [o for o in outs if o.get("enabled", True) and o.get("scale")]
         if on:
-            return float(on[0]["scale"])
+            return float(next((o for o in on if name and o.get("name") == name), on[0])["scale"])
     return 1.0
 
 
@@ -215,11 +217,13 @@ def terminal(cmd):
 
 
 def main(argv):
-    cwd, term = None, False
+    cwd, term, screen = None, False, ""
     while argv and argv[0] != "--":
         a = argv.pop(0)
         if a == "--cwd" and argv:
             cwd = argv.pop(0)
+        elif a == "--screen" and argv:
+            screen = argv.pop(0)
         elif a == "--terminal":
             term = True
         elif a in ("-h", "--help"):
@@ -236,7 +240,7 @@ def main(argv):
         print("aequalyn-launch: no command", file=sys.stderr)
         return 2
     env = dict(os.environ)
-    scale = screen_scale()
+    scale = screen_scale(screen)
     # `env VAR=value app` (snaps): the app is what is looked at and given options
     at = program(cmd)
     before, cmd = cmd[:at], cmd[at:]

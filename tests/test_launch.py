@@ -61,7 +61,7 @@ ok(not launch.is_browser("discord"), "an Electron app is not")
 # above scale 1 Chromium and Electron start on Wayland (sharp there), unless told otherwise
 import io, contextlib, json
 def dry(scale, cmd):
-    launch.screen_scale = lambda: scale
+    launch.screen_scale = lambda name="": scale
     os.environ["AEQUALYN_LAUNCH_DRY_RUN"] = "1"
     os.environ["WAYLAND_DISPLAY"] = "wayland-1"
     out = io.StringIO()
@@ -77,7 +77,7 @@ ok(dry(0.75, ["discord"])[:2] == ["discord", "--ozone-platform=x11"], "below 1 a
 # Java: the JetBrains IDEs (the <ide>-jre packages) the right size at any scale
 import tempfile
 def java(scale, cmd, **env):
-    launch.screen_scale = lambda: scale
+    launch.screen_scale = lambda name="": scale
     keep = dict(os.environ)
     os.environ.update({"AEQUALYN_LAUNCH_DRY_RUN": "1", "WAYLAND_DISPLAY": "wayland-1", "DISPLAY": ":0"})
     for k in ("HYPRLAND_INSTANCE_SIGNATURE", "_JAVA_OPTIONS", "_JAVA_AWT_WM_NONREPARENTING"):
