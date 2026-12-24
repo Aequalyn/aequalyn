@@ -2,9 +2,28 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.16.0  ·  2026-12-24
+
+6 commits, 2026-12-24.
+
+### Features (2)
+
+- 2026-12-24  shell: feat(settings): choose on the Theme page which installed apps follow the desktop's colours
+- 2026-12-24  core: feat(apps): dress seventeen more terminals, editors, browsers and desktop apps in the theme's colours, each of which can be left out
+
+### Bug fixes (2)
+
+- 2026-12-24  core: fix(qt): recolour open Qt apps as the theme changes and keep selected text readable on the accent colour
+- 2026-12-24  core: fix(apps): keep the user's own Zed theme, VS Code comments, linked settings files and backups intact when app colours are applied or turned off
+
+### Small changes (2)
+
+- 2026-12-24  shell: docs(settings): describe the apps that follow the theme and how to leave one out
+- 2026-12-24  core: docs(themes): describe the apps that follow the palette and how to add one
+
 ## 0.1.15.0  ·  2026-12-24
 
-5 commits, 2026-12-24.
+6 commits, 2026-12-24.
 
 ### Features (3)
 
@@ -12,8 +31,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  core: feat(launch): size an app for the screen it will open on with --screen
 - 2026-12-24  core: feat(startup): open the user's start-up apps once per login, each on its workspace and screen or the main one when that is not plugged in
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.15.0
 - 2026-12-24  shell: test(settings): check how sessions share start-up lists and which screen an app falls back to
 - 2026-12-24  shell: docs(settings): describe the Start-up page
 
