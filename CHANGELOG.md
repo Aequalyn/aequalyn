@@ -2,13 +2,39 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.18.0  ·  2026-12-24
+
+9 commits, 2026-12-24.
+
+### Features (4)
+
+- 2026-12-24  shell: feat(settings): say how to choose the Aequalyn theme inside Telegram, in every language
+- 2026-12-24  core: feat(apps): let GIMP, darktable, Blender, mpv, VLC, Telegram, Element and the JetBrains IDEs follow the theme
+- 2026-12-24  shell: feat(settings): choose on the Theme page whether apps are opened again so they change with the theme
+- 2026-12-24  core: feat(apps): open apps that read their colours only at start again after a theme change, on their own workspace and only when nothing open would be lost
+
+### Bug fixes (3)
+
+- 2026-12-24  shell: fix(niri): let Qt apps follow the theme while they are open, as in the other sessions
+- 2026-12-24  core: fix(apps): recolour open Konsole, Zathura and btop windows as the theme changes and give KDE apps the theme outside Plasma
+- 2026-12-24  core: fix(browser-theme): colour Firefox from the Browsers switch alone, by the names today's Firefox uses, and take out what 0.1.16.0 added beside it
+
+### Small changes (2)
+
+- 2026-12-24  shell: docs(apps): describe which apps follow the theme and when an app is opened again
+- 2026-12-24  core: docs(themes): describe the new app themes, the browsers' own helper and aequalyn-reopen
+
 ## 0.1.17.0  ·  2026-12-24
 
-1 commit, 2026-12-24.
+2 commits, 2026-12-24.
 
 ### Features (1)
 
 - 2026-12-24  pkgs: feat(lists): install qBittorrent instead of Transmission with the Casual profile
+
+### Small changes (1)
+
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.17.0
 
 ## 0.1.16.0  ·  2026-12-24
 
