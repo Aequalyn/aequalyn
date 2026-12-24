@@ -80,7 +80,10 @@ def theme_apps_enabled():
     try:
         with open(SETTINGS, encoding="utf-8") as f:
             data = json.load(f)
-        return data.get("appearance", {}).get("themeApps", True) is not False
+        look = data.get("appearance", {})
+        off = look.get("themeAppsOff", [])
+        return look.get("themeApps", True) is not False \
+            and not (isinstance(off, list) and "discord" in off)
     except (OSError, ValueError, AttributeError):
         return True
 

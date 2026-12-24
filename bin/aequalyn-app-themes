@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# aequalyn-app-themes -- follow the desktop palette in Vesktop, Discord, Zed and VS Code.
+# aequalyn-app-themes -- follow the desktop palette in Vesktop, Discord, Zed, VS Code
+# and the apps of aequalyn-app-themes-more (terminals, editors, browsers, notes ...).
 #
 # Usage:
 #   aequalyn-app-themes -                  palette JSON on stdin (13 keys, like
@@ -12,10 +13,14 @@
 #   aequalyn-app-themes --cleanup          remove generated files and restore
 #                                          the settings this tool took over
 #
+#   aequalyn-app-themes --list             the installed apps it can colour, as JSON:
+#                                          [{"id", "name", "live", "on"}]
+#
 # Called by aequalyn-apply-palette (folder themes, wallpaper mode via the
 # shell) and by aequalyn-theme (wallpaper mode without the shell). Respects
 # .appearance.themeApps in ~/.config/aequalyn/settings.json: off means
-# cleanup. Apps that are not installed are skipped. First takeover of an
+# cleanup, and .appearance.themeAppsOff lists the apps (ids) that keep their own
+# colours. Apps that are not installed are skipped. First takeover of an
 # app's settings is backed up to ~/.local/state/aequalyn/app-themes-backup.json
 # and restored by --cleanup / themeApps off.
 #
@@ -23,6 +28,7 @@
 #      AEQUALYN_APP_THEMES_DRY_RUN=1               (report, write nothing)
 import copy
 import fcntl
+import importlib.util
 import json
 import os
 import re
@@ -30,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import time
+from importlib.machinery import SourceFileLoader
 
 PALETTE_KEYS = ["bgBase", "bgSurface", "bgHover", "bgSelected", "bgBorder",
                 "textPrimary", "textSecondary", "textMuted",
@@ -395,6 +402,7 @@ def save_state(state):
     os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     tmp = STATE_FILE + ".tmp-aequalyn"
     with open(tmp, "w", encoding="utf-8") as f:
+        os.fchmod(f.fileno(), 0o600)  # it holds the user's own files
         json.dump(state, f, indent=2)
         f.write("\n")
     os.replace(tmp, STATE_FILE)
@@ -425,10 +433,20 @@ def theme_apps_enabled():
         return True
 
 
+def apps_off():
+    """The apps the user leaves out, by id."""
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            v = json.load(f).get("appearance", {}).get("themeAppsOff", [])
+        return {x for x in v if isinstance(x, str)} if isinstance(v, list) else set()
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
 def only_apps():
     v = os.environ.get("AEQUALYN_APP_THEMES_ONLY", "")
     s = {x.strip() for x in v.split(",") if x.strip()}
-    return s or {"vesktop", "discord", "zed", "vscode"}
+    return s or set(all_apps())
 
 
 # ---------------- Vesktop (Vencord) ------------------------------------------
@@ -1519,28 +1537,49 @@ def cleanup_vscode(state):
 
 # ---------------- driver ------------------------------------------------------
 
+class App:
+    """One of the apps of this file; aequalyn-app-themes-more has the same shape."""
+
+    def __init__(self, name, here, apply, cleanup, live=True):
+        self.name, self.here, self.apply, self.cleanup, self.live = name, here, apply, cleanup, live
+
+
+APPS = {
+    "vesktop": App("Vesktop", lambda: os.path.isdir(vesktop_dir()), apply_vesktop, cleanup_vesktop),
+    "discord": App("Discord", lambda: bool(discord_vencord_dirs()), apply_discord, cleanup_discord),
+    "zed": App("Zed", lambda: bool(os.path.isdir(zed_dir()) or shutil.which("zeditor") or shutil.which("zed")),
+               apply_zed, cleanup_zed),
+    "vscode": App("VS Code and its relatives", lambda: bool(vscode_flavors_present()), apply_vscode, cleanup_vscode),
+}
+_all = None
+
+
+def all_apps():
+    """This file's apps and those of aequalyn-app-themes-more, kept beside it."""
+    global _all
+    if _all is None:
+        _all = dict(APPS)
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "aequalyn-app-themes-more")
+        try:
+            sys.dont_write_bytecode = True
+            loader = SourceFileLoader("aequalyn_app_themes_more", path)
+            more = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+            loader.exec_module(more)
+            more.core = sys.modules[__name__]
+            _all.update(more.APPS)
+        except Exception as exc:  # noqa: BLE001 - the apps of this file still work
+            warn("aequalyn-app-themes-more:", exc)
+    return _all
+
+
 def cleanup_all(only):
     state = load_state()
-    if "vesktop" in only:
-        try:
-            cleanup_vesktop(state)
-        except Exception as exc:  # noqa: BLE001 - best effort fan-out
-            warn("vesktop cleanup:", exc)
-    if "discord" in only:
-        try:
-            cleanup_discord(state)
-        except Exception as exc:  # noqa: BLE001 - best effort fan-out
-            warn("discord cleanup:", exc)
-    if "zed" in only:
-        try:
-            cleanup_zed(state)
-        except Exception as exc:  # noqa: BLE001
-            warn("zed cleanup:", exc)
-    if "vscode" in only:
-        try:
-            cleanup_vscode(state)
-        except Exception as exc:  # noqa: BLE001
-            warn("vscode cleanup:", exc)
+    for app_id, app in all_apps().items():
+        if app_id in only:
+            try:
+                app.cleanup(state)
+            except Exception as exc:  # noqa: BLE001 - best effort fan-out
+                warn(app_id, "cleanup:", exc)
 
 
 def load_palette_arg(argv):
@@ -1554,6 +1593,8 @@ def load_palette_arg(argv):
             mode = "cleanup"
         elif a in ("--all-installed", "--all"):
             mode = "all"
+        elif a == "--list":
+            mode = "list"
         elif a == "--palette":
             i += 1
             if i < len(argv):
@@ -1584,6 +1625,11 @@ def main(argv):
     except (OSError, ValueError) as exc:
         log("cannot read palette:", exc)
         return 2
+    if mode == "list":
+        off = apps_off()
+        print(json.dumps([{"id": i, "name": a.name, "live": a.live, "on": i not in off}
+                          for i, a in all_apps().items() if a.here()]))
+        return 0
     _lock = one_at_a_time()  # noqa: F841 - held until this process ends
 
     if mode == "cleanup":
@@ -1597,7 +1643,7 @@ def main(argv):
             if "zed" in only:
                 cleanup_zed(load_state())
             return 0
-        if "zed" in only and (os.path.isdir(zed_dir())
+        if "zed" in only - apps_off() and (os.path.isdir(zed_dir())
                               or shutil.which("zeditor") or shutil.which("zed")):
             n = write_zed_static(os.path.join(zed_dir(), "themes"))
             log("zed: wrote %d static theme files" % n)
@@ -1618,27 +1664,20 @@ def main(argv):
         log("themeApps off; cleaned up")
         return 0
 
+    off = apps_off() & only
+    if off:
+        cleanup_all(off)
     state = load_state()
-    if "vesktop" in only:
+    for app_id, app in all_apps().items():
+        if app_id not in only or app_id in off:
+            continue
         try:
-            apply_vesktop(d, state, str(theme_name))
-        except Exception as exc:  # noqa: BLE001
-            warn("vesktop:", exc)
-    if "discord" in only:
-        try:
-            apply_discord(d, state, str(theme_name))
-        except Exception as exc:  # noqa: BLE001
-            warn("discord:", exc)
-    if "zed" in only:
-        try:
-            apply_zed(d, state)
-        except Exception as exc:  # noqa: BLE001
-            warn("zed:", exc)
-    if "vscode" in only:
-        try:
-            apply_vscode(d, state)
-        except Exception as exc:  # noqa: BLE001
-            warn("vscode:", exc)
+            if app_id in ("vesktop", "discord"):
+                app.apply(d, state, str(theme_name))
+            elif app_id in APPS or app.here():
+                app.apply(d, state)
+        except Exception as exc:  # noqa: BLE001 - one app must not stop the others
+            warn(app_id + ":", exc)
     log("done (%s)" % ("light" if d.light else "dark"))
     return 0
 

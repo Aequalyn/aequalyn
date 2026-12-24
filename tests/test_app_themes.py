@@ -25,6 +25,7 @@ def ok(cond, what):
 loader = SourceFileLoader("app_themes", str(GEN))
 spec = importlib.util.spec_from_loader("app_themes", loader)
 m = importlib.util.module_from_spec(spec)
+sys.modules["app_themes"] = m
 loader.exec_module(m)
 
 DARK = {"name": "Aequalyn", "bgBase": "#0e1718", "bgSurface": "#141f22",

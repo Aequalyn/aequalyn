@@ -1,0 +1,1083 @@
+#!/usr/bin/env python3
+# aequalyn-app-themes-more -- more apps that follow the desktop palette.
+#
+# Loaded by aequalyn-app-themes, which owns the palette, the lock, the backups and
+# the switches; not run by itself. Every app here is one App at the bottom:
+# how to tell it is installed, what it is given, and how that is taken back.
+#
+# Rules every app keeps:
+#   - its colours go in a file of their own, named aequalyn;
+#   - the user's config gets one marked block, or one changed line whose old value
+#     is backed up on the first takeover and put back on cleanup;
+#   - an app that is not installed is skipped, and a file that cannot be read as
+#     expected is left alone;
+#   - a running app is only signalled when it handles that signal: an unhandled
+#     one would end it.
+import configparser
+import glob
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+
+core = None  # aequalyn-app-themes, set by it when it loads this file
+
+BEGIN = "aequalyn colours: added by Aequalyn, removed when app colours are turned off"
+END = "end of aequalyn colours"
+
+
+# ---------------- plumbing --------------------------------------------------------
+
+def conf(*parts):
+    return os.path.join(core.CONF, *parts)
+
+
+def read(path):
+    """The text of a file, or None when there is none."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def remove(path):
+    if core.DRY:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def run(*cmd, timeout=10):
+    """Run an app's own command, quietly. -> its output, or None when it failed."""
+    if core.DRY:
+        core.log("dry-run: would run", *cmd)
+        return None
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=timeout)
+        return r.stdout if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def running(*names):
+    """The user's own processes with one of these names."""
+    out = []
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(d).st_uid != os.getuid():
+                continue
+            with open(d + "/comm", encoding="utf-8", errors="replace") as f:
+                if f.read().strip() in names:
+                    out.append(int(d[6:]))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def tell(sig, *names):
+    """Signal the running ones that handle the signal; the others would be ended by it."""
+    for pid in running(*names):
+        try:
+            with open("/proc/%d/status" % pid, encoding="utf-8") as f:
+                caught = int(re.search(r"^SigCgt:\s*([0-9a-f]+)", f.read(), re.M).group(1), 16)
+            if caught >> (sig - 1) & 1 and not core.DRY:
+                os.kill(pid, sig)
+        except (OSError, AttributeError, ValueError):
+            continue
+
+
+# --- the user's own files: as they were, and as Aequalyn left them
+
+def write_theirs(state, path, new, force=False):
+    """Write one of the user's files, keeping its first text. -> True when written."""
+    old = read(path)
+    key = "file:" + path
+    entry = state.get("backups", {}).get(key)
+    if old == new:
+        if force and not core.DRY:
+            core.replace_file(path, new)
+        return force
+    if not isinstance(entry, dict):
+        entry = core.backup_once(state, key, {"text": old, "after": new, "exact": True})
+    else:
+        # edited since: the first text is no longer what to go back to
+        entry["exact"] = entry["exact"] and entry["after"] == old
+        entry["after"] = new
+        core.save_state(state)
+    return core.write_if_changed(path, new)
+
+
+def give_back(state, path, without):
+    """Put a file back as it was; when it was edited since, `without` (its text ->
+    the same without Aequalyn's part) is used instead."""
+    key = "file:" + path
+    entry = state.get("backups", {}).get(key)
+    entry = entry if isinstance(entry, dict) else {"text": "", "after": None, "exact": False}
+    text = read(path)
+    if text is None:
+        pass
+    elif entry["exact"] and text == entry["after"]:
+        if entry["text"] is None:
+            remove(path)
+        else:
+            core.write_if_changed(path, entry["text"])
+    else:
+        rest = without(text)
+        if entry["text"] is None and not rest.strip():
+            remove(path)
+        else:
+            core.write_if_changed(path, rest)
+    core.drop_backup(state, key)
+
+
+# --- one marked block in the user's file
+
+def block(lines, mark="#", close=""):
+    return "%s %s%s\n%s\n%s %s%s\n" % (mark, BEGIN, close, "\n".join(lines), mark, END, close)
+
+
+def without_block(text):
+    return re.sub(r"^[^\n]*%s[^\n]*\n.*?^[^\n]*%s[^\n]*(?:\n|\Z)" % (re.escape(BEGIN), re.escape(END)),
+                  "", text, flags=re.M | re.S)
+
+
+def put_block(state, key, path, lines, mark="#", close="", top=False):
+    """-> True when the file changed."""
+    old = read(path)
+    core.backup_once(state, key, {"path": path, "existed": old is not None})
+    text = without_block(old or "")
+    new = block(lines, mark, close)
+    if top:
+        return write_theirs(state, path, new + text)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return write_theirs(state, path, text + new)
+
+
+def take_block(state, key):
+    entry = state.get("backups", {}).get(key)
+    if not isinstance(entry, dict):
+        return
+    give_back(state, entry["path"], without_block)
+    core.drop_backup(state, key)
+
+
+# --- one line of the user's file
+
+def put_line(state, key, path, pattern, line, before=None, force=False):
+    """Replace the first line matching `pattern` with `line`, or add it: at the top,
+    or at the end when `before` is None. `before` also bounds the search (a TOML
+    root key has to come before the first table)."""
+    old = read(path)
+    text = old or ""
+    cut = re.search(before, text, re.M) if before else None
+    head, tail = (text[:cut.start()], text[cut.start():]) if cut else (text, "")
+    found = re.search(pattern, head, re.M)
+    if not (found and found.group(0) == line):
+        core.backup_once(state, key, {"path": path, "line": line,
+                                      "old": found.group(0) if found else None})
+    if found:
+        head = head[:found.start()] + line + head[found.end():]
+    elif before:
+        head = line + "\n" + head
+    else:
+        head += ("" if not head or head.endswith("\n") else "\n") + line + "\n"
+    return write_theirs(state, path, head + tail, force)
+
+
+def take_line(state, key):
+    entry = state.get("backups", {}).get(key)
+    if not isinstance(entry, dict):
+        return
+
+    def without(text):
+        ours = re.search("^" + re.escape(entry["line"]) + r"(?:\n|\Z)", text, re.M)
+        if not ours:
+            return text  # the user has chosen something else since
+        back = entry["old"] + "\n" if entry.get("old") is not None else ""
+        return text[:ours.start()] + back + text[ours.end():]
+    give_back(state, entry["path"], without)
+    core.drop_backup(state, key)
+
+
+# --- one key of an INI file, the rest of it untouched
+
+def ini_get(text, section, key):
+    m = re.search(r"^\[%s\][^\n]*\n((?:(?!\[)[^\n]*(?:\n|\Z))*?)%s[ \t]*=[ \t]*([^\n]*)"
+                  % (re.escape(section), re.escape(key)), text, re.M)
+    return m.group(2) if m else None
+
+
+def ini_with(text, section, key, value):
+    """value None removes the key."""
+    lines = text.splitlines()
+    at = next((i for i, x in enumerate(lines) if x.strip() == "[%s]" % section), None)
+    if at is None:
+        if value is None:
+            return text
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines += ["[%s]" % section, "%s=%s" % (key, value)]
+        return "\n".join(lines) + "\n"
+    end = next((i for i in range(at + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+    for i in range(at + 1, end):
+        if re.match(re.escape(key) + r"[ \t]*=", lines[i]):
+            if value is None:
+                del lines[i]
+            else:
+                lines[i] = "%s=%s" % (key, value)
+            return "\n".join(lines) + "\n"
+    if value is not None:
+        lines.insert(at + 1, "%s=%s" % (key, value))
+    return "\n".join(lines) + "\n"
+
+
+def put_ini(state, key, path, section, name, value):
+    old = read(path)
+    was = ini_get(old or "", section, name)
+    if was != value:
+        core.backup_once(state, key, {"path": path, "section": section, "name": name,
+                                      "value": value, "old": was})
+        write_theirs(state, path, ini_with(old or "", section, name, value))
+
+
+def take_ini(state, key):
+    entry = state.get("backups", {}).get(key)
+    if not isinstance(entry, dict):
+        return
+
+    def without(text):
+        if ini_get(text, entry["section"], entry["name"]) != entry["value"]:
+            return text
+        return ini_with(text, entry["section"], entry["name"], entry["old"])
+    give_back(state, entry["path"], without)
+    core.drop_backup(state, key)
+
+
+ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+
+
+def ansi16(d):
+    a = d.ansi()
+    return [a[n] for n in ANSI] + [a["bright_" + n] for n in ANSI]
+
+
+def r_g_b(c, sep=","):
+    return sep.join(str(v) for v in core.rgb(c))
+
+
+# ---------------- terminals ---------------------------------------------------------
+
+def alacritty_file():
+    for p in (conf("alacritty", "alacritty.toml"), os.path.join(core.HOME, ".alacritty.toml")):
+        if os.path.isfile(p):
+            return p
+    return conf("alacritty", "alacritty.toml")
+
+
+ALACRITTY_COLOURS = '"~/.config/alacritty/aequalyn.toml"'
+
+
+def alacritty_apply(d, state):
+    import tomllib
+    a = ansi16(d)
+    out = ["# Written by Aequalyn from the desktop theme; changed with it.",
+           "[colors.primary]", 'background = "%s"' % d.base, 'foreground = "%s"' % d.fg,
+           "[colors.cursor]", 'text = "%s"' % d.base, 'cursor = "%s"' % d.acc,
+           "[colors.selection]", 'text = "%s"' % d.fg, 'background = "%s"' % d.sel]
+    for name, cols in (("normal", a[:8]), ("bright", a[8:])):
+        out.append("[colors.%s]" % name)
+        out += ['%s = "%s"' % kv for kv in zip(ANSI, cols)]
+    mine = conf("alacritty", "aequalyn.toml")
+    ours = ALACRITTY_COLOURS if core.CONF == os.path.join(core.HOME, ".config") else json.dumps(mine)
+    path = alacritty_file()
+    text = read(path)
+    if ours not in (text or ""):
+        # an import list may already hold the user's files: ours goes last, so it wins
+        t = text or ""
+        have = tomllib.loads(t)
+        general = have.get("general", {})
+        if "import" in general or "import" in have:
+            new = re.sub(r"^((?:general\.)?import\s*=\s*\[)([^\]]*)\]",
+                         lambda m: "%s%s%s]" % (m.group(1), m.group(2).rstrip().rstrip(",") + ", "
+                                                if m.group(2).strip() else "", ours), t, count=1, flags=re.M)
+        elif "general" in have:
+            new = re.sub(r"^\[general\][^\n]*(\n|\Z)",
+                         lambda m: "%simport = [%s]\n" % (m.group(0).rstrip("\n") + "\n", ours),
+                         t, count=1, flags=re.M)
+        else:
+            new = t + ("" if not t or t.endswith("\n") else "\n") + "[general]\nimport = [%s]\n" % ours
+        after = tomllib.loads(new)
+        if json.loads(ours) not in after.get("general", after).get("import", after.get("import", [])):
+            raise ValueError("no place for the import in " + path)
+        core.backup_once(state, "alacritty", {"path": path, "ours": ours})
+        core.write_if_changed(mine, "\n".join(out) + "\n")
+        write_theirs(state, path, new)
+    else:
+        core.write_if_changed(mine, "\n".join(out) + "\n")
+
+
+def alacritty_cleanup(state):
+    entry = state.get("backups", {}).get("alacritty")
+    if isinstance(entry, dict):
+        give_back(state, entry["path"], lambda text: re.sub(
+            r"(,[ \t]*)?" + re.escape(entry["ours"]), "", text, count=1))
+        core.drop_backup(state, "alacritty")
+    remove(conf("alacritty", "aequalyn.toml"))
+
+
+def ghostty_file():
+    for name in ("config.ghostty", "config"):
+        if os.path.isfile(conf("ghostty", name)):
+            return conf("ghostty", name)
+    return conf("ghostty", "config")
+
+
+def ghostty_apply(d, state):
+    out = ["# Written by Aequalyn from the desktop theme; changed with it.",
+           "background = " + d.base, "foreground = " + d.fg,
+           "cursor-color = " + d.acc, "cursor-text = " + d.base,
+           "selection-background = " + d.sel, "selection-foreground = " + d.fg]
+    out += ["palette = %d=%s" % kv for kv in enumerate(ansi16(d))]
+    a = core.write_if_changed(conf("ghostty", "aequalyn-colors"), "\n".join(out) + "\n")
+    b = put_block(state, "ghostty", ghostty_file(), ["config-file = ?aequalyn-colors"])
+    if a or b:
+        tell(signal.SIGUSR2, "ghostty")
+
+
+def ghostty_cleanup(state):
+    if "ghostty" in state.get("backups", {}):
+        take_block(state, "ghostty")
+        remove(conf("ghostty", "aequalyn-colors"))
+        tell(signal.SIGUSR2, "ghostty")
+
+
+def konsole_dir():
+    return os.path.join(core.DATA, "konsole")
+
+
+def konsole_apply(d, state):
+    a = ansi16(d)
+    out = ["[General]", "Description=Aequalyn", "Opacity=1"]
+
+    def colour(name, c):
+        out.extend(["", "[%s]" % name, "Color=" + r_g_b(c)])
+    for name, c in (("Background", d.base), ("Foreground", d.fg)):
+        for kind in ("", "Intense", "Faint"):
+            colour(name + kind, core.mix(c, d.base, 0.3) if kind == "Faint" else c)
+    for i in range(8):
+        colour("Color%d" % i, a[i])
+        colour("Color%dIntense" % i, a[i + 8])
+        colour("Color%dFaint" % i, core.mix(a[i], d.base, 0.3))
+    core.write_if_changed(os.path.join(konsole_dir(), "Aequalyn.colorscheme"), "\n".join(out) + "\n")
+    rc = conf("konsolerc")
+    name = ini_get(read(rc) or "", "Desktop Entry", "DefaultProfile")
+    if not name:
+        core.write_if_changed(os.path.join(konsole_dir(), "Aequalyn.profile"),
+                              "[Appearance]\nColorScheme=Aequalyn\n\n[General]\nName=Aequalyn\nParent=FALLBACK/\n")
+        put_ini(state, "konsole:profile", rc, "Desktop Entry", "DefaultProfile", "Aequalyn.profile")
+    elif name != "Aequalyn.profile":
+        profile = name if os.path.isabs(name) else os.path.join(konsole_dir(), name)
+        if os.path.isfile(profile):
+            put_ini(state, "konsole:colours", profile, "Appearance", "ColorScheme", "Aequalyn")
+
+
+def konsole_cleanup(state):
+    take_ini(state, "konsole:profile")
+    take_ini(state, "konsole:colours")
+    for name in ("Aequalyn.colorscheme", "Aequalyn.profile"):
+        remove(os.path.join(konsole_dir(), name))
+
+
+XFCE = "xfce4-terminal"
+
+
+def xfce_apply(d, state):
+    want = {"/color-background": d.base, "/color-foreground": d.fg, "/color-cursor": d.acc,
+            "/color-selection": d.fg, "/color-selection-background": d.sel,
+            "/color-palette": ";".join(ansi16(d))}
+    flags = {"/color-use-theme": "false", "/color-cursor-use-default": "false",
+             "/color-selection-use-default": "false"}
+    old = {k: (run("xfconf-query", "-c", XFCE, "-p", k) or "").strip() or None for k in {**want, **flags}}
+    core.backup_once(state, "xfce4-terminal", old)
+    for props, kind in ((want, "string"), (flags, "bool")):
+        for k, v in props.items():
+            if old[k] != v:
+                run("xfconf-query", "-c", XFCE, "-p", k, "-n", "-t", kind, "-s", v)
+
+
+def xfce_cleanup(state):
+    entry = state.get("backups", {}).get("xfce4-terminal")
+    if not isinstance(entry, dict):
+        return
+    for k, v in entry.items():
+        if v is None:
+            run("xfconf-query", "-c", XFCE, "-p", k, "-r")
+        else:
+            run("xfconf-query", "-c", XFCE, "-p", k, "-n", "-t",
+                "bool" if v in ("true", "false") else "string", "-s", v)
+    core.drop_backup(state, "xfce4-terminal")
+
+
+# ---------------- in the terminal ------------------------------------------------------
+
+def tmux_file():
+    for p in (os.path.join(core.HOME, ".tmux.conf"), conf("tmux", "tmux.conf")):
+        if os.path.isfile(p):
+            return p
+    return conf("tmux", "tmux.conf")
+
+
+def tmux_apply(d, state):
+    acc = core.ensure_contrast(d.acc, d.surf, 3.0)
+    out = ["# Written by Aequalyn from the desktop theme; changed with it.",
+           'set -g status-style "bg=%s,fg=%s"' % (d.surf, d.fg2),
+           'set -g window-status-style "fg=%s"' % d.fg2,
+           'set -g window-status-current-style "fg=%s,bold"' % acc,
+           'set -g window-status-activity-style "fg=%s"' % core.ensure_contrast(d.orange, d.surf, 3.0),
+           'set -g pane-border-style "fg=%s"' % d.border,
+           'set -g pane-active-border-style "fg=%s"' % d.acc,
+           'set -g message-style "bg=%s,fg=%s"' % (d.sel, d.fg),
+           'set -g message-command-style "bg=%s,fg=%s"' % (d.sel, d.fg),
+           'set -g mode-style "bg=%s,fg=%s"' % (d.sel, d.fg),
+           'set -g display-panes-colour "%s"' % d.mut,
+           'set -g display-panes-active-colour "%s"' % d.acc,
+           'set -g clock-mode-colour "%s"' % d.acc]
+    mine = conf("tmux", "aequalyn.conf")
+    changed = core.write_if_changed(mine, "\n".join(out) + "\n")
+    changed = put_block(state, "tmux", tmux_file(), ["source-file -q %s" % json.dumps(mine)]) or changed
+    if changed:
+        run("tmux", "source-file", mine)  # fails quietly when no tmux is running
+
+
+def tmux_cleanup(state):
+    if "tmux" not in state.get("backups", {}):
+        return
+    for name in re.findall(r"^set -g (\S+)", read(conf("tmux", "aequalyn.conf")) or "", re.M):
+        run("tmux", "set-option", "-gu", name)
+    take_block(state, "tmux")
+    remove(conf("tmux", "aequalyn.conf"))
+
+
+def zellij_apply(d, state):
+    a = ansi16(d)
+    cols = {"fg": d.fg, "bg": d.sel, "black": d.surf, "red": a[1], "green": core.ensure_contrast(d.acc, d.base, 3.0),
+            "yellow": a[3], "blue": a[4], "magenta": a[5], "cyan": a[6], "white": d.fg,
+            "orange": a[3]}
+    body = "".join('        %s "%s"\n' % kv for kv in cols.items())
+    changed = core.write_if_changed(conf("zellij", "themes", "aequalyn.kdl"),
+                                    "// Written by Aequalyn from the desktop theme; changed with it.\n"
+                                    "themes {\n    aequalyn {\n%s    }\n}\n" % body)
+    # zellij watches its config, not the theme file: write it again to have it read
+    put_line(state, "zellij", conf("zellij", "config.kdl"), r'^theme[ \t]+"[^"\n]*"[^\n]*$',
+             'theme "aequalyn"', force=changed)
+
+
+def zellij_cleanup(state):
+    if "zellij" in state.get("backups", {}):
+        take_line(state, "zellij")
+        remove(conf("zellij", "themes", "aequalyn.kdl"))
+
+
+def bat_apply(d, state):
+    # the terminal's own sixteen colours, which already follow the desktop
+    put_line(state, "bat", conf("bat", "config"), r"^--theme(?:=|[ \t]+)[^\n]*$", '--theme="ansi"')
+
+
+def bat_cleanup(state):
+    take_line(state, "bat")
+
+
+def helix_theme(d):
+    s = d.syntax()
+    rows = [("attribute", s["attribute"]), ("comment", (s["comment"], "italic")), ("constant", s["constant"]),
+            ("constant.builtin", s["boolean"]), ("constant.numeric", s["number"]),
+            ("constant.character.escape", s["operator"]), ("constructor", s["type"]),
+            ("function", s["function"]), ("keyword", s["keyword"]), ("keyword.directive", s["preproc"]),
+            ("label", s["keyword"]), ("namespace", s["namespace"]), ("operator", s["operator"]),
+            ("punctuation", s["punctuation"]), ("special", s["function"]), ("string", s["string"]),
+            ("tag", s["tag"]), ("type", s["type"]), ("variable", s["variable"]),
+            ("variable.builtin", s["parameter"]), ("variable.parameter", s["parameter"]),
+            ("variable.other.member", s["property"]),
+            ("markup.heading", (s["title"], "bold")), ("markup.bold", (d.fg, "bold")),
+            ("markup.italic", (d.fg, "italic")), ("markup.link.url", s["attribute"]),
+            ("markup.link.text", s["keyword"]), ("markup.list", s["keyword"]), ("markup.quote", s["comment.doc"]),
+            ("markup.raw", s["string"]), ("diff.plus", s["diff.plus"]), ("diff.minus", s["diff.minus"]),
+            ("diff.delta", s["number"]), ("error", s["diff.minus"]), ("warning", s["number"]),
+            ("info", s["operator"]), ("hint", s["comment.doc"]),
+            ("ui.linenr", core.ensure_contrast(d.mut, d.base, 2.0)), ("ui.linenr.selected", d.fg),
+            ("ui.virtual", core.mix(d.mut, d.base, 0.45)), ("ui.virtual.whitespace", core.mix(d.mut, d.base, 0.6)),
+            ("ui.window", d.border), ("ui.text", d.fg)]
+    out = ["# Written by Aequalyn from the desktop theme; changed with it."]
+    for name, v in rows:
+        colour, mod = v if isinstance(v, tuple) else (v, None)
+        out.append('"%s" = { fg = "%s"%s }' % (name, colour, ', modifiers = ["%s"]' % mod if mod else ""))
+    out += ['"ui.background" = { bg = "%s" }' % d.base,
+            '"ui.cursor" = { fg = "%s", bg = "%s" }' % (d.base, d.fg2),
+            '"ui.cursor.primary" = { fg = "%s", bg = "%s" }' % (d.on_acc, d.acc),
+            '"ui.cursor.match" = { bg = "%s", modifiers = ["bold"] }' % d.sel,
+            '"ui.selection" = { bg = "%s" }' % core.mix(d.sel, d.base, 0.35),
+            '"ui.selection.primary" = { bg = "%s" }' % d.sel,
+            '"ui.cursorline.primary" = { bg = "%s" }' % core.mix(d.surf, d.base, 0.4),
+            '"ui.statusline" = { fg = "%s", bg = "%s" }' % (d.fg2, d.surf),
+            '"ui.statusline.inactive" = { fg = "%s", bg = "%s" }' % (d.mut, d.surf),
+            '"ui.bufferline" = { fg = "%s", bg = "%s" }' % (d.fg2, d.surf),
+            '"ui.bufferline.active" = { fg = "%s", bg = "%s" }' % (d.fg, d.sel),
+            '"ui.popup" = { fg = "%s", bg = "%s" }' % (d.fg, d.surf),
+            '"ui.help" = { fg = "%s", bg = "%s" }' % (d.fg2, d.surf),
+            '"ui.menu" = { fg = "%s", bg = "%s" }' % (d.fg, d.surf),
+            '"ui.menu.selected" = { fg = "%s", bg = "%s" }' % (d.fg, d.sel),
+            '"ui.text.focus" = { fg = "%s", bg = "%s" }' % (d.fg, d.sel),
+            '"diagnostic.error" = { underline = { color = "%s", style = "curl" } }' % d.red,
+            '"diagnostic.warning" = { underline = { color = "%s", style = "curl" } }' % d.orange,
+            '"diagnostic.info" = { underline = { color = "%s", style = "curl" } }' % d.cyan,
+            '"diagnostic.hint" = { underline = { color = "%s", style = "curl" } }' % d.mut]
+    return "\n".join(out) + "\n"
+
+
+def helix_apply(d, state):
+    a = core.write_if_changed(conf("helix", "themes", "aequalyn.toml"), helix_theme(d))
+    b = put_line(state, "helix", conf("helix", "config.toml"), r"^theme[ \t]*=[^\n]*$",
+                 'theme = "aequalyn"', before=r"^[ \t]*\[")
+    if a or b:
+        tell(signal.SIGUSR1, "helix", "hx")
+
+
+def helix_cleanup(state):
+    if "helix" in state.get("backups", {}):
+        take_line(state, "helix")
+        remove(conf("helix", "themes", "aequalyn.toml"))
+        tell(signal.SIGUSR1, "helix", "hx")
+
+
+NVIM_PLUGIN = """-- Written by Aequalyn: Neovim wears the desktop theme and changes with it. Turned off in
+-- the Control Center (Theme, the apps that follow), which removes this file again.
+local uv = vim.uv or vim.loop
+local dir = vim.fn.stdpath("config") .. "/colors"
+local file = dir .. "/aequalyn.lua"
+local function wear()
+  if uv.fs_stat(file) then pcall(vim.cmd.colorscheme, "aequalyn") end
+end
+if vim.v.vim_did_enter == 1 then
+  wear()
+else
+  vim.api.nvim_create_autocmd("VimEnter", { once = true, nested = true, callback = wear })
+end
+-- the folder, not the file: each change puts a new file in its place
+local watch = uv.new_fs_event()
+if watch then
+  watch:start(dir, {}, vim.schedule_wrap(function(_, name)
+    -- another colorscheme chosen by hand stays
+    if (name == nil or name == "aequalyn.lua") and vim.g.colors_name == "aequalyn" then wear() end
+  end))
+end
+"""
+
+
+def nvim_theme(d):
+    s = d.syntax()
+    a = ansi16(d)
+    on = lambda c, r=3.0: core.ensure_contrast(c, d.base, r)  # noqa: E731
+    hl = {
+        "Normal": (d.fg, d.base), "NormalFloat": (d.fg, d.surf), "FloatBorder": (d.border, d.surf),
+        "FloatTitle": (on(d.acc), d.surf, "bold"), "Cursor": (d.base, d.acc), "CursorLine": (None, core.mix(d.surf, d.base, 0.4)),
+        "CursorColumn": (None, core.mix(d.surf, d.base, 0.4)), "ColorColumn": (None, d.surf),
+        "LineNr": (core.ensure_contrast(d.mut, d.base, 2.0), None), "CursorLineNr": (d.fg, None, "bold"),
+        "SignColumn": (d.mut, d.base), "FoldColumn": (d.mut, d.base), "Folded": (d.fg2, d.surf),
+        "Visual": (None, d.sel), "Search": (d.fg, core.mix(d.sel, d.orange, 0.3)),
+        "IncSearch": (core.on_color(d.orange), d.orange), "CurSearch": (core.on_color(d.orange), d.orange),
+        "MatchParen": (d.fg, d.sel, "bold"), "StatusLine": (d.fg, d.surf), "StatusLineNC": (d.mut, d.surf),
+        "TabLine": (d.fg2, d.surf), "TabLineFill": (d.fg2, d.surf), "TabLineSel": (d.fg, d.sel, "bold"),
+        "WinSeparator": (d.border, None), "WinBar": (d.fg2, None), "WinBarNC": (d.mut, None),
+        "Pmenu": (d.fg, d.surf), "PmenuSel": (d.fg, d.sel), "PmenuSbar": (None, d.hover), "PmenuThumb": (None, d.border),
+        "WildMenu": (d.fg, d.sel), "NonText": (core.mix(d.mut, d.base, 0.45), None),
+        "Whitespace": (core.mix(d.mut, d.base, 0.6), None), "SpecialKey": (d.mut, None),
+        "Directory": (on(d.acc), None), "Title": (s["title"], None, "bold"), "ErrorMsg": (on(d.red), None),
+        "WarningMsg": (on(d.orange), None), "MoreMsg": (on(d.green), None), "Question": (on(d.green), None),
+        "ModeMsg": (d.fg2, None), "QuickFixLine": (None, d.sel),
+        "Comment": (s["comment"], None, "italic"), "Constant": (s["constant"], None), "String": (s["string"], None),
+        "Character": (s["string"], None), "Number": (s["number"], None), "Boolean": (s["boolean"], None),
+        "Float": (s["number"], None), "Identifier": (s["variable"], None), "Function": (s["function"], None),
+        "Statement": (s["keyword"], None), "Operator": (s["operator"], None), "PreProc": (s["preproc"], None),
+        "Type": (s["type"], None), "Special": (s["attribute"], None), "Delimiter": (s["punctuation"], None),
+        "Tag": (s["tag"], None), "Underlined": (on(d.cyan), None, "underline"), "Error": (on(d.red), None),
+        "Todo": (d.on_acc, d.acc, "bold"), "Added": (s["diff.plus"], None), "Removed": (s["diff.minus"], None),
+        "Changed": (s["number"], None),
+        "DiffAdd": (None, core.mix(d.base, d.green, 0.2)), "DiffDelete": (None, core.mix(d.base, d.red, 0.2)),
+        "DiffChange": (None, core.mix(d.base, d.acc, 0.14)), "DiffText": (None, core.mix(d.base, d.acc, 0.32)),
+        "DiagnosticError": (on(d.red), None), "DiagnosticWarn": (on(d.orange), None),
+        "DiagnosticInfo": (on(d.cyan), None), "DiagnosticHint": (d.fg2, None), "DiagnosticOk": (on(d.green), None),
+        "@variable": (s["variable"], None), "@variable.parameter": (s["parameter"], None),
+        "@variable.member": (s["property"], None), "@property": (s["property"], None),
+        "@variable.builtin": (s["parameter"], None, "italic"), "@module": (s["namespace"], None),
+        "@constructor": (s["type"], None), "@tag.attribute": (s["attribute"], None),
+        "@markup.heading": (s["title"], None, "bold"), "@markup.raw": (s["string"], None),
+        "@markup.link": (on(d.cyan), None),
+    }
+    out = ["-- Written by Aequalyn from the desktop theme; changed with it.",
+           'vim.cmd("highlight clear")',
+           'if vim.fn.exists("syntax_on") == 1 then vim.cmd("syntax reset") end',
+           'vim.o.termguicolors = true', 'vim.o.background = "%s"' % ("light" if d.light else "dark"),
+           'vim.g.colors_name = "aequalyn"', "local set = vim.api.nvim_set_hl"]
+    for name, v in hl.items():
+        fg, bg, mod = (v + (None,))[:3]
+        parts = ([('fg = "%s"' % fg)] if fg else []) + ([('bg = "%s"' % bg)] if bg else []) \
+            + (["%s = true" % mod] if mod else [])
+        out.append('set(0, "%s", { %s })' % (name, ", ".join(parts)))
+    for name, c in (("Error", d.red), ("Warn", d.orange), ("Info", d.cyan), ("Hint", d.mut)):
+        out.append('set(0, "DiagnosticUnderline%s", { undercurl = true, sp = "%s" })' % (name, c))
+    out += ['vim.g.terminal_color_%d = "%s"' % kv for kv in enumerate(a)]
+    return "\n".join(out) + "\n"
+
+
+def nvim_apply(d, state):
+    core.write_if_changed(conf("nvim", "colors", "aequalyn.lua"), nvim_theme(d))
+    core.write_if_changed(conf("nvim", "plugin", "aequalyn-theme.lua"), NVIM_PLUGIN)
+
+
+def nvim_cleanup(state):
+    for p in (conf("nvim", "plugin", "aequalyn-theme.lua"), conf("nvim", "colors", "aequalyn.lua")):
+        remove(p)
+        try:
+            os.rmdir(os.path.dirname(p))  # only when nothing else is in it
+        except OSError:
+            pass
+
+
+def cava_apply(d, state):
+    lo, mid, hi = d.acc, d.cyan, d.red
+    steps = [lo, core.mix(lo, mid, 0.33), core.mix(lo, mid, 0.66), mid,
+             core.mix(mid, d.orange, 0.5), d.orange, core.mix(d.orange, hi, 0.5), hi]
+    # a second [color] section: the last value of a key is the one cava takes
+    lines = ["[color]", "gradient = 1"] + ["gradient_color_%d = '%s'" % kv for kv in enumerate(steps, 1)]
+    if put_block(state, "cava", conf("cava", "config"), lines):
+        tell(signal.SIGUSR1, "cava")
+
+
+def cava_cleanup(state):
+    if "cava" in state.get("backups", {}):
+        take_block(state, "cava")
+        tell(signal.SIGUSR1, "cava")
+
+
+# ---------------- windows ---------------------------------------------------------------
+
+def zathura_apply(d, state):
+    vals = {"default-bg": d.base, "default-fg": d.fg, "statusbar-bg": d.surf, "statusbar-fg": d.fg2,
+            "inputbar-bg": d.surf, "inputbar-fg": d.fg, "notification-bg": d.surf, "notification-fg": d.fg,
+            "notification-error-bg": d.surf, "notification-error-fg": core.ensure_contrast(d.red, d.surf, 3.0),
+            "notification-warning-bg": d.surf, "notification-warning-fg": core.ensure_contrast(d.orange, d.surf, 3.0),
+            "completion-bg": d.surf, "completion-fg": d.fg2, "completion-group-bg": d.base,
+            "completion-group-fg": d.mut, "completion-highlight-bg": d.sel, "completion-highlight-fg": d.fg,
+            "index-bg": d.base, "index-fg": d.fg, "index-active-bg": d.sel, "index-active-fg": d.fg,
+            "highlight-color": core.rgba(d.orange, 0.5), "highlight-active-color": core.rgba(d.acc, 0.5),
+            "recolor-lightcolor": d.base, "recolor-darkcolor": d.fg}
+    core.write_if_changed(conf("zathura", "aequalyn-colors"),
+                          "# Written by Aequalyn from the desktop theme; changed with it.\n"
+                          + "".join('set %s "%s"\n' % kv for kv in vals.items()))
+    put_block(state, "zathura", conf("zathura", "zathurarc"), ["include aequalyn-colors"])
+
+
+def zathura_cleanup(state):
+    if "zathura" in state.get("backups", {}):
+        take_block(state, "zathura")
+        remove(conf("zathura", "aequalyn-colors"))
+
+
+def qute_apply(d, state):
+    err, warn, info = (core.ensure_contrast(c, d.surf, 3.0) for c in (d.red, d.orange, d.fg2))
+    v = {"completion.fg": d.fg, "completion.odd.bg": d.surf, "completion.even.bg": d.base,
+         "completion.category.fg": core.ensure_contrast(d.acc, d.surf, 3.0), "completion.category.bg": d.surf,
+         "completion.category.border.top": d.surf, "completion.category.border.bottom": d.border,
+         "completion.item.selected.fg": d.fg, "completion.item.selected.bg": d.sel,
+         "completion.item.selected.border.top": d.sel, "completion.item.selected.border.bottom": d.sel,
+         "completion.item.selected.match.fg": d.fg, "completion.match.fg": core.ensure_contrast(d.acc, d.surf, 3.0),
+         "completion.scrollbar.fg": d.mut, "completion.scrollbar.bg": d.surf,
+         "contextmenu.menu.bg": d.surf, "contextmenu.menu.fg": d.fg, "contextmenu.selected.bg": d.sel,
+         "contextmenu.selected.fg": d.fg, "contextmenu.disabled.bg": d.surf, "contextmenu.disabled.fg": d.mut,
+         "downloads.bar.bg": d.surf, "downloads.start.fg": d.on_acc, "downloads.start.bg": d.acc,
+         "downloads.stop.fg": core.on_color(d.green), "downloads.stop.bg": d.green, "downloads.error.fg": err,
+         "hints.fg": d.on_acc, "hints.bg": d.acc, "hints.match.fg": core.mix(d.on_acc, d.acc, 0.45),
+         "keyhint.fg": d.fg, "keyhint.suffix.fg": core.ensure_contrast(d.acc, d.surf, 3.0), "keyhint.bg": d.surf,
+         "messages.error.fg": err, "messages.error.bg": d.surf, "messages.error.border": d.border,
+         "messages.warning.fg": warn, "messages.warning.bg": d.surf, "messages.warning.border": d.border,
+         "messages.info.fg": info, "messages.info.bg": d.surf, "messages.info.border": d.border,
+         "prompts.fg": d.fg, "prompts.bg": d.surf, "prompts.border": "1px solid " + d.border,
+         "prompts.selected.fg": d.fg, "prompts.selected.bg": d.sel,
+         "statusbar.normal.fg": d.fg2, "statusbar.normal.bg": d.surf, "statusbar.insert.fg": d.on_acc,
+         "statusbar.insert.bg": d.acc, "statusbar.command.fg": d.fg, "statusbar.command.bg": d.surf,
+         "statusbar.progress.bg": d.acc, "statusbar.url.fg": d.fg2, "statusbar.url.hover.fg": d.fg,
+         "statusbar.url.error.fg": err, "statusbar.url.warn.fg": warn,
+         "statusbar.url.success.http.fg": d.fg2,
+         "statusbar.url.success.https.fg": core.ensure_contrast(d.green, d.surf, 3.0),
+         "tabs.bar.bg": d.surf, "tabs.indicator.start": d.acc, "tabs.indicator.stop": d.green,
+         "tabs.indicator.error": d.red}
+    for pin in ("", "pinned."):
+        for side in ("odd", "even"):
+            v["tabs.%s%s.fg" % (pin, side)], v["tabs.%s%s.bg" % (pin, side)] = d.fg2, d.surf
+            v["tabs.%sselected.%s.fg" % (pin, side)] = d.fg
+            v["tabs.%sselected.%s.bg" % (pin, side)] = d.sel
+    a = core.write_if_changed(conf("qutebrowser", "aequalyn.py"),
+                              "# Written by Aequalyn from the desktop theme; changed with it.\n"
+                              + "".join('c.colors.%s = "%s"\n' % kv for kv in v.items())
+                              + 'c.colors.webpage.preferred_color_scheme = "%s"\n' % ("light" if d.light else "dark"))
+    path = conf("qutebrowser", "config.py")
+    # a config.py turns the settings made inside qutebrowser off unless it loads them
+    entry = state.get("backups", {}).get("qutebrowser")
+    fresh = not entry["existed"] if isinstance(entry, dict) else not os.path.exists(path)
+    b = put_block(state, "qutebrowser", path,
+                  (["config.load_autoconfig()"] if fresh else []) + ['config.source("aequalyn.py")'])
+    if a or b:
+        qute_reload()
+
+
+def qute_reload():
+    if running("qutebrowser"):
+        run("qutebrowser", ":config-source")
+
+
+def qute_cleanup(state):
+    if "qutebrowser" in state.get("backups", {}):
+        take_block(state, "qutebrowser")
+        remove(conf("qutebrowser", "aequalyn.py"))
+        qute_reload()
+
+
+# --- Firefox and its relatives, Thunderbird: a stylesheet in each profile
+
+FIREFOX_HOMES = [".mozilla/firefox", ".config/mozilla/firefox", ".librewolf", ".config/librewolf/librewolf",
+                 ".waterfox", ".floorp"]
+THUNDERBIRD_HOMES = [".thunderbird", ".config/thunderbird"]
+GECKO_PREF = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);'
+
+
+def gecko_profiles(homes):
+    out = []
+    for h in homes:
+        root = os.path.join(core.HOME, h)
+        ini = configparser.RawConfigParser(strict=False)
+        try:
+            ini.read(os.path.join(root, "profiles.ini"), encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError):
+            continue
+        for sec in ini.sections():
+            path = ini.get(sec, "Path", fallback="") if sec.startswith("Profile") else ""
+            if not path:
+                continue
+            full = path if os.path.isabs(path) else os.path.join(root, path)
+            # one that has been used
+            if os.path.isfile(os.path.join(full, "prefs.js")) and full not in out:
+                out.append(full)
+    return out
+
+
+def firefox_css(d):
+    scheme = "light" if d.light else "dark"
+    # the names of today's Firefox, then those before them, which its relatives still have
+    v = {"--toolbox-background-color": d.surf, "--toolbox-background-color-inactive": d.surf,
+         "--toolbox-text-color": d.fg, "--toolbox-text-color-inactive": d.fg2,
+         "--toolbar-background-color": d.base, "--toolbar-text-color": d.fg, "--toolbar-color-scheme": scheme,
+         "--toolbarbutton-icon-fill": d.fg2, "--toolbar-field-text-color": d.fg,
+         "--toolbar-field-text-color-focus": d.fg, "--toolbar-field-background-color-focus": d.surf,
+         "--toolbar-field-border-color-focus": d.acc, "--tab-selected-color-scheme": scheme,
+         "--tab-text-color": d.fg2, "--urlbarview-background-color-selected": d.sel,
+         "--urlbarview-text-color-selected": d.fg, "--urlbarview-background-color-hover": d.hover,
+         "--lwt-accent-color": d.surf, "--lwt-accent-color-inactive": d.surf, "--lwt-text-color": d.fg,
+         "--toolbox-bgcolor": d.surf, "--toolbox-bgcolor-inactive": d.surf, "--toolbox-textcolor": d.fg,
+         "--toolbox-textcolor-inactive": d.fg2, "--toolbar-bgcolor": d.base, "--toolbar-color": d.fg,
+         "--toolbar-field-background-color": d.surf, "--toolbar-field-color": d.fg,
+         "--toolbar-field-border-color": d.border, "--toolbar-field-focus-background-color": d.surf,
+         "--toolbar-field-focus-color": d.fg, "--toolbar-field-focus-border-color": d.acc,
+         "--tab-selected-bgcolor": d.sel, "--tab-selected-textcolor": d.fg,
+         "--tab-background-color-selected": d.sel, "--tab-text-color-selected": d.fg,
+         "--tabpanel-background-color": d.base, "--chrome-content-separator-color": d.border,
+         "--arrowpanel-background": d.surf, "--arrowpanel-color": d.fg, "--arrowpanel-border-color": d.border,
+         "--panel-background-color": d.surf, "--panel-text-color": d.fg, "--panel-border-color": d.border,
+         "--sidebar-background-color": d.surf, "--sidebar-text-color": d.fg, "--sidebar-border-color": d.border,
+         "--urlbarView-highlight-background": d.sel, "--urlbarView-highlight-color": d.fg,
+         "--color-accent-primary": d.acc, "--focus-outline-color": d.acc}
+    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n:root {\n"
+            + "".join("  %s: %s !important;\n" % kv for kv in v.items())
+            + "  color-scheme: %s !important;\n}\n" % scheme
+            + "#navigator-toolbox { background-color: %s !important; color: %s !important; }\n" % (d.surf, d.fg)
+            + "#nav-bar, #PersonalToolbar { background-color: %s !important; }\n" % d.base
+            + "#sidebar-box, #sidebar-main { background-color: %s !important; color: %s !important; }\n" % (d.surf, d.fg))
+
+
+def firefox_pages(d):
+    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n"
+            '@-moz-document url("about:newtab"), url("about:home"), url("about:privatebrowsing"), url("about:blank") {\n'
+            "  :root, body {\n    --newtab-background-color: %s !important;\n"
+            "    --newtab-background-color-secondary: %s !important;\n    --newtab-text-primary-color: %s !important;\n"
+            "    --newtab-primary-action-background: %s !important;\n    --newtab-wordmark-color: %s !important;\n"
+            "    --color-accent-primary: %s !important;\n    background-color: %s !important;\n"
+            "    color-scheme: %s !important;\n  }\n}\n"
+            % (d.base, d.surf, d.fg, d.acc, d.fg, d.acc, d.base, "light" if d.light else "dark"))
+
+
+def thunderbird_css(d):
+    v = {"--layout-background-0": d.base, "--layout-background-1": d.surf, "--layout-background-2": d.surf,
+         "--layout-background-3": d.hover, "--layout-background-4": d.sel, "--layout-color-0": d.fg,
+         "--layout-color-1": d.fg, "--layout-color-2": d.fg2, "--layout-color-3": d.fg2,
+         "--layout-border-0": d.border, "--layout-border-1": d.border, "--layout-border-2": d.border,
+         "--sidebar-background": d.surf, "--sidebar-background-color": d.surf, "--sidebar-text-color": d.fg,
+         "--toolbar-bgcolor": d.surf, "--toolbar-color": d.fg, "--lwt-accent-color": d.surf,
+         "--lwt-text-color": d.fg, "--spaces-bg-color": d.surf, "--spaces-color": d.fg2,
+         "--selected-item-color": d.sel, "--selected-item-text-color": d.fg, "--color-accent-primary": d.acc,
+         "--arrowpanel-background": d.surf, "--arrowpanel-color": d.fg, "--arrowpanel-border-color": d.border,
+         "--tree-view-bg": d.base, "--tree-card-background": d.surf, "--foldertree-background": d.surf,
+         "--panel-background-color": d.surf, "--panel-text-color": d.fg, "--panel-border-color": d.border,
+         "--toolbar-background-color": d.surf, "--toolbar-text-color": d.fg}
+    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n:root {\n"
+            + "".join("  %s: %s !important;\n" % kv for kv in v.items())
+            + "  color-scheme: %s !important;\n}\n" % ("light" if d.light else "dark")
+            + "#navigation-toolbox, #unifiedToolbarContainer, unified-toolbar {\n"
+            "  background-color: %s !important;\n  color: %s !important;\n}\n" % (d.surf, d.fg))
+
+
+def gecko_apply(state, app, homes, sheets):
+    """sheets: {userChrome.css or userContent.css: (our file, its text)}"""
+    for prof in gecko_profiles(homes):
+        for user_file, (name, css) in sheets.items():
+            core.write_if_changed(os.path.join(prof, "chrome", name), css)
+            # an @import only counts before every other rule
+            put_block(state, "%s:%s:%s" % (app, user_file, prof), os.path.join(prof, "chrome", user_file),
+                      ['@import url("%s");' % name], mark="/*", close=" */", top=True)
+        put_block(state, "%s:user.js:%s" % (app, prof), os.path.join(prof, "user.js"), [GECKO_PREF], mark="//")
+
+
+def gecko_cleanup(state, app):
+    for key in [k for k in state.get("backups", {}) if k.startswith(app + ":")]:
+        folder = os.path.dirname(state["backups"][key]["path"])
+        take_block(state, key)
+        for name in ("aequalyn.css", "aequalyn-pages.css"):
+            if os.path.basename(folder) == "chrome":
+                remove(os.path.join(folder, name))
+
+
+def firefox_apply(d, state):
+    gecko_apply(state, "firefox", FIREFOX_HOMES, {"userChrome.css": ("aequalyn.css", firefox_css(d)),
+                                                  "userContent.css": ("aequalyn-pages.css", firefox_pages(d))})
+
+
+def thunderbird_apply(d, state):
+    gecko_apply(state, "thunderbird", THUNDERBIRD_HOMES, {"userChrome.css": ("aequalyn.css", thunderbird_css(d))})
+
+
+# --- Obsidian: a CSS snippet in each vault
+
+def obsidian_vaults():
+    try:
+        data = json.loads(read(conf("obsidian", "obsidian.json")) or "{}")
+    except ValueError:
+        return []
+    vaults = data.get("vaults") if isinstance(data, dict) else None
+    paths = [v.get("path") for v in vaults.values() if isinstance(v, dict)] if isinstance(vaults, dict) else []
+    return [p for p in paths if isinstance(p, str) and os.path.isdir(os.path.join(p, ".obsidian"))]
+
+
+def obsidian_css(d):
+    s = d.syntax()
+    v = {"--background-primary": d.base, "--background-primary-alt": d.surf, "--background-secondary": d.surf,
+         "--background-secondary-alt": d.surf, "--background-modifier-border": d.border,
+         "--background-modifier-border-hover": d.border, "--background-modifier-border-focus": d.acc,
+         "--background-modifier-hover": core.rgba(d.fg, 0.07), "--background-modifier-active-hover": core.rgba(d.acc, 0.18),
+         "--background-modifier-form-field": d.surf, "--text-normal": d.fg, "--text-muted": d.fg2,
+         "--text-faint": d.mut, "--text-on-accent": d.on_acc, "--text-accent": core.ensure_contrast(d.acc, d.base, 3.0),
+         "--text-accent-hover": core.ensure_contrast(d.cyan, d.base, 3.0), "--text-selection": core.rgba(d.acc, 0.3),
+         "--interactive-normal": d.hover, "--interactive-hover": d.sel, "--interactive-accent": d.acc,
+         "--interactive-accent-hover": d.bright(d.acc), "--titlebar-background": d.surf,
+         "--titlebar-background-focused": d.surf, "--tab-background-active": d.base, "--divider-color": d.border,
+         "--color-red": s["diff.minus"], "--color-orange": s["number"], "--color-green": s["diff.plus"],
+         "--color-cyan": s["operator"], "--color-blue": s["keyword"], "--code-background": d.surf,
+         "--code-normal": d.fg, "--code-comment": s["comment"], "--code-keyword": s["keyword"],
+         "--code-string": s["string"], "--code-function": s["function"], "--code-value": s["number"],
+         "--code-property": s["property"], "--code-tag": s["tag"], "--code-operator": s["operator"]}
+    return ("/* Written by Aequalyn from the desktop theme; changed with it. */\n"
+            "body.theme-dark, body.theme-light {\n  color-scheme: %s;\n" % ("light" if d.light else "dark")
+            + "".join("  %s: %s;\n" % kv for kv in v.items()) + "}\n")
+
+
+def obsidian_apply(d, state):
+    css = obsidian_css(d)
+    for vault in obsidian_vaults():
+        look = os.path.join(vault, ".obsidian", "appearance.json")
+        text = read(look)
+        try:
+            data = json.loads(text) if text and text.strip() else {}
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            core.warn("obsidian: cannot read", look)
+            continue
+        core.write_if_changed(os.path.join(vault, ".obsidian", "snippets", "aequalyn.css"), css)
+        on = data.get("enabledCssSnippets")
+        on = on if isinstance(on, list) else []
+        core.backup_once(state, "obsidian:" + vault, True)
+        if "aequalyn" not in on:
+            data["enabledCssSnippets"] = on + ["aequalyn"]
+            write_theirs(state, look, json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def obsidian_without(text):
+    try:
+        data = json.loads(text)
+        data["enabledCssSnippets"].remove("aequalyn")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return text
+    if not data["enabledCssSnippets"]:
+        del data["enabledCssSnippets"]
+    return json.dumps(data, indent=2, ensure_ascii=False)
+
+
+def obsidian_cleanup(state):
+    for key in [k for k in state.get("backups", {}) if k.startswith("obsidian:")]:
+        folder = os.path.join(key.split(":", 1)[1], ".obsidian")
+        remove(os.path.join(folder, "snippets", "aequalyn.css"))
+        give_back(state, os.path.join(folder, "appearance.json"), obsidian_without)
+        core.drop_backup(state, key)
+
+
+# --- OBS Studio: a variant of its own default theme
+
+def obs_apply(d, state):
+    pole = "#000000" if d.light else "#ffffff"
+    v = {"grey1": core.mix(d.border, pole, 0.2), "grey2": core.mix(d.border, pole, 0.1), "grey3": d.sel,
+         "grey4": d.hover, "grey5": core.mix(d.surf, d.hover, 0.5), "grey6": d.surf, "grey7": d.base,
+         "grey8": core.mix(d.base, "#000000", 0.15), "white1": d.fg, "white5": d.fg2,
+         "primary": core.mix(d.acc, d.base, 0.45), "primary_light": core.mix(d.acc, d.base, 0.3),
+         "primary_lighter": d.acc, "primary_dark": core.mix(d.acc, d.base, 0.6),
+         "primary_darker": core.mix(d.acc, d.base, 0.7), "text": d.fg, "text_light": d.fg2, "text_muted": d.mut,
+         "text_inactive": d.fg2, "border_color": d.border, "separator_hover": d.fg}
+    core.write_if_changed(conf("obs-studio", "themes", "Aequalyn.ovt"),
+                          "@OBSThemeMeta {\n    name: 'Aequalyn';\n    id: 'org.aequalyn.Desktop';\n"
+                          "    extends: 'com.obsproject.Yami';\n    author: 'Aequalyn';\n    dark: '%s';\n}\n\n"
+                          "@OBSThemeVars {\n%s}\n" % ("false" if d.light else "true",
+                                                      "".join("    --%s: %s;\n" % kv for kv in v.items())))
+    # an open OBS writes its settings when it closes: the next change turns the theme on
+    ini = conf("obs-studio", "user.ini")
+    if os.path.isfile(ini) and not running("obs"):
+        put_ini(state, "obs", ini, "Appearance", "Theme", "org.aequalyn.Desktop")
+
+
+def obs_cleanup(state):
+    if not running("obs"):
+        take_ini(state, "obs")
+    remove(conf("obs-studio", "themes", "Aequalyn.ovt"))
+
+
+# --- KDE's apps outside Plasma: the colours in kdeglobals
+
+KDE_GROUPS = re.compile(r"^\[(?:Colors:[^\n]*|WM)\][^\n]*\n(?:(?!\[)[^\n]*(?:\n|\Z))*", re.M)
+
+
+def on_plasma():
+    return "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+
+
+def kde_colours(d):
+    on = lambda c, bg: core.ensure_contrast(c, bg, 3.0)  # noqa: E731
+    sets = {"Window": (d.base, d.surf, d.fg), "View": (d.base, d.surf, d.fg), "Button": (d.surf, d.hover, d.fg),
+            "Header": (d.surf, d.base, d.fg), "Tooltip": (d.surf, d.base, d.fg),
+            "Complementary": (d.surf, d.base, d.fg), "Selection": (d.acc, d.sel, d.on_acc)}
+    out = []
+    for name, (bg, alt, fg) in sets.items():
+        plain = name == "Selection"
+        vals = {"BackgroundNormal": bg, "BackgroundAlternate": alt, "DecorationFocus": d.acc,
+                "DecorationHover": d.acc, "ForegroundNormal": fg, "ForegroundActive": fg if plain else on(d.acc, bg),
+                "ForegroundInactive": core.mix(fg, bg, 0.3) if plain else d.fg2,
+                "ForegroundLink": fg if plain else on(d.cyan, bg), "ForegroundVisited": fg if plain else on(d.acc, bg),
+                "ForegroundNegative": fg if plain else on(d.red, bg),
+                "ForegroundNeutral": fg if plain else on(d.orange, bg),
+                "ForegroundPositive": fg if plain else on(d.green, bg)}
+        out.append("[Colors:%s]\n%s" % (name, "".join("%s=%s\n" % (k, r_g_b(c)) for k, c in vals.items())))
+    out.append("[WM]\nactiveBackground=%s\nactiveForeground=%s\ninactiveBackground=%s\ninactiveForeground=%s\n"
+               % tuple(r_g_b(c) for c in (d.surf, d.fg, d.base, d.mut)))
+    return "\n".join(out)
+
+
+def kde_apply(d, state):
+    if on_plasma():
+        return  # Plasma has its own colours, and its own settings for them
+    path = conf("kdeglobals")
+    text = read(path)
+    colours = kde_colours(d)
+    core.write_if_changed(os.path.join(core.DATA, "color-schemes", "Aequalyn.colors"),
+                          "[General]\nColorScheme=Aequalyn\nName=Aequalyn\n\n" + colours)
+    core.backup_once(state, "kde", {"scheme": ini_get(text or "", "General", "ColorScheme"),
+                                    "groups": "".join(m.group(0) for m in KDE_GROUPS.finditer(text or ""))})
+    rest = ini_with(KDE_GROUPS.sub("", text or ""), "General", "ColorScheme", "Aequalyn")
+    if write_theirs(state, path, rest.rstrip("\n") + "\n\n" + colours):
+        kde_tell()
+
+
+def kde_tell():
+    if shutil.which("dbus-send"):
+        run("dbus-send", "--session", "--type=signal", "/KGlobalSettings",
+            "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0", timeout=3)
+
+
+def kde_cleanup(state):
+    entry = state.get("backups", {}).get("kde")
+    if not isinstance(entry, dict):
+        return
+
+    def without(text):
+        if ini_get(text, "General", "ColorScheme") != "Aequalyn":
+            return text  # another scheme chosen since
+        rest = ini_with(KDE_GROUPS.sub("", text), "General", "ColorScheme", entry["scheme"]).rstrip("\n") + "\n"
+        return rest + ("\n" + entry["groups"] if entry["groups"] else "")
+    give_back(state, conf("kdeglobals"), without)
+    kde_tell()
+    remove(os.path.join(core.DATA, "color-schemes", "Aequalyn.colors"))
+    core.drop_backup(state, "kde")
+
+
+# ---------------- the list ------------------------------------------------------------------
+
+class App:
+    def __init__(self, name, bins, apply, cleanup, live=False):
+        self.name, self.bins, self.apply, self.cleanup, self.live = name, bins, apply, cleanup, live
+
+    def here(self):
+        return any(shutil.which(b) for b in self.bins)
+
+
+APPS = {
+    "alacritty": App("Alacritty", ["alacritty"], alacritty_apply, alacritty_cleanup, True),
+    "ghostty": App("Ghostty", ["ghostty"], ghostty_apply, ghostty_cleanup, True),
+    "konsole": App("Konsole", ["konsole"], konsole_apply, konsole_cleanup),
+    "xfce4-terminal": App("Xfce Terminal", ["xfce4-terminal"], xfce_apply, xfce_cleanup, True),
+    "tmux": App("tmux", ["tmux"], tmux_apply, tmux_cleanup, True),
+    "zellij": App("Zellij", ["zellij"], zellij_apply, zellij_cleanup, True),
+    "bat": App("bat", ["bat"], bat_apply, bat_cleanup, True),
+    "helix": App("Helix", ["helix", "hx"], helix_apply, helix_cleanup, True),
+    "neovim": App("Neovim", ["nvim"], nvim_apply, nvim_cleanup, True),
+    "cava": App("cava", ["cava"], cava_apply, cava_cleanup, True),
+    "zathura": App("Zathura", ["zathura"], zathura_apply, zathura_cleanup),
+    "qutebrowser": App("qutebrowser", ["qutebrowser"], qute_apply, qute_cleanup, True),
+    "firefox": App("Firefox and its relatives", ["firefox", "firefox-developer-edition", "firefox-esr", "librewolf",
+                                                 "waterfox", "floorp"],
+                   firefox_apply, lambda state: gecko_cleanup(state, "firefox")),
+    "thunderbird": App("Thunderbird", ["thunderbird"], thunderbird_apply,
+                       lambda state: gecko_cleanup(state, "thunderbird")),
+    "obsidian": App("Obsidian", ["obsidian"], obsidian_apply, obsidian_cleanup, True),
+    "obs": App("OBS Studio", ["obs"], obs_apply, obs_cleanup),
+    "kde": App("KDE apps", ["kate", "kwrite", "dolphin", "okular", "kdenlive", "krita", "konsole", "ark", "gwenview",
+                            "falkon", "marble"],
+               kde_apply, kde_cleanup),
+}
+
+
+if __name__ == "__main__":
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print("Part of aequalyn-app-themes, which loads it; see aequalyn-app-themes --help and --list.")
+        sys.exit(0)
+    sys.exit("aequalyn-app-themes-more is loaded by aequalyn-app-themes; run that instead")
