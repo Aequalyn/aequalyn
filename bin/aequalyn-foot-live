@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""aequalyn-foot-live -- open foot windows follow foot's settings, without a restart.
+
+    aequalyn-foot-live            the colours
+    aequalyn-foot-live --cursor   the colours, and the cursor's shape and blinking
+
+foot reads foot.ini only as it starts (its SIGUSR1 goes back to the dark colours it started
+with). This reads foot.ini and what it includes, as foot does, and gives every open window
+the same by the escape codes foot knows. The fonts have a signal of their own
+(aequalyn-apply-fonts). The cursor is asked for only when it changed: a program that chose
+one of its own, an editor for instance, keeps it otherwise.
+"""
+import glob
+import os
+import re
+import sys
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+HEX = re.compile(r"^[0-9a-fA-F]{6}$")
+
+
+def load(path, into, depth=0):
+    """foot.ini's sections, {section: {key: value}}; a later line wins, as in foot."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return into
+    section = "main"
+    for line in lines:
+        line = line.strip()
+        if not line or line[0] in "#;":
+            continue
+        m = re.match(r"^\[([^\]]+)\]", line)
+        if m:
+            section = m.group(1).strip()
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key, value = key.strip(), re.split(r"\s+#", value.strip(), maxsplit=1)[0].strip().strip("\"'")
+        if section == "main" and key == "include":
+            if depth < 8:
+                load(os.path.join(os.path.dirname(path), os.path.expanduser(value)), into, depth + 1)
+        else:
+            into.setdefault(section, {})[key] = value
+    return into
+
+
+def colour_codes(conf):
+    # [colors] is what older ones call [colors-dark]
+    c = {**conf.get("colors", {}), **conf.get("colors-dark", {})}
+    out = []
+
+    def code(n, value, before=""):
+        if HEX.match(value or ""):
+            out.append("\033]%s;%s#%s\033\\" % (n, before, value.lower()))
+
+    for i in range(8):
+        code("4;%d" % i, c.get("regular%d" % i))
+        code("4;%d" % (i + 8), c.get("bright%d" % i))
+    code("10", c.get("foreground"))
+    try:        # without it, foot goes back to the one it started with
+        see = "[%d]" % round(max(0.0, min(1.0, float(c["alpha"]))) * 100)
+    except (KeyError, ValueError):
+        see = ""
+    code("11", c.get("background"), see)
+    code("17", c.get("selection-background"))
+    code("19", c.get("selection-foreground"))
+    # "cursor" is the letter's colour and the cursor's; without it foot shows it in the text's
+    cursor = (c.get("cursor") or conf.get("cursor", {}).get("color") or "").split()
+    code("12", cursor[1] if len(cursor) == 2 else c.get("foreground"))
+    return "".join(out)
+
+
+def cursor_code(conf):
+    c = conf.get("cursor", {})
+    shape = {"underline": 4, "beam": 6}.get(c.get("style", "block"), 2)
+    blinks = c.get("blink", "no").lower() in ("yes", "true", "on", "1")
+    return "\033[%d q" % (shape - (1 if blinks else 0))
+
+
+def windows():
+    """The terminal of every open foot window: its shell is a child of foot (or of its server)."""
+    foots, parents = set(), {}
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(d).st_uid != os.getuid():
+                continue
+            with open(d + "/stat", encoding="utf-8", errors="replace") as f:
+                name, _, rest = f.read().partition("(")[2].rpartition(")")
+        except OSError:
+            continue
+        if name in ("foot", ".foot-wrapped"):
+            foots.add(int(os.path.basename(d)))
+        parents[d] = int(rest.split()[1])
+    seen = set()
+    for d, parent in parents.items():
+        if parent not in foots:
+            continue
+        for fd in "012":
+            try:
+                tty = os.readlink("%s/fd/%s" % (d, fd))
+            except OSError:
+                continue
+            if re.fullmatch(r"/dev/pts/\d+", tty):
+                seen.add(tty)
+                break
+    return sorted(seen)
+
+
+def main(args):
+    if args not in ([], ["--cursor"]):
+        print(__doc__.strip())
+        return 0 if args in (["-h"], ["--help"]) else 2
+    ttys = windows()
+    if not ttys:
+        return 0
+    conf = load(os.path.join(CONF, "foot", "foot.ini"), {})
+    codes = colour_codes(conf) + (cursor_code(conf) if args else "")
+    for tty in ttys:
+        try:
+            fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        try:
+            os.write(fd, codes.encode())
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

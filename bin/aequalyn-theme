@@ -202,6 +202,11 @@ if [[ "$(setting '.appearance.themeApps' 'true')" == "true" ]] \
     unset _pal
 fi
 
+# foot keeps the colours it started with: its open windows are given the new ones
+if command -v aequalyn-foot-live >/dev/null 2>&1; then
+    aequalyn-foot-live >/dev/null 2>&1 || warn "aequalyn-foot-live failed"
+fi
+
 # The terminals' cursor, from the colours matugen just gave kitty (does nothing while off)
 if command -v aequalyn-terminal-cursor >/dev/null 2>&1; then
     aequalyn-terminal-cursor apply >/dev/null 2>&1 || warn "aequalyn-terminal-cursor failed"
