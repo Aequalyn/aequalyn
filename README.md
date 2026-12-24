@@ -68,6 +68,8 @@ turns the same machine into a console for the controller.
 - **Printing** — `aequalyn-printing`, through CUPS: turned on from the Printers page, it finds
   printers on the network and on USB, adds them (no driver for most), and prints documents,
   pictures and text from Aequalyn FM's right-click menu; every app prints on the same printers.
+- **Files your way** — Control Center → Files gives Aequalyn FM the look of the panels, the bar, a
+  dock or the cursor, or its own, with its layout, effects and your own right-click actions.
 - **A fast start** — `aequalyn-boot` measures every start against its targets and keeps the
   boot image to the graphics driver the screens need ([docs/boot.md](docs/boot.md)).
 - **Snapshots** — `snapper` on Btrfs plus
