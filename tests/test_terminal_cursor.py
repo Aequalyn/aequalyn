@@ -97,6 +97,9 @@ with tempfile.TemporaryDirectory(prefix="aequalyn-tc-") as tmp:
     ok("cursor #00ff00\ncursor_text_color #101010" in f["kitty/aequalyn-cursor.conf"], "an own colour is the cursor's too")
     ok("animation_stop never" in kitty(f, ".pipeline"), "a halo that stays")
     ok("cursor-style = bar" in f["ghostty/aequalyn-cursor"] and "shell-integration-features = sudo,no-cursor" in f["ghostty/aequalyn-cursor"], "Ghostty's shape")
+    ok("shell_integration no-title no-cursor" in was["kitty/aequalyn-cursor.conf"] and "cursor_shape beam" in was["kitty/aequalyn-cursor.conf"],
+       "kitty gives the prompt's beam itself, so an open window follows a change of shape")
+    ok("no-cursor" in was["ghostty/aequalyn-cursor"] and "cursor-style = bar" in was["ghostty/aequalyn-cursor"], "and so does Ghostty")
     ok("style=beam\nblink=no\n[colors-dark]\ncursor=101010 00ff00" in f["foot/aequalyn-cursor.ini"], "foot's shape, blinking and colour")
     a = tomllib.loads(f["alacritty/aequalyn-cursor.toml"])
     ok(a["cursor"]["style"] == {"shape": "Beam", "blinking": "Never"} and a["colors"]["cursor"]["cursor"] == "#00ff00", "Alacritty's")

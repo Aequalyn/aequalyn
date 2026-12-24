@@ -590,8 +590,12 @@ class Look:
         self.mode, self.stops = ink(cfg, theme, worn)
         self.accent = theme["accent"][0]
         self.colour = self.stops[0] if self.mode == 0 and self.stops[0] != self.accent else None
-        light = lambda c: sum(int(c[i:i + 2], 16) * w for i, w in ((1, .299), (3, .587), (5, .114))) > 140
-        self.on_colour = "#101010" if self.colour and light(self.colour) else "#ffffff"
+        self.on_colour = self.over(self.colour or self.accent)
+
+    @staticmethod
+    def over(c):
+        """The colour of the letter in a cursor of this one."""
+        return "#101010" if sum(int(c[i:i + 2], 16) * w for i, w in ((1, .299), (3, .587), (5, .114))) > 140 else "#ffffff"
 
 
 def last_value(text, pattern):
@@ -624,11 +628,14 @@ def kitty_apply(look, kept):
     name = ""
     if look.colour:
         out += ["cursor " + look.colour, "cursor_text_color " + look.on_colour]
-    if cfg["shape"]:
-        has = last_value(without_block(read(path) or ""), r"^shell_integration[ \t]+([^\n#]+)").split()
-        # kitty's shell integration makes the cursor a beam at the prompt
-        out += ["cursor_shape " + cfg["shape"], "shell_integration " + " ".join(
-            has if "disabled" in has or "no-cursor" in has else [x for x in has if x != "enabled"] + ["no-cursor"])]
+    # kitty's shell integration makes the cursor a beam at every prompt, for as long as the shell
+    # runs: left to kitty itself instead, an open window follows when the shape is changed
+    has = last_value(without_block(read(path) or ""), r"^shell_integration[ \t]+([^\n#]+)").split()
+    quiet = "disabled" in has or "no-cursor" in has
+    if not quiet:
+        out.append("shell_integration " + " ".join([x for x in has if x != "enabled"] + ["no-cursor"]))
+    if cfg["shape"] or not quiet:
+        out.append("cursor_shape " + (cfg["shape"] or "beam"))
     if cfg["blink"]:
         out.append("cursor_blink_interval " + ("-1" if cfg["blink"] == "on" else "0"))
     if draws(cfg) and not kitty_can():
@@ -667,10 +674,14 @@ def ghostty_apply(look, kept):
     changed = False
     if look.colour:
         out += ["cursor-color = " + look.colour, "cursor-text = " + look.on_colour]
-    if cfg["shape"]:
-        has = [x.strip() for x in last_value(without_block(read(path) or ""), r"^shell-integration-features[ \t]*=([^\n]*)").split(",")]
-        out += ["cursor-style = " + {"beam": "bar"}.get(cfg["shape"], cfg["shape"]),
-                "shell-integration-features = " + ",".join([x for x in has if x and x not in ("cursor", "no-cursor", "true")] + ["no-cursor"])]
+    # as in kitty: the shape is Ghostty's to give, not the shell's, so open windows follow
+    text = without_block(read(path) or "")
+    has = [x.strip() for x in last_value(text, r"^shell-integration-features[ \t]*=([^\n]*)").split(",")]
+    quiet = "no-cursor" in has or "false" in has or last_value(text, r"^shell-integration[ \t]*=([^\n]*)") == "none"
+    if not quiet:
+        out.append("shell-integration-features = " + ",".join([x for x in has if x and x not in ("cursor", "true")] + ["no-cursor"]))
+    if cfg["shape"] or not quiet:
+        out.append("cursor-style = " + {"beam": "bar", "": "bar"}.get(cfg["shape"], cfg["shape"]))
     if cfg["blink"]:
         out.append("cursor-style-blink = " + ("true" if cfg["blink"] == "on" else "false"))
     if draws(cfg):
@@ -687,6 +698,15 @@ def ghostty_cleanup(kept):
     remove(os.path.join(CONF, "ghostty", "aequalyn-cursor"), os.path.join(CONF, "ghostty", "aequalyn-cursor.glsl"))
 
 
+def foot_live():
+    """foot reads its settings only as it starts: its open windows are told."""
+    try:
+        subprocess.run([os.path.join(os.path.dirname(os.path.realpath(__file__)), "aequalyn-foot-live"), "--cursor"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def foot_apply(look, kept):
     cfg = look.cfg
     out = ["# Written by aequalyn-terminal-cursor; changed with your settings.", "[cursor]"]
@@ -694,16 +714,18 @@ def foot_apply(look, kept):
         out.append("style=" + cfg["shape"])
     if cfg["blink"]:
         out.append("blink=" + ("yes" if cfg["blink"] == "on" else "no"))
-    if look.colour:
-        out += ["[colors-dark]", "cursor=%s %s" % (look.on_colour[1:], look.colour[1:])]
+    # foot's own colours have none for the cursor: the theme's accent, as in the others
+    out += ["[colors-dark]", "cursor=%s %s" % (look.on_colour[1:], (look.colour or look.accent)[1:])]
     mine = os.path.join(CONF, "foot", "aequalyn-cursor.ini")
-    write(mine, "\n".join(out) + "\n")
+    changed = write(mine, "\n".join(out) + "\n")
     # an include stands before the first section
-    put_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini"), ["include=" + mine], before=r"^\[")
+    if put_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini"), ["include=" + mine], before=r"^\[") or changed:
+        foot_live()
 
 
 def foot_cleanup(kept):
-    take_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini"))
+    if take_block(kept, "foot", os.path.join(CONF, "foot", "foot.ini")):
+        foot_live()
     remove(os.path.join(CONF, "foot", "aequalyn-cursor.ini"))
 
 
