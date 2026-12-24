@@ -2,9 +2,28 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
-## 0.1.21.0  ·  2026-12-24
+## 0.1.22.0  ·  2026-12-24
 
 6 commits, 2026-12-24.
+
+### Features (2)
+
+- 2026-12-24  shell: feat(fm): give the windows looks, layouts, effects, a columns view, quick look, a key list and your own actions
+- 2026-12-24  shell: feat(control-center): add the Files page for everything Aequalyn FM can change
+
+### Bug fixes (2)
+
+- 2026-12-24  shell: fix(fm): draw the address field's icons instead of writing their names
+- 2026-12-24  shell: fix(fm): pick the rows a selection box covers and name the side the sidebar moves to
+
+### Small changes (2)
+
+- 2026-12-24  core: docs(readme): name the Files page
+- 2026-12-24  shell: docs(fm): explain the Files page and the new keys
+
+## 0.1.21.0  ·  2026-12-24
+
+7 commits, 2026-12-24.
 
 ### Features (4)
 
@@ -13,8 +32,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: feat(fm): print documents, pictures and text from the right-click menu
 - 2026-12-24  core: feat(printing): add aequalyn-printing to turn printing on, find and add printers and print files through CUPS
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.21.0
 - 2026-12-24  core: docs(printing): name aequalyn-printing and the Printers page
 - 2026-12-24  shell: docs(printers): explain the Printers page and how to print
 
