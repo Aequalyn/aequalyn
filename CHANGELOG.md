@@ -4,7 +4,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.20.0  ·  2026-12-24
 
-10 commits, 2026-12-24.
+13 commits, 2026-12-24.
 
 ### Features (6)
 
@@ -15,13 +15,16 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  core: feat(theme): recolour the terminals' cursor with every theme change
 - 2026-12-24  market: feat(market): approve plugin cava-wallpaper at 1663307c1dfe (#22)
 
-### Bug fixes (2)
+### Bug fixes (4)
 
+- 2026-12-24  core: fix(terminals): end the cursor's comet and ribbon trails at the cursor instead of in front of it
+- 2026-12-24  shell: fix(control-center): type the terminal cursor's preview letter by letter, with its trail ending at the cursor
 - 2026-12-24  shell: fix(watchdog): never hand a community plugin a terminal's settings folder
 - 2026-12-24  core: fix(store): refuse community plugins that ask for a terminal's settings folder
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.20.0
 - 2026-12-24  shell: docs(control-center): describe the Terminal cursor page
 - 2026-12-24  core: docs(terminals): describe aequalyn-terminal-cursor
 
