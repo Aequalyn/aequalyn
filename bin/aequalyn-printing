@@ -1,0 +1,858 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Printers: turn printing on, find and add a printer, its choices, what waits, and print a file
+"""aequalyn-printing -- printers, through CUPS.
+
+  aequalyn-printing status              on or off, the printers and what waits to be printed, as JSON
+  aequalyn-printing find                printers on the network and on USB that can be added, as JSON
+  aequalyn-printing add                 add one: {"uri", "title", "make", "id", "location", "driver"} on stdin
+  aequalyn-printing drivers WORDS       the drivers on this computer for a model, as JSON
+  aequalyn-printing options NAME        its paper, sides, colours and quality, as JSON
+  aequalyn-printing set NAME KEY VALUE  choose one of them (PageSize, Duplex, ColorModel, cupsPrintQuality)
+  aequalyn-printing default NAME        print on this one unless told otherwise
+  aequalyn-printing pause|resume NAME   hold what waits, or let it go on
+  aequalyn-printing cancel JOB|NAME     one job by its number, or everything waiting at a printer
+  aequalyn-printing remove NAME         forget a printer
+  aequalyn-printing test [NAME]         print a test page
+  aequalyn-printing print FILE...       print files on the default printer
+  aequalyn-printing setup on|off        turn printing on or off (through the approval window)
+  aequalyn-printing gate-apply          the root half: only the watchdog's gate starts it
+
+Printers made in the last ten years or so need no driver: CUPS asks them what they can do
+("everywhere"). For an older one a driver of this computer that names the model is used; with
+none, `add` answers {"need": "driver"} with the packages that may have it.
+
+Turning it on installs CUPS where it is missing, starts it when something is printed (its
+socket, on this computer only) and lets printers be found by name on your network (Avahi).
+`setup` stages the choice in ~/.local/state/aequalyn/gate/printing.json; the root half trusts
+nothing in it but on or off. Printers are added as you, which CUPS allows administrators.
+"""
+import http.client, json, os, pwd, re, shutil, socket, struct, subprocess, sys, tempfile, urllib.parse
+from pathlib import Path
+
+SOCKET = os.environ.get("AEQUALYN_CUPS_SOCKET", "/run/cups/cups.sock")
+NSSWITCH = Path(os.environ.get("AEQUALYN_NSSWITCH", "/etc/nsswitch.conf"))
+CUPS_FILES = Path(os.environ.get("AEQUALYN_CUPS_FILES", "/etc/cups/cups-files.conf"))
+NEEDED = ["cups", "cups-filters", "ghostscript", "avahi", "nss-mdns", "ipp-usb"]
+UNITS = ["cups.socket", "cups.path"]
+
+NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,126}$")
+SCHEMES = ("ipp", "ipps", "dnssd", "usb", "socket", "lpd", "hp", "http", "https")
+# drivers for older printers, by maker: packages of Arch or the AUR (whichever has it here)
+DRIVERS = {
+    "hp": ["hplip"], "hewlett": ["hplip"],
+    "brother": ["brlaser"],
+    "epson": ["epson-inkjet-printer-escpr", "gutenprint"],
+    "canon": ["cnijfilter2", "gutenprint"],
+    "samsung": ["splix", "samsung-unified-driver"],
+    "xerox": ["splix"],
+}
+ANY_DRIVER = ["foomatic-db-engine", "foomatic-db"]
+# gutenprint and foomatic are lists of printers and the programs that use them
+WITH = {"gutenprint": ["gutenprint", "foomatic-db-gutenprint-ppds"]}
+OPTIONS = ("PageSize", "Duplex", "ColorModel", "cupsPrintQuality")
+PAPER = ("A3", "A4", "A5", "A6", "B5", "Letter", "Legal", "Tabloid", "Executive", "4x6", "5x7", "8x10",
+         "EnvDL", "EnvC5", "Env10")
+OFFICE = (".odt", ".ods", ".odp", ".odg", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".csv")
+UNPRINTABLE = "This kind of file can't be printed as it is. Open it in its app and print from there."
+# what a printer says is wrong (printer-state-reasons), in words
+TROUBLE = [
+    ("media-jam", "The paper is jammed"), ("media-empty", "Out of paper"), ("media-needed", "Out of paper"),
+    ("cover-open", "A cover is open"), ("door-open", "A cover is open"), ("interlock-open", "A cover is open"),
+    ("marker-supply-empty", "Out of ink or toner"), ("toner-empty", "Out of ink or toner"),
+    ("offline", "It can't be reached: is it on?"), ("shutdown", "It can't be reached: is it on?"),
+    ("timed-out", "It can't be reached: is it on?"), ("connecting-to-device", "Reaching the printer…"),
+    ("marker-supply-low", "Ink or toner is low"), ("toner-low", "Ink or toner is low"),
+    ("media-low", "Paper is low"), ("cups-insecure-filter", "Its driver does not work here"),
+    ("cups-missing-filter", "Its driver is not complete"),
+]
+JOB = {3: "waiting", 4: "held", 5: "printing", 6: "stopped"}
+
+
+class IppError(Exception):
+    pass
+
+
+def out(d, code=0):
+    print(json.dumps(d, ensure_ascii=False), flush=True)
+    sys.exit(code)
+
+
+def fail(msg, **more):
+    out({"ok": False, "error": msg, **more}, 1)
+
+
+def run(cmd, timeout=60, **kw):
+    """A command with no terminal to ask a password on and its answers in English."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C")
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout,
+                              stdin=subprocess.DEVNULL, start_new_session=True, env=env, **kw)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "it took too long to answer")
+    except OSError as e:
+        return subprocess.CompletedProcess(cmd, 127, "", str(e))
+
+
+def why(r, otherwise):
+    """What a CUPS command said, in words for a person."""
+    text = (r.stderr or r.stdout).strip()
+    if re.search(r"forbidden|unauthorized|not authorized|password for", text, re.I):
+        return "Only an administrator of this computer can change its printers."
+    if re.search(r"scheduler (is )?not running|bad file descriptor|connection refused", text, re.I):
+        return "Printing is off."
+    if re.search(r"unable to (connect|resolve|open)|no route|timed out|too long|host is down|not (found|responding)|no ipp attributes", text, re.I):
+        return "The printer did not answer. Is it on, and on the same network?"
+    line = re.sub(r"^\w+: (Error - )?", "", text.splitlines()[-1]) if text else ""
+    return line[:240] or otherwise
+
+
+# ---- asking CUPS itself (IPP over its socket): the same words in every language -------------
+class Unix(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(SOCKET)
+
+
+def ipp(op, wanted, uri=None):
+    """One question to CUPS: a list of {attribute: [values]}, one per printer or job."""
+    def attr(tag, name, value):
+        n, v = name.encode(), value.encode()
+        return struct.pack(">bH", tag, len(n)) + n + struct.pack(">H", len(v)) + v
+    body = struct.pack(">bbHib", 2, 0, op, 1, 1)
+    body += attr(0x47, "attributes-charset", "utf-8") + attr(0x48, "attributes-natural-language", "en")
+    if uri:
+        body += attr(0x45, "printer-uri", uri)
+    body += attr(0x42, "requesting-user-name", pwd.getpwuid(os.getuid()).pw_name)
+    for i, w in enumerate(wanted):
+        body += attr(0x44, "requested-attributes" if i == 0 else "", w)
+    body += b"\x03"
+    c = Unix("localhost", timeout=10)
+    try:
+        c.request("POST", "/", body, {"Content-Type": "application/ipp"})
+        data = c.getresponse().read()
+    except (OSError, http.client.HTTPException) as e:
+        raise IppError(str(e))
+    finally:
+        c.close()
+    return parse(data)
+
+
+def parse(data):
+    if len(data) < 9:
+        raise IppError("no answer")
+    status = struct.unpack(">H", data[2:4])[0]
+    if status == 0x0406:                     # nothing there: no printer yet
+        return []
+    if status >= 0x0400:
+        raise IppError("CUPS answered %#06x" % status)
+    groups, at, now, last = [], 8, None, None
+    while at < len(data):
+        tag = data[at]
+        at += 1
+        if tag == 3:
+            break
+        if tag < 0x10:                       # a new group; 1 is about the answer itself
+            now, last = ({}, None)
+            if tag != 1:
+                groups.append(now)
+            continue
+        n = struct.unpack(">H", data[at:at + 2])[0]
+        name = data[at + 2:at + 2 + n].decode("utf-8", "replace")
+        at += 2 + n
+        n = struct.unpack(">H", data[at:at + 2])[0]
+        raw = data[at + 2:at + 2 + n]
+        at += 2 + n
+        if tag in (0x21, 0x23) and len(raw) == 4:
+            value = struct.unpack(">i", raw)[0]
+        elif tag == 0x22:
+            value = raw == b"\x01"
+        elif tag < 0x20:
+            value = None                     # unknown, no value
+        elif tag in (0x35, 0x36) and len(raw) > 4:      # text with its language
+            k = struct.unpack(">H", raw[:2])[0]
+            value = raw[4 + k:].decode("utf-8", "replace")
+        else:
+            value = raw.decode("utf-8", "replace")
+        if name:
+            last = name
+            now[name] = []
+        if last is not None:
+            now[last].append(value)
+    return groups
+
+
+def first(d, key, otherwise=None):
+    v = d.get(key) or [None]
+    return otherwise if v[0] is None else v[0]
+
+
+def trouble(reasons, message=""):
+    said = [re.sub(r"-(report|warning|error)$", "", str(r)) for r in reasons]
+    for key, text in TROUBLE:
+        if any(s == key or s.startswith(key) for s in said):
+            return text
+    # one that is off says so only in the words of the job that waits for it
+    if re.search(r"may not exist or is unavailable|not responding|is unreachable|unable to locate", str(message), re.I):
+        return "It can't be reached: is it on?"
+    return ""
+
+
+def printers():
+    found = ipp(0x4002, ["printer-name", "printer-info", "printer-location", "printer-make-and-model", "device-uri",
+                         "printer-state", "printer-state-reasons", "printer-state-message", "printer-is-accepting-jobs", "printer-type",
+                         "queued-job-count", "marker-names", "marker-levels", "marker-colors", "marker-types"])
+    best = first((ipp(0x4001, ["printer-name"]) or [{}])[0], "printer-name", "")
+    lst = []
+    for p in found:
+        name = first(p, "printer-name", "")
+        if not name:
+            continue
+        state = first(p, "printer-state", 3)
+        ink = []
+        for i, level in enumerate(p.get("marker-levels") or []):
+            kind = (p.get("marker-types") or [])[i:i + 1]
+            if not isinstance(level, int) or not 0 <= level <= 100 or (kind and "waste" in str(kind[0])):
+                continue
+            ink.append({"name": str(((p.get("marker-names") or [])[i:i + 1] or [""])[0]), "level": level,
+                        "color": str(((p.get("marker-colors") or [])[i:i + 1] or [""])[0])})
+        lst.append({"name": name, "title": first(p, "printer-info", "") or name.replace("_", " "),
+                    "location": first(p, "printer-location", ""), "model": re.sub(r" - IPP Everywhere$", "", str(first(p, "printer-make-and-model", ""))),
+                    "uri": hide(first(p, "device-uri", "")), "default": name == best,
+                    "state": {4: "printing", 5: "paused"}.get(state, "ready"),
+                    "trouble": trouble(p.get("printer-state-reasons") or [], first(p, "printer-state-message", "")), "ink": ink})
+    return lst
+
+
+def hide(uri):
+    """An address without the name and password it may carry."""
+    return re.sub(r"//[^/@]*@", "//", str(uri))
+
+
+def jobs():
+    lst = []
+    for j in ipp(0x000A, ["job-id", "job-name", "job-state", "job-printer-uri", "job-originating-user-name"],
+                 "ipp://localhost/"):
+        if first(j, "job-id") is None:
+            continue
+        lst.append({"id": first(j, "job-id"), "name": first(j, "job-name", ""),
+                    "state": JOB.get(first(j, "job-state", 3), "waiting"),
+                    "printer": urllib.parse.unquote(str(first(j, "job-printer-uri", "")).rsplit("/", 1)[-1])})
+    return lst
+
+
+# ---- what there is ------------------------------------------------------------------------------
+def installed():
+    return bool(shutil.which("lpadmin")) and bool(shutil.which("cupsd") or Path("/usr/bin/cupsd").exists()
+                                                  or Path("/usr/sbin/cupsd").exists())
+
+
+def cmd_status():
+    d = {"ok": True, "installed": installed(), "on": False, "printers": [], "jobs": []}
+    if d["installed"] and Path(SOCKET).exists():
+        try:
+            d["printers"], d["jobs"], d["on"] = printers(), jobs(), True
+        except IppError:
+            pass
+    out(d)
+
+
+def device_id(text):
+    """MFG:HP;MDL:LaserJet 1020;... as {"MFG": "HP", "MDL": ...}, the long names made short"""
+    d = {}
+    for part in str(text).split(";"):
+        k, _, v = part.partition(":")
+        k = {"MANUFACTURER": "MFG", "MODEL": "MDL", "COMMAND SET": "CMD"}.get(k.strip().upper(), k.strip().upper())
+        if k and v.strip():
+            d.setdefault(k, v.strip())
+    return d
+
+
+def modern(uri):
+    """One that tells CUPS itself what it can do: no driver"""
+    return uri.startswith(("ipp://", "ipps://")) or uri.startswith("dnssd://") and re.search(r"\._ipps?\._tcp", uri) is not None
+
+
+def devices(text):
+    """lpinfo -l -v, as the printers a person can add: one entry each, the best way to reach it"""
+    lst, now = [], {}
+    for line in text.splitlines() + ["Device: uri = "]:
+        m = re.match(r"\s*(?:Device: )?(uri|class|info|make-and-model|device-id|location)\s*= ?(.*)$", line)
+        if not m:
+            continue
+        if m.group(1) == "uri":
+            if now:
+                lst.append(now)
+            now = {}
+        now[m.group(1)] = m.group(2).strip()
+    best = {}
+    for d in lst:
+        uri = d.get("uri", "")
+        scheme = uri.split(":", 1)[0]
+        if scheme not in SCHEMES or not re.match(r"^[a-z]+:/.", uri):
+            continue                         # "socket": only says that addresses of that kind work
+        ids = device_id(d.get("device-id", ""))
+        make = d.get("make-and-model", "")
+        if make.lower() in ("", "unknown"):
+            make = " ".join(x for x in (ids.get("MFG", ""), ids.get("MDL", "")) if x)
+        title = d.get("info", "")
+        # found by asking for driverless ones: the name its owner gave it is in the address
+        if title.endswith(" (driverless)"):
+            service = re.match(r"^[a-z]+://([^/]+?)\._", uri)
+            title = urllib.parse.unquote(service.group(1)) if service else title[:-len(" (driverless)")]
+        if title.lower() in ("", "unknown"):
+            title = make or urllib.parse.unquote(uri.split("://", 1)[-1].split("/")[0].split("._")[0])
+        way = 0 if uri.startswith("ipps:") or "._ipps." in uri else 1 if modern(uri) else 2 if scheme in ("usb", "hp") else 3
+        local = scheme in ("usb", "hp") or "localhost" in uri or "(USB)" in title
+        e = {"uri": uri, "title": title, "make": make, "id": d.get("device-id", ""), "location": d.get("location", ""),
+             "usb": local, "modern": modern(uri), "way": way}
+        # the same printer, answering in more than one way: by its own number, else its name
+        uuid = re.search(r"uuid=([0-9a-fA-F-]{36})", uri)
+        key = uuid.group(1).lower() if uuid else re.sub(r"[^a-z0-9]", "", title.lower().replace("(usb)", ""))
+        if key not in best or way < best[key]["way"]:
+            best[key] = e
+    # a USB printer that also speaks IPP (ipp-usb) is there twice, under its model's name
+    models = {re.sub(r"[^a-z0-9]", "", e["make"].lower()) for e in best.values() if e["modern"] and e["usb"]}
+    kept = [e for e in best.values() if e["modern"] or not e["usb"]
+            or re.sub(r"[^a-z0-9]", "", e["make"].lower()) not in models]
+    # what names a printer by its service too: one entry per name and model
+    seen, clean = {}, []
+    for e in sorted(kept, key=lambda e: e["way"]):
+        k = (re.sub(r"[^a-z0-9]", "", e["title"].lower()), e["usb"])
+        if k in seen and not (re.search("uuid=", e["uri"]) and re.search("uuid=", seen[k]["uri"])):
+            continue
+        seen.setdefault(k, e)
+        clean.append(e)
+    for e in clean:
+        e.pop("way")
+    return sorted(clean, key=lambda e: (not e["usb"], e["title"].lower()))
+
+
+def mdns_blocked():
+    """The firewall is on and keeps the answers of printers out"""
+    if not shutil.which("aequalyn-firewall"):
+        return False
+    try:
+        d = json.loads(run(["aequalyn-firewall", "status"], 10).stdout)
+        return d.get("on") is True and any(s["key"] == "mdns" and not s["allowed"] for s in d.get("services", []))
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def cmd_find():
+    r = run(["lpinfo", "-l", "--timeout", "8", "-v"], 40)
+    if r.returncode != 0:
+        fail(why(r, "Looking for printers did not work."))
+    try:
+        have = {p["uri"] for p in printers()}
+    except IppError:
+        have = set()
+    out({"ok": True, "found": [dict(d, added=hide(d["uri"]) in have) for d in devices(r.stdout)], "blocked": mdns_blocked()})
+
+
+# ---- a printer's driver ---------------------------------------------------------------------------
+def model_words(make):
+    """The words of a model that tell it from others: those with a number (1020, MG5350, L3150)"""
+    return [w.lower() for w in re.findall(r"[A-Za-z0-9-]+", str(make)) if re.search(r"\d", w)]
+
+
+def driver_list(args):
+    r = run(["lpinfo", "--exclude-schemes", "driverless", *args, "-m"], 60)
+    lst = []
+    for line in r.stdout.splitlines() if r.returncode == 0 else []:
+        name, _, title = line.partition(" ")
+        if name and title and name not in ("raw", "everywhere"):
+            lst.append({"driver": name, "title": title.strip()})
+    return lst
+
+
+def matching(make, lst):
+    """The drivers that name this very model: every word with a number in it, whole"""
+    words = model_words(make)
+    if not words:
+        return []
+    def has(title):
+        there = set(re.findall(r"[a-z0-9-]+", title.lower()))
+        return all(w in there for w in words)
+    return [d for d in lst if has(d["title"])]
+
+
+def packages_for(make):
+    """The packages that may bring a driver: [{"name", "source": "arch"|"aur"}], those not here yet"""
+    low = str(make).lower()
+    names = [p for k, v in DRIVERS.items() if re.search(r"\b" + k, low) for p in v] + ANY_DRIVER
+    lst = []
+    for n in dict.fromkeys(q for p in names for q in WITH.get(p, [p])):
+        if not shutil.which("pacman") or run(["pacman", "-Qq", n], 10).returncode == 0:
+            continue
+        lst.append({"name": n, "source": "arch" if run(["pacman", "-Si", n], 10).returncode == 0 else "aur"})
+    return lst
+
+
+def cmd_drivers(argv):
+    words = " ".join(argv).lower().split()
+    if not words:
+        fail("drivers WORDS: a maker and a model")
+    lst = [d for d in driver_list([]) if all(w in d["title"].lower() for w in words)]
+    out({"ok": True, "drivers": lst[:40], "more": max(0, len(lst) - 40)})
+
+
+# ---- adding and changing ----------------------------------------------------------------------------
+def address(text):
+    """A device address from what a person types: a full one, or just the printer's name or number
+    on the network. [] when it is neither."""
+    text = str(text).strip()
+    if any(ord(c) < 33 or c in "\"'<>\\`" for c in text) or len(text) > 1000 or not text:
+        return []
+    if "://" in text or re.match(r"^(usb|hp):/", text):
+        return [text] if text.split(":", 1)[0] in SCHEMES else []
+    m = re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(:\d{1,5})?(/[^\s]*)?", text)
+    if not m:
+        return []
+    host, port, path = m.group(1), m.group(2) or "", m.group(3) or ""
+    if path:
+        return [f"ipp://{host}{port}{path}"]
+    # the address every IPP printer has, then the plain port of older network printers
+    return [f"ipp://{host}{port}/ipp/print"] + ([] if port else [f"socket://{host}:9100"])
+
+
+def queue_name(title, taken):
+    base = re.sub(r"[^A-Za-z0-9]+", "_", title.encode("ascii", "ignore").decode()).strip("_")[:60] or "Printer"
+    name, n = base, 2
+    while name.lower() in taken:
+        name, n = f"{base}_{n}", n + 1
+    return name
+
+
+def reachable(uri):
+    """Someone listens at a network address (a socket:// printer is otherwise added blindly)"""
+    u = urllib.parse.urlsplit(uri)
+    try:
+        socket.create_connection((u.hostname, u.port or 9100), 4).close()
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def cmd_add():
+    try:
+        want = json.loads(sys.stdin.read(65536))
+        if not isinstance(want, dict):
+            raise ValueError
+    except ValueError:
+        fail("add reads the printer as JSON on stdin")
+    text = {k: re.sub(r"[\x00-\x1f\x7f]", " ", str(want.get(k) or "")).strip()[:200]
+            for k in ("title", "make", "location", "driver")}
+    uris = address(want.get("uri") or "")
+    if not uris:
+        fail("That is not a printer's address.")
+    if text["driver"] and not re.fullmatch(r"[A-Za-z0-9][^\s\x00-\x1f]{0,400}", text["driver"]):
+        fail("That is not a driver.")
+    try:
+        taken = {p["name"].lower() for p in printers()}
+    except IppError:
+        fail("Printing is off.")
+    ids = device_id(re.sub(r"[\x00-\x1f]", " ", str(want.get("id") or ""))[:1000])
+    make = text["make"] or " ".join(x for x in (ids.get("MFG", ""), ids.get("MDL", "")) if x)
+    title = text["title"] or make or urllib.parse.urlsplit(uris[0]).hostname or "Printer"
+    name = queue_name(title, taken)
+
+    said = "The printer could not be added."
+    for uri in uris:
+        tries = []
+        if text["driver"]:
+            tries = [text["driver"]]
+        elif modern(uri):
+            tries = ["everywhere"]
+        elif uri.startswith("socket://") and not reachable(uri):
+            continue
+        for driver in tries:
+            done, said = put(name, uri, driver, title, text["location"])
+            if done:
+                finish(name, taken)
+        if said.startswith("Only an administrator"):
+            fail(said)
+        if text["driver"] or modern(uri) and len(uris) > 1:
+            continue                         # its next address
+        for d in matching(make, driver_list(["--make-and-model", make] if make else []))[:3]:
+            done, said = put(name, uri, d["driver"], title, text["location"])
+            if done:
+                finish(name, taken)
+        if modern(uri) and not make:
+            continue
+        # nothing here knows it: what may, and the plain languages most printers understand
+        plain = [d for d in driver_list(["--make-and-model", "Generic"]) if re.search(r"PostScript|PCL|PDF", d["title"])]
+        out({"ok": False, "need": "driver", "uri": uri, "title": title, "make": make, "error": "" if not modern(uri) else said,
+             "packages": packages_for(make), "drivers": plain[:6]}, 1)
+    fail(said if modern(uris[0]) and len(uris) == 1 or text["driver"] else "The printer did not answer. Is it on, and on the same network?")
+
+
+def put(name, uri, driver, title, location):
+    r = run(["lpadmin", "-p", name, "-v", uri, "-m", driver, "-D", title, "-L", location, "-E",
+             "-o", "printer-is-shared=false", "-o", "printer-error-policy=retry-job"], 75)
+    if r.returncode == 0:
+        return True, ""
+    if name.lower() in {p["name"].lower() for p in quietly(printers)}:
+        run(["lpadmin", "-x", name])         # half made: gone again
+    return False, why(r, "The printer could not be added.")
+
+
+def quietly(f):
+    try:
+        return f()
+    except IppError:
+        return []
+
+
+def finish(name, before):
+    # paper as it is cut where you live (LC_PAPER): many printers start on US Letter
+    try:
+        r = subprocess.run(["locale", "-k", "LC_PAPER"], capture_output=True, text=True, timeout=5)
+        size = next((o for o in options(name) if o["key"] == "PageSize"), None) if "height=297" in r.stdout else None
+        if size and size["now"] in ("", "Letter") and "A4" in size["values"]:
+            run(["lpadmin", "-p", name, "-o", "PageSize=A4"])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not before:                           # the first one is the one to print on
+        run(["lpadmin", "-d", name])
+    out({"ok": True, "name": name})
+
+
+def known(name):
+    lst = quietly(printers)
+    p = next((p for p in lst if p["name"] == name), None) if NAME_RE.match(str(name)) else None
+    if not p:
+        fail("There is no such printer.")
+    return p
+
+
+def options(name):
+    r = run(["lpoptions", "-p", name, "-l"], 20)
+    d = []
+    for line in r.stdout.splitlines():
+        m = re.match(r"^([A-Za-z]+)/[^:]*: (.*)$", line)
+        if not m or m.group(1) not in OPTIONS:
+            continue
+        values = [v for v in m.group(2).split() if not v.lstrip("*").startswith("Custom.")]
+        now = next((v[1:] for v in values if v.startswith("*")), "")
+        values = [v.lstrip("*") for v in values]
+        if m.group(1) == "PageSize":         # dozens: the ones people have, and its own
+            values = [v for v in values if v in PAPER or v == now]
+        if len(values) > 1:
+            d.append({"key": m.group(1), "now": now, "values": list(dict.fromkeys(values))})
+    return sorted(d, key=lambda o: OPTIONS.index(o["key"]))
+
+
+def cmd_set(name, key, value):
+    known(name)
+    o = next((o for o in options(name) if o["key"] == key), None)
+    if not o or value not in o["values"]:
+        fail("The printer has no such choice.")
+    r = run(["lpadmin", "-p", name, "-o", f"{key}={value}"])
+    if r.returncode != 0:
+        fail(why(r, "The choice could not be saved."))
+    out({"ok": True, "options": options(name)})
+
+
+def cmd_simple(cmd, name):
+    if cmd == "cancel" and re.fullmatch(r"\d{1,9}", name):
+        steps = [["cancel", name]]
+    else:
+        known(name)
+        steps = {"default": [["lpadmin", "-d", name]], "remove": [["lpadmin", "-x", name]],
+                 "pause": [["cupsdisable", name]], "resume": [["cupsenable", name], ["cupsaccept", name]],
+                 "cancel": [["cancel", "-a", name]]}[cmd]
+    for s in steps:
+        r = run(s)
+        if r.returncode != 0:
+            fail(why(r, "That did not work."))
+    # the first of those left is printed on by default, never none
+    if cmd == "remove":
+        left = quietly(printers)
+        if left and not any(p["default"] for p in left):
+            run(["lpadmin", "-d", left[0]["name"]])
+    out({"ok": True})
+
+
+# ---- printing -----------------------------------------------------------------------------------------
+def test_page(title):
+    """A page of its own: a frame to see the edges by, the colours, greys, thin lines and text"""
+    w, h = 595, 842
+    esc = lambda s: s.encode("latin-1", "replace").decode("latin-1").replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
+    s = ["0.6 w 0.2 G 28 28 %d %d re S" % (w - 56, h - 56),
+         "BT /B 30 Tf 60 %d Td (Aequalyn) Tj ET" % (h - 96),
+         "BT /R 13 Tf 60 %d Td (Test page  -  %s) Tj ET" % (h - 120, esc(title[:60]))]
+    for i, c in enumerate(["0 1 1", "1 0 1", "1 1 0", "1 0 0", "0 1 0", "0 0 1", "0 0 0"]):
+        s.append("%s rg %d %d 60 60 re f" % (c, 60 + i * 68, h - 220))
+    for i in range(11):
+        s.append("%.1f g %.1f %d 42 40 re f" % (i / 10, 60 + i * 43.3, h - 290))
+    s.append("0 G")
+    for i in range(12):
+        s.append("%.2f w 60 %d m %d %d l S" % (0.1 + i * 0.15, h - 320 - i * 9, w - 60, h - 320 - i * 9))
+    y = h - 470
+    s.append("0 g")
+    for size in (7, 9, 11, 14, 18, 24):
+        s.append("BT /R %d Tf 60 %d Td (The quick brown fox jumps over the lazy dog) Tj ET" % (size, y))
+        y -= size + 12
+    s.append("BT /R 10 Tf 60 60 Td (If the frame is whole and the colours are right, the printer works.) Tj ET")
+    page = "\n".join(s).encode("latin-1", "replace")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Contents 4 0 R /Resources << /Font << /R 5 0 R /B 6 0 R >> >> >>" % (w, h),
+            b"<< /Length %d >>\nstream\n" % len(page) + page + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]
+    pdf, at = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        at.append(len(pdf))
+        pdf += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    end = len(pdf)
+    pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % a for a in at)
+    return pdf + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, end)
+
+
+def target(name=None):
+    lst = quietly(printers)
+    if not lst:
+        fail("There is no printer yet.", need="printer")
+    if name:
+        return known(name)
+    return next((p for p in lst if p["default"]), lst[0])
+
+
+def lp(printer, path, title):
+    r = run(["lp", "-d", printer["name"], "-t", title[:120], "-o", "fit-to-page", "--", str(path)], 60)
+    if r.returncode != 0:
+        text = r.stderr + r.stdout
+        fail(UNPRINTABLE
+             if re.search(r"unsupported document-format|unsupported format", text, re.I) else why(r, "It could not be printed."))
+
+
+def cmd_test(name):
+    p = target(name)
+    with tempfile.TemporaryDirectory(prefix="aequalyn-print.") as d:
+        f = Path(d) / "test.pdf"
+        f.write_bytes(test_page(p["title"]))
+        lp(p, f, "Test page")
+    out({"ok": True, "printer": p["title"]})
+
+
+def kind(path):
+    """What a file really is, by what is in it: "ready" (CUPS prints it), "picture" (made a PNG first),
+    "office", or "" for what would come out as pages of garbage: CUPS itself takes anything"""
+    with open(path, "rb") as f:
+        head = f.read(65536)
+    ext = path.suffix.lower()
+    if head.startswith((b"%PDF-", b"%!PS", b"\x89PNG\r\n", b"\xff\xd8\xff")):
+        return "ready"
+    if head.startswith((b"GIF8", b"BM", b"II*\0", b"MM\0*")) or head[:4] == b"RIFF" and head[8:12] == b"WEBP" \
+            or head[4:12] in (b"ftypavif", b"ftypheic", b"ftypheix", b"ftypmif1") \
+            or ext == ".svg" and b"<svg" in head:
+        return "picture"
+    if ext in OFFICE and head:
+        return "office"
+    if not head or re.search(rb"[\0-\x08\x0e-\x1a\x1c-\x1f]", head):
+        return ""
+    try:                                     # text, but for a letter cut in two at the end
+        head.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return "ready" if len(head) == 65536 and e.start > len(head) - 4 else ""
+    return "ready"
+
+
+def made_ready(f, what, d):
+    """A picture as PNG, a document as PDF, in its own folder d"""
+    d.mkdir()
+    if what == "picture":
+        made, tool = d / "picture.png", shutil.which("magick") or shutil.which("convert")
+        if tool:
+            run([tool, f"{f}[0]", "-auto-orient", str(made)], 60)
+    else:
+        made, tool = d / (f.stem + ".pdf"), shutil.which("soffice") or shutil.which("libreoffice")
+        if not tool:
+            fail("LibreOffice is needed to print this kind of file.")
+        # a profile of its own: with yours it would do nothing while LibreOffice is open
+        run([tool, f"-env:UserInstallation=file://{d}/profile", "--headless", "--convert-to", "pdf",
+             "--outdir", str(d), str(f)], 180)
+    if not made.is_file():
+        fail(UNPRINTABLE)
+    return made
+
+
+def cmd_print(paths):
+    p = target()
+    files = [Path(x).absolute() for x in paths]
+    for f in files:
+        if not f.is_file() or not os.access(f, os.R_OK):
+            fail("The file can't be read.")
+    kinds = [kind(f) for f in files]         # all looked at first: none is printed when one can't be
+    if "" in kinds:
+        fail(UNPRINTABLE)
+    with tempfile.TemporaryDirectory(prefix="aequalyn-print.") as d:
+        ready = [f if what == "ready" else made_ready(f, what, Path(d) / str(i))
+                 for i, (f, what) in enumerate(zip(files, kinds))]
+        for f, made in zip(files, ready):
+            lp(p, made, f.name)
+    out({"ok": True, "printer": p["title"], "count": len(files)})
+
+
+# ---- on and off: root's half -----------------------------------------------------------------------------
+def stage_path():
+    """where the choice waits: the home of who asked (SUDO_USER under the gate)"""
+    user = os.environ.get("SUDO_USER") if os.geteuid() == 0 else None
+    try:
+        home = Path(pwd.getpwnam(user).pw_dir) if user else Path.home()
+    except KeyError:
+        home = Path("/nonexistent")
+    return home / ".local/state/aequalyn/gate/printing.json"
+
+
+def last_json(text):
+    for line in reversed(text.strip().splitlines()):
+        try:
+            d = json.loads(line)
+            if isinstance(d, dict) and "ok" in d:
+                return d
+        except ValueError:
+            pass
+    return None
+
+
+def cmd_setup(on):
+    path = stage_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"on": on}, f)
+    os.replace(tmp, path)
+    # streamed: a download may take longer than a plain root command is given
+    try:
+        r = subprocess.run(["aequalyn-watchdog", "exec-root", "--stream", "--as", "settings", "printing-apply"],
+                           capture_output=True, text=True, errors="replace", timeout=3600)
+    except (OSError, subprocess.SubprocessError) as e:
+        fail(str(e))
+    d = last_json(r.stdout)
+    if d:
+        out(d, 0 if d["ok"] else 1)
+    fail(re.sub(r"^aequalyn-watchdog: ", "", (r.stderr.strip().splitlines() or ["the gate could not be asked"])[-1])[:300])
+
+
+def with_mdns(text):
+    """nsswitch.conf with names ending in .local asked of the network; as it is when it already does"""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*hosts:\s*)([^#\n]*)(.*\n?)$", line)
+        if not m or "mdns" in m.group(2):
+            continue
+        words = m.group(2).split()
+        at = next((k for k, w in enumerate(words) if w in ("resolve", "dns")), len(words))
+        words[at:at] = ["mdns_minimal", "[NOTFOUND=return]"]
+        lines[i] = m.group(1) + " ".join(words) + (" " + m.group(3) if m.group(3).startswith("#") else m.group(3))
+    return "".join(lines)
+
+
+def with_group(text, groups):
+    """cups-files.conf with the administrators (wheel) among those who may change printers"""
+    m = re.search(r"^SystemGroup[ \t]+(.*)$", text, re.M)
+    if not m or set(m.group(1).split()) & groups or "wheel" not in groups:
+        return text
+    return text[:m.end()] + " wheel" + text[m.end():]
+
+
+def rewrite(path, change):
+    """change(text) put in place whole, with what was there kept once beside it"""
+    try:
+        old = path.read_text()
+        new = change(old)
+        if new == old:
+            return False
+        keep = path.with_name(path.name + ".before-aequalyn")
+        if not keep.exists():
+            shutil.copy2(path, keep)
+        st = path.stat()
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
+        with os.fdopen(fd, "w") as f:
+            f.write(new)
+        os.chown(tmp, st.st_uid, st.st_gid)
+        os.chmod(tmp, st.st_mode & 0o7777)
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        return False
+
+
+def groups_of(user):
+    import grp
+    try:
+        return {grp.getgrgid(g).gr_name for g in os.getgrouplist(user, pwd.getpwnam(user).pw_gid)}
+    except (KeyError, OSError):
+        return set()
+
+
+def cmd_gate_apply():
+    if os.geteuid() != 0:
+        fail("This part runs as root, through the approval window.")
+    try:
+        raw = json.loads(stage_path().read_text())
+    except (OSError, ValueError):
+        fail("nothing staged: turn it on or off in the Control Center")
+    if not isinstance(raw, dict) or not isinstance(raw.get("on"), bool) or len(raw) != 1:
+        fail("on or off")
+    if not raw["on"]:
+        r = run(["systemctl", "disable", "--now", *UNITS, "cups.service"])
+        if r.returncode != 0:
+            fail(why(r, "Printing could not be turned off."))
+        out({"ok": True, "on": False})       # Avahi stays: other apps find things with it too
+    missing = [p for p in NEEDED if run(["pacman", "-Qq", p], 20).returncode != 0]
+    if missing:
+        print("Installing " + ", ".join(missing), flush=True)
+        r = subprocess.run(["pacman", "-S", "--needed", "--noconfirm", "--", *missing], stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            fail("The print system could not be installed. Update the computer first (Control Center, Updates), then try again.")
+    rewrite(NSSWITCH, with_mdns)
+    changed = rewrite(CUPS_FILES, lambda t: with_group(t, groups_of(os.environ.get("SUDO_USER", ""))))
+    r = run(["systemctl", "enable", "--now", "avahi-daemon.service", *UNITS])
+    if r.returncode != 0:
+        fail(why(r, "Printing could not be turned on."))
+    if changed:
+        run(["systemctl", "try-restart", "cups.service"])
+    out({"ok": True, "on": True})
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "status":
+        cmd_status()
+    elif cmd == "gate-apply":
+        cmd_gate_apply()
+    elif cmd == "setup" and rest in (["on"], ["off"]):
+        cmd_setup(rest[0] == "on")
+    elif cmd in ("find", "add", "drivers", "options", "set", "default", "pause", "resume", "cancel", "remove", "test", "print"):
+        if not installed():
+            fail("Printing is off.")
+        if cmd == "find":
+            cmd_find()
+        elif cmd == "add":
+            cmd_add()
+        elif cmd == "drivers":
+            cmd_drivers(rest)
+        elif cmd == "test" and len(rest) <= 1:
+            cmd_test(rest[0] if rest else None)
+        elif cmd == "print" and rest:
+            cmd_print(rest)
+        elif cmd == "set" and len(rest) == 3:
+            cmd_set(*rest)
+        elif cmd == "options" and len(rest) == 1:
+            out({"ok": True, "name": known(rest[0])["name"], "options": options(rest[0])})
+        elif cmd in ("default", "pause", "resume", "cancel", "remove") and len(rest) == 1:
+            cmd_simple(cmd, rest[0])
+        else:
+            fail("see aequalyn-printing --help")
+    else:
+        fail("unknown command: " + cmd)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
