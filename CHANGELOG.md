@@ -2,17 +2,33 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.15.0  ·  2026-12-24
+
+5 commits, 2026-12-24.
+
+### Features (3)
+
+- 2026-12-24  shell: feat(settings): add a Start-up page where each session, or several together, opens its apps on a chosen workspace and screen
+- 2026-12-24  core: feat(launch): size an app for the screen it will open on with --screen
+- 2026-12-24  core: feat(startup): open the user's start-up apps once per login, each on its workspace and screen or the main one when that is not plugged in
+
+### Small changes (2)
+
+- 2026-12-24  shell: test(settings): check how sessions share start-up lists and which screen an app falls back to
+- 2026-12-24  shell: docs(settings): describe the Start-up page
+
 ## 0.1.14.2  ·  2026-12-24
 
-3 commits, 2026-12-24.
+4 commits, 2026-12-24.
 
 ### Bug fixes (2)
 
 - 2026-12-24  shell: fix(bar): keep clicks made beside an open widget panel from reaching its buttons on Hyprland
 - 2026-12-24  shell: fix(panels): keep clicks made beside the Clipscape and Showcase panels from reaching their buttons on Hyprland
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.14.2
 - 2026-12-24  shell: test(bar): check that no bar panel takes the clicks made outside it
 
 ## 0.1.14.1  ·  2026-12-24
