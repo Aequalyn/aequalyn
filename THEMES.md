@@ -26,12 +26,22 @@ shell's theme provider live elsewhere. See `aequalyn-themes` and
   left out, which get their own settings back.
 - `aequalyn-app-themes-more` — the rest of the apps, loaded by the one above:
   Alacritty, Ghostty, Konsole, Xfce Terminal, tmux, Zellij, bat, Helix, Neovim,
-  cava, Zathura, qutebrowser, Firefox and its relatives, Thunderbird, Obsidian,
+  cava, Zathura, qutebrowser, Thunderbird, Obsidian,
   OBS Studio and KDE's apps outside Plasma. Each app's colours are a file of
   their own named aequalyn; the user's config gets one marked block or one
   changed line. To add an app, write its `apply` and `cleanup` there, add it to
   `APPS` and to `tests/test_app_themes_more.py`, which checks that turning it
   off gives every file back byte for byte.
+- `aequalyn-app-themes-studio` — the apps with a theme format of their own, loaded the
+  same way: GIMP 3, darktable, Blender (a startup script recolours its dark theme, also
+  while it is open), mpv, VLC, Telegram (a theme file the user picks once), Element, and
+  JetBrains IDEs and Android Studio from 2024.1 on (a small plugin). Tests:
+  `tests/test_app_themes_studio.py`.
+- `aequalyn-browser-theme` — Firefox and its relatives (`chrome/aequalyn.css`) and the
+  Chromium browsers (a managed policy), under `appearance.themeBrowser`.
+- `aequalyn-reopen` — after a theme change, opens the apps that read their colours only at
+  start again, on their own workspace and only when nothing open would be lost;
+  `appearance.themeReopen` turns it off, `aequalyn-reopen plan` shows what it would do.
 - `aequalyn-discord-patch` — get Vencord into the official Discord so the
   fan-out above can theme it, the way the official Vencord Installer does:
   the dist files in `~/.config/Vencord/dist/` plus a tiny `app.asar`
