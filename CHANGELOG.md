@@ -2,9 +2,25 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.21.0  ·  2026-12-24
+
+6 commits, 2026-12-24.
+
+### Features (4)
+
+- 2026-12-24  pkgs: feat(desktop): bring what printing needs with every new install
+- 2026-12-24  shell: feat(printers): add a Printers page that turns printing on, finds and adds printers and shows what waits
+- 2026-12-24  shell: feat(fm): print documents, pictures and text from the right-click menu
+- 2026-12-24  core: feat(printing): add aequalyn-printing to turn printing on, find and add printers and print files through CUPS
+
+### Small changes (2)
+
+- 2026-12-24  core: docs(printing): name aequalyn-printing and the Printers page
+- 2026-12-24  shell: docs(printers): explain the Printers page and how to print
+
 ## 0.1.20.0  ·  2026-12-24
 
-23 commits, 2026-12-24.
+24 commits, 2026-12-24.
 
 ### Features (8)
 
@@ -28,8 +44,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: fix(watchdog): never hand a community plugin a terminal's settings folder
 - 2026-12-24  core: fix(store): refuse community plugins that ask for a terminal's settings folder
 
-### Small changes (7)
+### Small changes (8)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.20.0
 - 2026-12-24  core: docs(release): publish Aequalyn 0.1.20.0
 - 2026-12-24  shell: docs(control-center): say that open terminals follow the cursor's settings
 - 2026-12-24  core: docs(themes): describe aequalyn-foot-live
