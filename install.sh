@@ -493,6 +493,11 @@ done
 chmod 755 "$TARGET/.local/bin/"* 2>/dev/null || true
 info "bin -> $TARGET/.local/bin"
 
+# The terminals' cursor, as this version writes it: open windows follow (nothing while it is off)
+if [[ $SKEL -eq 0 && "$TARGET" == "$HOME" && $EUID -ne 0 ]]; then
+    "$TARGET/.local/bin/aequalyn-terminal-cursor" apply >/dev/null 2>&1 || true
+fi
+
 # Aequalyn's own fonts, in the user's font folder
 if [[ -d "$ROOT/assets/fonts" ]]; then
     mkdir -p "$TARGET/.local/share/fonts/aequalyn"
