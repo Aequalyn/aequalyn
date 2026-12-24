@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""aequalyn-reopen -- open apps again after a theme change, for those that read their colours only as they start.
+
+    aequalyn-reopen after <colours>   from aequalyn-app-themes: once the theme has been left alone
+                                      for a moment, and only when its colours are new
+    aequalyn-reopen now               the same, straight away
+    aequalyn-reopen plan              what would be opened again and what is left alone, and why
+
+Nothing is ever forced to end: a window is asked to close, as its own close button does, so an
+app with something to save asks first, and one that stays open is left as it is. An app is only
+asked when what it shows comes back:
+
+  - browsers and mail bring their session back. A second window, a private one, a download, or
+    sound that plays or is recorded (a call) leaves them alone
+  - viewers and editors: one window, showing the file they were started with, or none at all
+
+It comes back on the workspace it was on. Off in Control Center > Look > Theme
+("Open apps again so they change too"), for one app with its switch under "Which apps", and
+never for colours that change by themselves, with a wallpaper slideshow.
+"""
+import fcntl, glob, json, os, re, shutil, struct, subprocess, sys, time
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "aequalyn", "reopen.json")
+SETTLE = 3           # seconds without another change before anything happens
+CLOSE = 45           # seconds an app has to end: it may be asking the user something
+SHOW = 40            # seconds it has to show its window again
+
+
+class App:
+    """names: its processes; desktop: its entries; switch: its id in aequalyn-app-themes
+    ("browser": the Browsers switch, "": Apps as a whole); empty: the titles it has with
+    nothing open; session: it brings back by itself what was open"""
+
+    def __init__(self, names, desktop, switch="", empty=None, session=""):
+        self.names, self.desktop, self.switch, self.empty, self.session = names, desktop, switch, empty, session
+
+
+APPS = {
+    "Firefox": App(["firefox", "firefox-bin", "firefox-esr"], ["firefox", "org.mozilla.firefox", "firefox-esr"], "browser", session="gecko"),
+    "Firefox Developer Edition": App(["firefox-dev"], ["firefox-developer-edition"], "browser", session="gecko"),
+    "LibreWolf": App(["librewolf"], ["librewolf", "io.gitlab.librewolf-community"], "browser", session="gecko"),
+    "Waterfox": App(["waterfox"], ["waterfox"], "browser", session="gecko"),
+    "Floorp": App(["floorp"], ["floorp"], "browser", session="gecko"),
+    "Zen": App(["zen", "zen-bin"], ["zen", "zen-browser", "app.zen_browser.zen"], "browser", session="gecko"),
+    "Thunderbird": App(["thunderbird", "thunderbird-bin"], ["thunderbird", "org.mozilla.Thunderbird"], "thunderbird", session="mail"),
+    "darktable": App(["darktable"], ["org.darktable.darktable", "darktable"], "darktable", r"darktable"),
+    "GIMP": App(["gimp", "gimp-3.0", "gimp-3.2", "gimp-3"], ["gimp", "org.gimp.GIMP"], "gimp", r"GNU Image Manipulation Program|GIMP"),
+    "Krita": App(["krita"], ["org.kde.krita"], "kde", r"Krita"),
+    "Okular": App(["okular"], ["org.kde.okular"], "kde", r"Okular"),
+    "Gwenview": App(["gwenview"], ["org.kde.gwenview"], "kde", r"Gwenview"),
+    "Dolphin": App(["dolphin"], ["org.kde.dolphin"], "kde", r"(Home|%s)( — Dolphin)?" % re.escape(os.path.basename(HOME))),
+    "Evince": App(["evince"], ["org.gnome.Evince"], "", r"Document Viewer|Recent Documents"),
+    "Papers": App(["papers"], ["org.gnome.Papers"], "", r"Document Viewer|Papers"),
+    "Loupe": App(["loupe"], ["org.gnome.Loupe"], "", r"Image Viewer"),
+    "Xournal++": App(["xournalpp"], ["com.github.xournalpp.xournalpp"], ""),
+    "Inkscape": App(["inkscape"], ["org.inkscape.Inkscape"], ""),
+    "Calculator": App(["gnome-calculato"], ["org.gnome.Calculator"], "", r"Calculator"),
+    "Weather": App(["gnome-weather"], ["org.gnome.Weather"], "", r"Weather"),
+}
+
+
+def say(text):
+    print("aequalyn-reopen: " + text, file=sys.stderr, flush=True)
+
+
+def beside(name):
+    """another of Aequalyn's commands, as a module"""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), name)
+    sys.dont_write_bytecode = True
+    loader = SourceFileLoader(name.replace("-", "_"), path)
+    mod = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+startup = beside("aequalyn-startup")
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            v = json.load(f)
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+# ---- may it at all -----------------------------------------------------------------
+
+def switches():
+    cfg = read_json(os.path.join(CONF, "aequalyn", "settings.json"))
+    look = cfg.get("appearance") if isinstance(cfg.get("appearance"), dict) else {}
+    off = look.get("themeAppsOff") if isinstance(look.get("themeAppsOff"), list) else []
+    apps = look.get("themeApps") is not False
+
+    def on(switch):
+        if switch == "browser":
+            return look.get("themeBrowser") is not False
+        return apps and switch not in off
+    return look.get("themeReopen") is not False, on, cfg
+
+
+def by_itself(cfg):
+    """the colours follow the wallpaper, and the wallpaper changes on its own"""
+    qs = os.environ.get("AEQUALYN_QS_CONFIG") or ""
+    if not qs and shutil.which("aequalyn-compositor"):
+        qs = subprocess.run(["aequalyn-compositor", "--config-dir"], capture_output=True, text=True).stdout.strip()
+    try:
+        with open(os.path.join(qs or os.path.join(CONF, "quickshell"), "theme.conf"), encoding="utf-8") as f:
+            theme = f.read().strip()
+    except OSError:
+        theme = ""
+    wall = cfg.get("wallpaper") if isinstance(cfg.get("wallpaper"), dict) else {}
+    return theme == "wallpaper" and wall.get("mode") in ("slideshow", "daytime", "workspace")
+
+
+# ---- processes ---------------------------------------------------------------------
+
+def proc(pid, what):
+    with open("/proc/%d/%s" % (pid, what), "rb") as f:
+        return f.read()
+
+
+def name_of(pid):
+    try:
+        return proc(pid, "comm").decode(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def parent(pid):
+    try:
+        return int(proc(pid, "stat").decode(errors="replace").rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def mains(names):
+    """the user's own processes with one of these names, without the helpers they start"""
+    out = []
+    for d in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(d).st_uid == os.getuid() and name_of(int(d[6:])) in names:
+                out.append(int(d[6:]))
+        except (OSError, ValueError):
+            continue
+    return [p for p in out if parent(p) not in out]
+
+
+def alive(pid):
+    try:
+        return proc(pid, "stat").decode(errors="replace").rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return False
+
+
+def files_of(pid):
+    out = []
+    for fd in glob.glob("/proc/%d/fd/*" % pid):
+        try:
+            out.append(os.readlink(fd))
+        except OSError:
+            continue
+    return out
+
+
+def sounding():
+    """the processes that play or record something now, and those that started them. None when
+    PipeWire has no answer"""
+    out = set()
+    for kind in ("sink-inputs", "source-outputs"):
+        streams = startup.run_json(["pactl", "-f", "json", "list", kind])
+        if not isinstance(streams, list):
+            return None
+        for s in streams:
+            if kind == "sink-inputs" and s.get("corked"):
+                continue
+            try:
+                pid = int((s.get("properties") or {}).get("application.process.id") or 0)
+            except ValueError:
+                continue
+            while pid > 1 and pid not in out:
+                out.add(pid)
+                pid = parent(pid)
+    return out
+
+
+# ---- a Firefox session -------------------------------------------------------------
+
+def unlz4(data):
+    """one LZ4 block"""
+    out, i = bytearray(), 0
+    while i < len(data):
+        token = data[i]
+        i += 1
+        n = token >> 4
+        if n == 15:
+            while True:
+                n += data[i]
+                i += 1
+                if data[i - 1] != 255:
+                    break
+        out += data[i:i + n]
+        i += n
+        if i >= len(data):
+            break
+        back = data[i] | data[i + 1] << 8
+        i += 2
+        n = token & 15
+        if n == 15:
+            while True:
+                n += data[i]
+                i += 1
+                if data[i - 1] != 255:
+                    break
+        if not 0 < back <= len(out):
+            raise ValueError("not LZ4")
+        for _ in range(n + 4):
+            out.append(out[-back])
+    return bytes(out)
+
+
+def gecko_profile(pid):
+    for f in files_of(pid):
+        if os.path.basename(f) in ("places.sqlite", "cookies.sqlite"):
+            return os.path.dirname(f)
+    return ""
+
+
+def gecko_windows(profile):
+    """how many windows the browser has saved: a private one is not among them"""
+    try:
+        with open(os.path.join(profile, "sessionstore-backups", "recovery.jsonlz4"), "rb") as f:
+            raw = f.read()
+        if raw[:8] != b"mozLz40\0":
+            return 0
+        text = unlz4(raw[12:])
+        return len(json.loads(text)["windows"]) if len(text) == struct.unpack("<I", raw[8:12])[0] else 0
+    except (OSError, ValueError, KeyError, IndexError, TypeError, struct.error):
+        return 0
+
+
+def gecko_resume(profile):
+    """bring the session back, this once: Firefox takes the line out again as it starts"""
+    with open(os.path.join(profile, "prefs.js"), "a", encoding="utf-8") as f:
+        f.write('user_pref("browser.sessionstore.resume_session_once", true);\n')
+
+
+# ---- the sessions ------------------------------------------------------------------
+# windows(): [{id, class, pid, title, ws, busy}], where `ws` is what back() puts a new one on
+
+class Hyprland(startup.Hyprland):
+    def windows(self):
+        return [{"id": c.get("address"), "class": c.get("class") or "", "pid": int(c.get("pid") or 0), "title": c.get("title") or "",
+                 "ws": (c.get("workspace") or {}, c.get("monitor")), "busy": bool(c.get("fullscreen"))}
+                for c in startup.run_json(["hyprctl", "clients", "-j"]) or [] if c.get("mapped", True)]
+
+    def lua(self, text):
+        subprocess.run(["hyprctl", "eval", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+    def close(self, win):
+        self.lua('hl.dispatch(hl.dsp.window.close({ window = "address:%s" }))' % win["id"])
+
+    def back(self, win, ws):
+        to, monitor = ws
+        n, name = int(to.get("id") or 0), str(to.get("name") or "")
+        if n <= 0 and not re.fullmatch(r"special:[\w.-]+", name):
+            return
+        at = 'window = "address:%s", follow = false' % win["id"]
+        lua = ""
+        if n > 0 and not any(w.get("id") == n for w in startup.run_json(["hyprctl", "workspaces", "-j"]) or []):
+            # it was alone there, so the workspace went with it: made again on its own screen
+            screen = next((m.get("name") for m in startup.run_json(["hyprctl", "monitors", "-j"]) or [] if m.get("id") == monitor), "")
+            if screen:
+                lua = 'hl.dispatch(hl.dsp.window.move({ monitor = "%s", %s })); ' % (screen, at)
+        self.lua(lua + 'hl.dispatch(hl.dsp.window.move({ workspace = "%s", %s }))' % (n if n > 0 else name, at))
+
+
+class Niri(startup.Niri):
+    def windows(self):
+        return [{"id": w["id"], "class": w.get("app_id") or "", "pid": int(w.get("pid") or 0), "title": w.get("title") or "",
+                 "ws": w.get("workspace_id"), "busy": False} for w in self.ask("Windows") or []]
+
+    def close(self, win):
+        self.act("CloseWindow", id=win["id"])
+
+    def back(self, win, ws):
+        if any(w["id"] == ws for w in self.ask("Workspaces") or []):
+            self.act("MoveWindowToWorkspace", window_id=win["id"], reference={"Id": ws}, focus=False)
+
+
+class Labwc:
+    """the shell knows the windows; it says no process and no workspace"""
+
+    def call(self, *args):
+        try:
+            return subprocess.run(["aequalyn-qs-ipc", "call", "labwc", *args], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def windows(self):
+        try:
+            wins = json.loads(self.call("windows"))
+        except ValueError:
+            return []
+        return [{"id": w["id"], "class": w.get("app_id") or "", "pid": 0, "title": w.get("title") or "", "ws": None, "busy": False} for w in wins]
+
+    def close(self, win):
+        self.call("close", str(win["id"]))
+
+    def back(self, win, ws):
+        pass
+
+
+# ---- what to open again ------------------------------------------------------------
+
+KEEP = {"--no-remote": 0, "-no-remote": 0, "--new-instance": 0, "-new-instance": 0, "--profile": 1, "-profile": 1, "-P": 1}
+SERVICE = ("--gapplication-service",)
+
+
+def arguments(pid):
+    try:
+        argv = [a.decode(errors="surrogateescape") for a in proc(pid, "cmdline").split(b"\0")[:-1]]
+        return argv[1:], os.readlink("/proc/%d/cwd" % pid)
+    except OSError:
+        return None, ""
+
+
+def session_args(args):
+    """a browser's own arguments, without the pages it was started with; None: started in a
+    way that is not to be repeated (a private window, a kiosk)"""
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in KEEP:
+            out += args[i:i + 1 + KEEP[a]]
+            i += KEEP[a]
+        elif a.startswith("-") and a not in ("--", "--new-window", "--new-tab", "-new-window", "-new-tab"):
+            return None
+        i += 1
+    return out
+
+
+def document(app, args, cwd, title):
+    """the file to open again: [], [file], or None when the window shows something else"""
+    given = [a for a in args if a not in SERVICE]
+    if any(a.startswith("-") for a in given) or len(given) > 1:
+        return None
+    if not given:
+        return [] if app.empty and re.fullmatch(app.empty, title.strip(), re.I) else None
+    path = os.path.normpath(os.path.join(cwd, re.sub(r"^file://", "", given[0])))
+    base = os.path.basename(path)
+    shown = [base, os.path.splitext(base)[0]] if base else []
+    return [path] if os.path.exists(path) and any(s and s in title for s in shown) else None
+
+
+def plan(session, on):
+    """[(name, {...})] to open again, [(name, why)] left alone"""
+    todo, left, wins, sound = [], [], session.windows(), None
+    for name, app in APPS.items():
+        if not on(app.switch):
+            continue
+        for pid in mains(app.names):
+            known = [w for w in wins if w["pid"]]
+            info = next(filter(None, (startup.read_app(d) for d in app.desktop)), None)
+            if known or not info:
+                mine = [w for w in wins if w["pid"] == pid]
+            else:                       # labwc: by its name, when only one process has it
+                ids = [c.lower() for c in info["classes"]]
+                mine = [w for w in wins if w["class"].lower() in ids] if len(mains(app.names)) == 1 else []
+            args, cwd = arguments(pid)
+            if sound is None:
+                sound = sounding()
+            why, extra, profile = "", [], ""
+            if not info or args is None or os.path.exists("/proc/%d/root/.flatpak-info" % pid):
+                why = "it was started in a way that cannot be repeated"
+            elif len(mine) != 1:
+                why = "it has %s windows" % (len(mine) or "no")
+            elif mine[0]["busy"]:
+                why = "it fills the screen"
+            elif app.session and sound is None:
+                why = "it cannot be told whether a call is on"
+            elif pid in (sound or ()):
+                why = "it plays or records sound"
+            elif app.session:
+                extra = session_args(args)
+                files = files_of(pid)
+                if extra is None:
+                    why = "it was started in a way that cannot be repeated"
+                elif any(f.startswith("/dev/video") for f in files):
+                    why = "it uses the camera"
+                elif app.session == "gecko":
+                    profile = gecko_profile(pid)
+                    if any(f.endswith(".part") for f in files):
+                        why = "it is downloading"
+                    elif gecko_windows(profile) != 1:
+                        why = "its window is private or not saved yet"
+            else:
+                extra = document(app, args, cwd, mine[0]["title"])
+                if extra is None:
+                    why = "it shows something that would not come back"
+            if why:
+                left.append((name, why))
+            else:
+                todo.append((name, {"pid": pid, "win": mine[0], "info": dict(info, cmd=info["cmd"] + extra), "profile": profile}))
+    return todo, left
+
+
+def reopen(session):
+    todo, left = plan(session, switches()[1])
+    for name, why in left:
+        say("%s is left alone: %s" % (name, why))
+    for _, e in todo:
+        session.close(e["win"])
+    waiting, end = list(todo), time.time() + CLOSE
+    opened = []
+    known = {w["id"] for w in session.windows()}
+    stamp = "reopen-%d-%d" % (os.getpid(), int(time.time()))
+    while (waiting and time.time() < end) or any(time.time() < e["until"] for _, e in opened):
+        for item in list(waiting):
+            name, e = item
+            if alive(e["pid"]):
+                continue
+            waiting.remove(item)
+            if e["profile"]:
+                gecko_resume(e["profile"])
+            e["token"], e["until"] = "%s-%d" % (stamp, e["pid"]), time.time() + SHOW
+            if startup.start(e["info"], e["token"], ""):
+                opened.append(item)
+        for w in session.windows() if opened else []:
+            if w["id"] in known:
+                continue
+            token = startup.token_of(w["pid"]) if w["pid"] else ""
+            item = next((i for i in opened if token and i[1]["token"] == token), None) \
+                or next((i for i in opened if w["class"] and w["class"] == i[1]["win"]["class"]), None)
+            if item:
+                known.add(w["id"])
+                opened.remove(item)
+                session.back(w, item[1]["win"]["ws"])
+                say("%s is open again" % item[0])
+        time.sleep(0.25)
+    for name, _ in waiting:
+        say("%s stayed open" % name)
+
+
+def main(argv):
+    what = argv[0] if argv else "--help"
+    if what in ("-h", "--help") or what not in ("after", "now", "plan"):
+        print(__doc__.strip())
+        return 0 if what in ("-h", "--help") else 2
+    allowed, on, cfg = switches()
+    name = startup.session_name()
+    session = {"hyprland": Hyprland, "niri": Niri, "labwc": Labwc}[name]()
+    if what == "plan":
+        todo, left = plan(session, on)
+        print(json.dumps({"again": [n for n, _ in todo], "left": dict(left)}))
+        return 0
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    if what == "after":
+        colours = argv[1] if len(argv) > 1 else ""
+        mark = "%d-%d" % (os.getpid(), time.time_ns())
+        with open(STATE + ".asked", "w", encoding="utf-8") as f:
+            f.write(mark)
+        time.sleep(SETTLE)
+        try:
+            with open(STATE + ".asked", encoding="utf-8") as f:
+                if f.read() != mark:
+                    return 0            # changed again since: the later one goes on
+        except OSError:
+            return 0
+    lock = open(STATE + ".lock", "w", encoding="utf-8")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    if what == "after":
+        before = read_json(STATE).get("colours")
+        with open(STATE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"colours": colours}, f)
+        os.replace(STATE + ".tmp", STATE)
+        # the first time there is nothing to compare with, and at login nothing has changed
+        if not colours or before is None or before == colours:
+            return 0
+    if not allowed or (what == "after" and by_itself(cfg)):
+        return 0
+    reopen(session)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

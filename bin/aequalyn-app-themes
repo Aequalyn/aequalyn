@@ -1594,6 +1594,16 @@ def clean_retired():
             warn(retire.__name__ + ":", exc)
 
 
+def reopen_after(pal):
+    """The apps that read their colours only as they start: aequalyn-reopen decides which."""
+    if DRY or not any(os.environ.get(k) for k in ("HYPRLAND_INSTANCE_SIGNATURE", "NIRI_SOCKET", "LABWC_PID")):
+        return
+    cmd = os.path.join(os.path.dirname(os.path.realpath(__file__)), "aequalyn-reopen")
+    if os.path.isfile(cmd):
+        subprocess.Popen([sys.executable, cmd, "after", ",".join(str(pal[k]) for k in PALETTE_KEYS)], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def load_palette_arg(argv):
     """-> (palette_dict_or_None, mode) mode in apply|cleanup|all"""
     mode = "apply"
@@ -1675,6 +1685,7 @@ def main(argv):
     if not theme_apps_enabled():
         cleanup_all(only)
         log("themeApps off; cleaned up")
+        reopen_after(pal)  # the browsers have a switch of their own
         return 0
 
     off = apps_off() & only
@@ -1692,6 +1703,7 @@ def main(argv):
         except Exception as exc:  # noqa: BLE001 - one app must not stop the others
             warn(app_id + ":", exc)
     log("done (%s)" % ("light" if d.light else "dark"))
+    reopen_after(pal)
     return 0
 
 
