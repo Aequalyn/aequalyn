@@ -229,6 +229,8 @@ vec4 draw_trail(vec4 c, vec2 p, vec2 a, vec2 b, float age, float now, float row,
     if (gone >= 1.0 || len < 0.5) return c;
     if (any(lessThan(p, min(a, b) - reach)) || any(greaterThan(p, max(a, b) + reach))) return c;
     vec2 dir = d / len;
+    // comet and ribbon end at the cursor: a round end would stick out in front of a thin one
+    if ((TRAIL == 1 || TRAIL == 3) && dot(p - a, dir) < 0.0) return c;
     float along = clamp(dot(p - a, dir), 0.0, len);
     float off = length(p - a - dir * along);
     // the far end goes first, so the tail draws in towards the cursor
