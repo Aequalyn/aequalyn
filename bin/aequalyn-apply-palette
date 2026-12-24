@@ -176,13 +176,30 @@ os.makedirs(os.path.join(conf,'btop','themes'), exist_ok=True)
 open(os.path.join(conf,'btop','themes','aequalyn.theme'),'w',encoding='utf-8').write(btop)
 
 # qt6ct colors (simple)
+def _on(c):
+    """black or white, whichever reads better on c: selected text sits on the accent"""
+    r, gr, b = (int(nohash(c)[i:i+2], 16) for i in (0, 2, 4))
+    return '#000000' if 0.299*r + 0.587*gr + 0.114*b > 140 else '#ffffff'
+try:
+    onAccent = _on(accentPrimary)
+except ValueError:
+    onAccent = textPrimary
 qt = f"""[ColorScheme]
-active_colors={textPrimary}, {bgSurface}, {bgBorder}, {bgBorder}, {bgSurface}, {bgBorder}, {textPrimary}, {textPrimary}, {textPrimary}, {bgBase}, {bgSurface}, {bgBorder}, {accentPrimary}, {textPrimary}, {accentPrimary}, {accentCyan}, {bgSurface}, {bgBase}, {bgSurface}, {textPrimary}, {textMuted}
+active_colors={textPrimary}, {bgSurface}, {bgBorder}, {bgBorder}, {bgSurface}, {bgBorder}, {textPrimary}, {textPrimary}, {textPrimary}, {bgBase}, {bgSurface}, {bgBorder}, {accentPrimary}, {onAccent}, {accentPrimary}, {accentCyan}, {bgSurface}, {bgBase}, {bgSurface}, {textPrimary}, {textMuted}
 inactive_colors={textSecondary}, {bgSurface}, {bgBorder}, {bgBorder}, {bgSurface}, {bgBorder}, {textSecondary}, {textSecondary}, {textSecondary}, {bgBase}, {bgSurface}, {bgBorder}, {bgSelected}, {textSecondary}, {accentPrimary}, {accentCyan}, {bgSurface}, {bgBase}, {bgSurface}, {textSecondary}, {textMuted}
 disabled_colors={textMuted}, {bgSurface}, {bgBorder}, {bgBorder}, {bgSurface}, {bgBorder}, {textMuted}, {textMuted}, {textMuted}, {bgBase}, {bgSurface}, {bgBorder}, {bgSelected}, {textMuted}, {accentPrimary}, {accentCyan}, {bgSurface}, {bgBase}, {bgSurface}, {textMuted}, {textMuted}
 """
 os.makedirs(os.path.join(conf,'qt6ct','colors'), exist_ok=True)
 open(os.path.join(conf,'qt6ct','colors','aequalyn.conf'),'w',encoding='utf-8').write(qt)
+
+# open Qt apps read their colours again when something changes in qt6ct's own folder,
+# which a file one level down does not
+try:
+    _nudge = os.path.join(conf,'qt6ct','.aequalyn-colours')
+    open(_nudge,'w').close()
+    os.remove(_nudge)
+except OSError:
+    pass
 
 # GTK 3/4 (for Nautilus and other GTK apps) - simplified mapping for preset palettes
 gtk4 = f""":root {{
@@ -406,7 +423,7 @@ try:
 except Exception:
     pass
 
-# Vesktop / Discord / Zed / VS Code follow the same palette (bin/aequalyn-app-themes
+# Discord, the editors, terminals, browsers and more follow the same palette (bin/aequalyn-app-themes
 # gates on .appearance.themeApps itself and cleans up when it is off).
 # This is the folder-theme and shell-driven wallpaper path; aequalyn-theme
 # calls the same tool for wallpaper mode without the shell.
