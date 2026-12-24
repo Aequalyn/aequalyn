@@ -2,9 +2,21 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.25.0  ·  2026-12-24
+
+2 commits, 2026-12-24.
+
+### Features (1)
+
+- 2026-12-24  market: feat(market): approve plugin cava-wallpaper at b5e8d9d48490 (#23)
+
+### Bug fixes (1)
+
+- 2026-12-24  shell: fix(store): run a plugin's new code right after an update instead of only after the shell restarts
+
 ## 0.1.24.1  ·  2026-12-24
 
-10 commits, 2026-12-24.
+11 commits, 2026-12-24.
 
 ### Bug fixes (6)
 
@@ -15,8 +27,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: fix(fm): sort folders of thousands of files at once instead of freezing the shell until the watchdog restarts it
 - 2026-12-24  shell: fix(fm): leave a file's cell alone when its folder changed before it was placed
 
-### Small changes (4)
+### Small changes (5)
 
+- 2026-12-24  core: docs(changelog): add the file manager's crash fix to 0.1.24.1
 - 2026-12-24  core: docs(changelog): add the bar's white block fix to 0.1.24.1
 - 2026-12-24  core: docs(release): publish Aequalyn 0.1.24.1
 - 2026-12-24  shell: docs(fm): explain how a folder's rows change order
