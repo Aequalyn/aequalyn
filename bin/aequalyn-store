@@ -151,9 +151,9 @@ def clean_needs(raw):
     """A background plugin's declared needs, checked: {"network", "notify", "files": [{"path", "write"}]}.
     Its own process gets these and nothing more (the watchdog's wall)."""
     if raw is None:
-        return {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False}
-    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files", "logins", "compositor", "titles"}:
-        raise Fail("plugin.json: needs takes network, notify, files, logins, compositor and titles only")
+        return {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False, "sound": False}
+    if not isinstance(raw, dict) or set(raw) - {"network", "notify", "files", "logins", "compositor", "titles", "sound"}:
+        raise Fail("plugin.json: needs takes network, notify, files, logins, compositor, titles and sound only")
     # the desktop's windows, through the watchdog (never the compositor's socket)
     comp = raw.get("compositor", "")
     if comp not in ("", "read", "manage"):
@@ -163,7 +163,8 @@ def clean_needs(raw):
     logins = raw.get("logins", [])
     if not isinstance(logins, list) or any(l not in ("github", "gitlab") for l in logins):
         raise Fail('plugin.json: needs.logins lists "github" and/or "gitlab" (read-only, the gh/glab login)')
-    for k in ("network", "notify"):
+    # sound: how loud what plays is, in bands (KitSound), never the sound itself
+    for k in ("network", "notify", "sound"):
         if k in raw and not isinstance(raw[k], bool):
             raise Fail(f"plugin.json: needs.{k} is true or false")
     files = raw.get("files", [])
@@ -179,7 +180,8 @@ def clean_needs(raw):
             raise Fail(f"plugin.json: needs.files: '{item}' is a place no plugin is given (keys, logins, browsers, Aequalyn, the session)")
         out.append({"path": "~/" + rel, "write": m.group(2) == "write"})
     return {"network": raw.get("network") is True, "notify": raw.get("notify") is True, "files": out,
-            "logins": sorted(set(logins)), "compositor": comp, "titles": bool(comp) and raw.get("titles") is True}
+            "logins": sorted(set(logins)), "compositor": comp, "titles": bool(comp) and raw.get("titles") is True,
+            "sound": raw.get("sound") is True}
 
 
 def say_needs(needs):
@@ -189,6 +191,8 @@ def say_needs(needs):
         say("   Notifications")
     for l in needs.get("logins", []):
         say(f"   Your {'GitHub' if l == 'github' else 'GitLab'} login, to read (it acts as you there)")
+    if needs.get("sound"):
+        say("   How loud the sound playing is, for a visualizer (never the sound itself)")
     if needs.get("compositor"):
         say("   Your workspaces and open apps" + (", with their window titles" if needs.get("titles") else " (not their window titles)"))
     if needs.get("compositor") == "manage":
@@ -228,7 +232,7 @@ def split_files(root, man):
     return [p for p in code if not mine(p)], [p for p in code if mine(p)]
 
 
-def check_display(files, root, worker):
+def check_display(files, root, worker, sound=False):
     step("Checking that its display half only shows things")
     problems = []
     for f in files:
@@ -247,6 +251,8 @@ def check_display(files, root, worker):
         for pat, why in DISPLAY_BANNED:
             if re.search(pat, code):
                 problems.append(f"{rel}: {why}")
+        if re.search(r"\bKitSound\b", code) and not sound:
+            problems.append(f'{rel}: follows the sound playing: say so with "needs": {{"sound": true}}')
         if worker in code or re.search(r"[\"']worker/", code):
             problems.append(f"{rel}: names the worker's files (the worker runs behind the wall, never in the shell)")
     if problems:
@@ -626,7 +632,9 @@ def check_plugin(root, src, market):
         raise Fail("plugin.json: needs is for what runs behind a wall (a background plugin, or a worker); this one runs in the shell")
     display, worker_code = split_files(root, man)
     if worker:
-        check_display(display, root, worker)
+        check_display(display, root, worker, clean_needs(man.get("needs"))["sound"])
+    elif clean_needs(man.get("needs"))["sound"]:
+        raise Fail("plugin.json: needs.sound is for a split plugin: its display half follows the sound with KitSound")
     pw = read_powers((worker_code + helpers) if worker else (qml + sorted(root.rglob("*.js")) + helpers), man)
     say("")
     say_powers(pw)

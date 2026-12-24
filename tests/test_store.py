@@ -171,11 +171,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (d / "plugin.json").write_text(json.dumps(m))
         return d
     p = powers(with_needs("walled", "background", {"network": True, "files": ["~/Music", "~/Notes:write"]}))
-    ok(p.get("needs") == {"network": True, "notify": False, "logins": [], "compositor": "", "titles": False,
+    ok(p.get("needs") == {"network": True, "notify": False, "logins": [], "compositor": "", "titles": False, "sound": False,
                           "files": [{"path": "~/Music", "write": False}, {"path": "~/Notes", "write": True}]},
        f"declared needs, checked and reported: {p.get('needs')}")
     ok(powers(plugin("bare", "background", "    Timer { interval: 1000 }")).get("needs") ==
-       {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False},
+       {"network": False, "notify": False, "files": [], "logins": [], "compositor": "", "titles": False, "sound": False},
        "nothing declared: nothing let through")
     # the desktop's windows, through the watchdog: read, or manage too; titles only with it
     n = powers(with_needs("map", "background", {"compositor": "manage"})).get("needs", {})
@@ -224,6 +224,16 @@ with tempfile.TemporaryDirectory() as tmp:
         err = p.get("error", "")
         ok(p.get("ok") is None and "display half" in err and why in err and "imports" not in err,
            f"{name}: its display half is refused, for {why!r} alone: {p}")
+    # how loud the sound is: declared, and only for a split plugin's display half
+    hear = "    KitSound { id: s }\n    Text { text: s.levels.length }"
+    p = powers(split("hears", hear, needs={"sound": True}, worker_qml=work))
+    ok(p.get("needs", {}).get("sound") is True, f"the sound need: {p}")
+    p = powers(split("overhears", hear, worker_qml=work))
+    ok(p.get("ok") is None and "follows the sound" in p.get("error", ""), f"undeclared, it is refused: {p}")
+    p = powers(with_needs("boxed-ear", "background", {"sound": True}))
+    ok(p.get("ok") is None and "needs.sound" in p.get("error", ""), f"a boxed plugin has no way to it: {p}")
+    p = powers(split("loud", hear, needs={"sound": "yes"}, worker_qml=work))
+    ok(p.get("ok") is None and "needs.sound" in p.get("error", ""), f"true or false only: {p}")
     d = split("dimport", "    Text { text: \"hi\" }", worker_qml=work)
     (d / "Main.qml").write_text("import QtQuick\nimport Quickshell.Io\nItem {}\n")
     p = powers(d)
