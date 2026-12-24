@@ -4,19 +4,22 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.20.0  ·  2026-12-24
 
-19 commits, 2026-12-24.
+23 commits, 2026-12-24.
 
-### Features (6)
+### Features (8)
 
 - 2026-12-24  shell: feat(settings): keep the terminal cursor's look in the settings and give it to the terminals
 - 2026-12-24  shell: feat(plume): write down what the mouse cursor wears so the terminals can wear the same
 - 2026-12-24  shell: feat(control-center): add the Terminal cursor page with a moving preview
 - 2026-12-24  core: feat(terminals): add aequalyn-terminal-cursor, which gives the terminals' text cursor a light, embers, a trail and a halo
 - 2026-12-24  core: feat(theme): recolour the terminals' cursor with every theme change
+- 2026-12-24  iso: feat(iso): ask for the update channel in the build menu (AQ_CHANNEL env still wins)
+- 2026-12-24  iso: feat(iso): choose the ISO's update channel with AQ_CHANNEL (stable default, edge follows main)
 - 2026-12-24  market: feat(market): approve plugin cava-wallpaper at 1663307c1dfe (#22)
 
-### Bug fixes (7)
+### Bug fixes (8)
 
+- 2026-12-24  shell: perf(panels): open bar panels on Hyprland about twice as fast by sharing the click layers around them instead of making new ones each time
 - 2026-12-24  core: fix(theme): give open foot windows the new colours, which they kept from when they started
 - 2026-12-24  core: fix(terminals): let open kitty, Ghostty and foot windows follow a change of the cursor's shape, blinking and colour
 - 2026-12-24  core: fix(install): bring the terminals' cursor to the new version with every update
@@ -25,8 +28,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-24  shell: fix(watchdog): never hand a community plugin a terminal's settings folder
 - 2026-12-24  core: fix(store): refuse community plugins that ask for a terminal's settings folder
 
-### Small changes (6)
+### Small changes (7)
 
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.20.0
 - 2026-12-24  shell: docs(control-center): say that open terminals follow the cursor's settings
 - 2026-12-24  core: docs(themes): describe aequalyn-foot-live
 - 2026-12-24  core: docs(release): publish Aequalyn 0.1.20.0
