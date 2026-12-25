@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Firmware: look for updates of the computer's and its devices' own software, and install one safely
+"""aequalyn-firmware -- firmware updates, through fwupd.
+
+  aequalyn-firmware state               is fwupd here, and what an install is doing, as JSON (asks no device)
+  aequalyn-firmware check               fetch the list and compare it with this computer's devices, as JSON
+  aequalyn-firmware install ID VERSION  start installing the update `check` offered for one device
+
+Nothing is looked for or installed by itself. Only updates whose signature fwupd trusts are offered:
+the makers publish them on the Linux Vendor Firmware Service (fwupd.org). An older version, the same
+one again, or one a volunteer made is never installed, and no report is sent.
+
+`install` answers as soon as it began and goes on alone, so a shell that restarts does no harm; `state`
+says how far it is. It starts only with the charger in and the battery at 20% or more, and while it
+runs the computer does not sleep or turn off, also with its lid closed. One device at a time.
+"""
+import fcntl, html, json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+RUN = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "aequalyn"
+LOCK, STATE = RUN / "firmware.lock", RUN / "firmware.json"
+POWER = Path(os.environ.get("AEQUALYN_POWER", "/sys/class/power_supply"))
+BATTERY = 20
+ID_RE = re.compile(r"^[0-9a-f]{40}$")
+QUIET = ["--no-unreported-check", "--no-metadata-check", "--no-remote-check", "--no-reboot-check",
+         "--no-device-prompt", "--assume-yes"]
+INHIBIT = ["systemd-inhibit", "--what=shutdown:sleep:handle-lid-switch", "--mode=block",
+           "--who=Aequalyn", "--why=A firmware update is being installed"]
+# fwupd's UpdateState
+PENDING, SUCCESS, FAILED, NEEDS_REBOOT, FAILED_ONCE = 1, 2, 3, 4, 5
+# fwupd's error codes, in words
+WORDS = {
+    4: "It was not allowed", 13: "It was not allowed", 11: "Its signature is not right, so it was not installed",
+    12: "Plug in the charger first", 15: "The battery is too low", 20: "The device is busy",
+    21: "The internet can't be reached",
+}
+# why a device can't be updated right now (fwupd's problems), in words
+PROBLEMS = {
+    "system-power-too-low": "The battery is too low", "power-too-low": "Its own battery is too low",
+    "unreachable": "It can't be reached: is it on?", "update-pending": "Restart the computer to finish its last update",
+    "require-ac-power": "Plug in the charger first", "lid-is-closed": "Open the lid first",
+    "missing-license": "Its maker does not allow it here", "in-use": "It is in use",
+    "display-required": "Connect a screen first", "update-in-progress": "It is being updated",
+    "firmware-locked": "Updates are locked in the computer's own setup (BIOS)",
+}
+
+
+class Problem(Exception):
+    pass
+
+
+def out(d, code=0):
+    print(json.dumps(d, ensure_ascii=False), flush=True)
+    sys.exit(code)
+
+
+def fail(msg):
+    out({"ok": False, "error": msg}, 1)
+
+
+def words(err):
+    said = str(err.get("Message") or "").strip()
+    if err.get("Domain") == "FwupdError" and err.get("Code") in WORDS:
+        return WORDS[err["Code"]]
+    return said or "it did not work"
+
+
+def ask(*args, timeout=90):
+    """What fwupdmgr answers, as a dict; its error is raised in words"""
+    try:
+        r = subprocess.run(["fwupdmgr", *args, "--json"], stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, errors="replace", timeout=timeout, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except subprocess.TimeoutExpired:
+        raise Problem("fwupd does not answer")
+    except OSError as e:
+        raise Problem(str(e))
+    try:
+        d = json.loads(r.stdout) if r.stdout.strip() else {}
+    except ValueError:
+        d = {}
+    if isinstance(d.get("Error"), dict):
+        raise Problem(words(d["Error"]))
+    if r.returncode not in (0, 2):              # 2: nothing to do
+        raise Problem((r.stderr.strip().splitlines() or ["it did not work"])[-1])
+    return d
+
+
+# ---- power ---------------------------------------------------------------------------------
+def power():
+    """(plugged in, the lowest battery in percent or None when there is none)"""
+    def read(p, name):
+        try:
+            return (p / name).read_text().strip()
+        except OSError:
+            return ""
+    mains, levels, draining = [], [], False
+    for p in sorted(POWER.glob("*")):
+        if read(p, "scope") == "Device":        # a mouse's or a headset's
+            continue
+        kind = read(p, "type")
+        if kind == "Battery":
+            if read(p, "present") == "0":
+                continue
+            level = read(p, "capacity")
+            levels.append(int(level) if level.isdigit() else 0)
+            draining = draining or read(p, "status") == "Discharging"
+        elif kind:
+            mains.append(read(p, "online") not in ("", "0"))
+    if not levels:
+        return True, None
+    return (any(mains) if mains else not draining), min(levels)
+
+
+def power_problem():
+    plugged, level = power()
+    if not plugged:
+        return "Plug in the charger first"
+    if level is not None and level < BATTERY:
+        return "The battery is too low"
+    return ""
+
+
+# ---- what fwupd knows ------------------------------------------------------------------------
+def plain(text):
+    """A release's description (a little HTML) as lines"""
+    text = re.sub(r"<li[^>]*>", "\n• ", re.sub(r"\s+", " ", text or ""))
+    text = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</(p|ul|ol|li)>", "\n", text)))
+    return "\n".join(x for x in (re.sub(r"\s+", " ", y).strip() for y in text.split("\n")) if x)[:1500]
+
+
+def offered(dev):
+    """The update that may be offered for a device, or None. fwupd installs the first of its list,
+    so when that one is not the maker's and trusted, nothing is offered."""
+    rel = (dev.get("Releases") or [None])[0]
+    if not rel or not rel.get("Version"):
+        return None
+    flags = rel.get("Flags") or []
+    if not {"trusted-payload", "trusted-metadata", "is-upgrade"} <= set(flags) or {"is-community", "is-alternate-branch"} & set(flags) \
+            or any(f.startswith("blocked") for f in flags):
+        return None
+    return rel
+
+
+def device(dev, updates):
+    flags, state = dev.get("Flags") or [], dev.get("UpdateState")
+    d = {"id": dev["DeviceId"], "name": dev.get("Name") or dev["DeviceId"][:8], "vendor": dev.get("Vendor") or "",
+         "version": dev.get("Version") or "", "restart": "", "failed": "", "blocked": "", "update": None}
+    if state in (PENDING, NEEDS_REBOOT):
+        d["restart"] = "off" if "needs-shutdown" in flags else "restart"
+    elif state in (FAILED, FAILED_ONCE):
+        d["failed"] = dev.get("UpdateError") or "it did not work"
+    rel = None if d["restart"] else offered(updates.get(dev["DeviceId"]) or {})
+    if rel:
+        d["update"] = {"version": rel["Version"], "text": plain(rel.get("Description")),
+                       "urgent": rel.get("Urgency") in ("high", "critical"),
+                       "minutes": -(-int(rel.get("InstallDuration") or 0) // 60),
+                       "after": "off" if "needs-shutdown" in flags else "restart" if "needs-reboot" in flags else "",
+                       "keys": "affects-fde" in flags,
+                       "usable": "usable-during-update" in flags}
+        why = dev.get("Problems") or []
+        if why:
+            d["blocked"] = PROBLEMS.get(why[0], "It can't be updated right now")
+        elif "updatable" not in flags:
+            d["blocked"] = "It can't be updated right now"
+    return d
+
+
+def devices():
+    updates = {d["DeviceId"]: d for d in ask("get-updates").get("Devices") or [] if d.get("DeviceId")}
+    found = [device(d, updates) for d in ask("get-devices").get("Devices") or []
+             if d.get("DeviceId") and {"updatable", "updatable-hidden"} & set(d.get("Flags") or [])]
+    return sorted(found, key=lambda d: (not d["restart"], not d["update"], d["name"].lower()))
+
+
+# ---- an install ------------------------------------------------------------------------------
+def busy():
+    try:
+        with open(LOCK) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def saved():
+    try:
+        d = json.loads(STATE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note(d):
+    fd, tmp = tempfile.mkstemp(dir=RUN, prefix=".firmware-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, STATE)
+
+
+def heard(line, d):
+    """Take in one line of fwupd's signals; True when it changed something"""
+    before = dict(d)
+    m = re.search(r"PropertiesChanged .*'Percentage': <uint32 (\d+)>", line)
+    if m and int(m[1]) <= 100:
+        d["percent"] = max(d["percent"], int(m[1]))
+    if ".DeviceRequest " in line:               # "unplug it", "press its button"
+        m = re.search(r"'UpdateMessage': <(['\"])(.*?)(?<!\\)\1>", line)
+        if m:
+            d["asks"] = re.sub(r"\\(.)", r"\1", m[2])
+    return d != before
+
+
+def write(ident, version, name):
+    """The install itself, on its own (see `install`)"""
+    lock = open(LOCK, "w")
+    for left in range(20, -1, -1):              # `state` holds it for a moment when it looks
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if not left:
+                sys.exit(1)
+            time.sleep(0.05)
+    d = {"id": ident, "name": name, "version": version, "percent": 0, "asks": "", "done": False, "error": "",
+         "restart": ""}
+    note(d)
+    ears = None
+    try:
+        ears = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.fwupd"], text=True,
+                                errors="replace", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except OSError:
+        pass                                    # no progress to show, the install is the same
+    said = tempfile.TemporaryFile("w+")
+    try:
+        p = subprocess.Popen(["fwupdmgr", "update", ident, *QUIET, "--json"], stdin=subprocess.DEVNULL, stdout=said,
+                             stderr=subprocess.STDOUT, env={**os.environ, "LC_ALL": "C.UTF-8"})
+        if ears:
+            import threading
+
+            def listen():
+                for line in ears.stdout:
+                    if heard(line, d):
+                        note(d)
+            t = threading.Thread(target=listen, daemon=True)
+            t.start()
+        code = p.wait()
+        if ears:
+            ears.terminate()
+            t.join(3)
+        said.seek(0)
+        text = said.read()
+        if code != 0:
+            m = re.search(r"\{.*\}", text, re.S)
+            try:
+                raise Problem(words(json.loads(m[0])["Error"]))
+            except (TypeError, ValueError, KeyError):
+                raise Problem((text.strip().splitlines() or ["it did not work"])[-1])
+        now = next((x for x in ask("get-devices").get("Devices") or [] if x.get("DeviceId") == ident), None)
+        if now:                                 # one that is gone starts again by itself
+            seen = device(now, {})
+            if seen["failed"]:
+                raise Problem(seen["failed"])
+            d["restart"] = seen["restart"]
+            if not d["restart"] and now.get("Version") != version and now.get("UpdateState") != SUCCESS:
+                raise Problem("it did not work")
+    except (Problem, OSError) as e:
+        d["error"] = str(e)
+    d.update(done=True, percent=0 if d["error"] else 100, asks="")
+    note(d)
+
+
+def install(ident, version):
+    if not ID_RE.match(ident):
+        fail("That is not a device")
+    if busy():
+        fail("Another firmware update is being installed")
+    why = power_problem()
+    if why:
+        fail(why)
+    dev = next((x for x in devices() if x["id"] == ident), None)
+    if not dev or not dev["update"] or dev["update"]["version"] != version:
+        fail("That update is not offered any more, check again")
+    if dev["blocked"]:
+        fail(dev["blocked"])
+    if not shutil.which("systemd-inhibit"):
+        fail("The computer can't be kept awake, so nothing was installed")
+    RUN.mkdir(parents=True, exist_ok=True)
+    STATE.unlink(missing_ok=True)
+    # on its own: whoever asked may close or restart
+    p = subprocess.Popen([*INHIBIT, sys.executable, os.path.realpath(__file__), "_write", ident, version, dev["name"]],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    end = time.monotonic() + 15
+    while time.monotonic() < end:
+        if STATE.exists():
+            return
+        if p.poll() is not None:
+            break
+        time.sleep(0.05)
+    if STATE.exists():
+        return
+    if p.poll() is None:
+        p.terminate()
+    fail("The computer can't be kept awake, so nothing was installed")
+
+
+def state():
+    d = {"ok": True, "installed": bool(shutil.which("fwupdmgr")), "running": busy(), "power": power_problem()}
+    last = saved()
+    if last and not d["running"] and not last.get("done"):      # it was cut off
+        last.update(done=True, error="It is not known how it ended, check again")
+    d["last"] = last or None
+    return d
+
+
+def check():
+    sources = [r for r in ask("get-remotes").get("Remotes") or []
+               if r.get("Enabled") in (True, "true") and r.get("Kind") == "download"]
+    warning = ""
+    if sources or os.environ.get("AEQUALYN_FIRMWARE_LOCAL"):
+        try:
+            ask("refresh", "--no-remote-check", timeout=180)
+        except Problem as e:
+            warning = str(e)
+    else:
+        warning = "The list of firmware (LVFS) is turned off on this computer"
+    found = devices()
+    STATE.unlink(missing_ok=True)               # how the last one ended: the devices themselves say it now
+    return {**state(), "devices": found, "warning": warning}
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    if a == ["state"]:
+        out(state())
+    if a == ["check"] or (a[0] == "install" and len(a) == 3):
+        if not shutil.which("fwupdmgr"):
+            fail("fwupd is not installed")
+        try:
+            if a[0] == "check":
+                if busy():
+                    fail("Another firmware update is being installed")
+                out(check())
+            install(a[1], a[2])
+            out({"ok": True})
+        except Problem as e:
+            fail(str(e))
+    if a[0] == "_write" and len(a) == 4 and ID_RE.match(a[1]):
+        return write(*a[1:])
+    print(__doc__.strip(), file=sys.stderr)
+    sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
