@@ -30,6 +30,7 @@ done
 main() {
     set -u
     local run marker state here launcher runner rc vm border live
+    local -a again=("$(readlink -f "$0")" "$@")
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
     [[ $runner == niri || $runner == hyprland || $runner == labwc || $runner == gaming ]] || runner=hyprland
@@ -138,6 +139,8 @@ main() {
             >> "$HOME/.local/state/aequalyn/session.log" 2>/dev/null || true
         [[ -f $marker ]] || break
         "$here/aequalyn-logout" sweep
+        # an update may have come since this login began: go on as the script that is there now
+        if [[ -x ${again[0]} ]] && bash -n "${again[0]}" 2>/dev/null; then exec "${again[@]}"; fi
     done
     rm -f "$state" "$marker" "$run/aequalyn/gaming"
     return 0

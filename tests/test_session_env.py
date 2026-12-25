@@ -45,5 +45,30 @@ with tempfile.TemporaryDirectory() as td:
     ok(lines.index("compositor started") > max(lines.index(unset), lines.index(sets)) if unset and sets and "compositor started" in lines else False,
        "before the compositor starts")
 
+# With automatic login a log out starts the next desktop in the same login: an update that
+# replaced the script in the meantime is the one that starts it.
+with tempfile.TemporaryDirectory() as td:
+    td = pathlib.Path(td)
+    home, fake, run, own = td / "home", td / "bin", td / "run", td / "own"
+    for d in (home / ".config/labwc", home / ".config/quickshell-labwc", fake, run, own):
+        d.mkdir(parents=True)
+    (home / ".config/labwc/environment").write_text("")
+    (home / ".config/quickshell-labwc/shell.qml").write_text("")
+    said = td / "said"
+    (own / "aequalyn-session").write_text((ROOT / "bin/aequalyn-session").read_text())
+    (own / "aequalyn-logout").write_text("#!/bin/sh\n")
+    (td / "newer").write_text(f'#!/bin/bash\necho "newer $*" >> "{said}"\n')
+    (fake / "systemctl").write_text("#!/bin/sh\n")
+    (fake / "labwc").write_text(f'''#!/bin/sh
+echo "desktop" >> "{said}"
+[ -e "{td}/newer" ] || exit 0
+chmod 755 "{td}/newer"; mv "{td}/newer" "{own}/aequalyn-session"; : > "{run}/aequalyn-relogin"
+''')
+    for f in (*fake.iterdir(), *own.iterdir()):
+        f.chmod(0o755)
+    env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(run), "PATH": f"{fake}:/usr/bin:/bin"}
+    subprocess.run([str(own / "aequalyn-session"), "--runner", "labwc"], env=env, capture_output=True, timeout=60)
+    ok(said.read_text().splitlines() == ["desktop", "newer --runner labwc"], "after an update the next desktop of a login starts with the new script")
+
 print("session env:", fails, "failures")
 sys.exit(1 if fails else 0)
