@@ -2,9 +2,17 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.28.1  ·  2026-12-25
+
+1 commit, 2026-12-25.
+
+### Bug fixes (1)
+
+- 2026-12-25  core: fix(labwc): paint the live window border at least three pixels thick and round the corners so its light can be seen
+
 ## 0.1.28.0  ·  2026-12-25
 
-27 commits, 2026-12-25.
+28 commits, 2026-12-25.
 
 ### Features (16)
 
@@ -31,9 +39,10 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  core: fix(hyprland): start a live window border as soon as it is chosen or wakes up instead of at the next focus
 - 2026-12-25  shell: fix(settings): give the style editor the Control Center's tabs, joined buttons and rows, and show live looks as moving picture cards
 
-### Small changes (8)
+### Small changes (9)
 
 - 2026-12-25  shell: docs(startup): describe the apps that start by themselves
+- 2026-12-25  core: docs(changelog): bring 0.1.28.0 up to date
 - 2026-12-25  shell: docs(customisation): describe the live looks of Showcase and Media and when a window border starts
 - 2026-12-25  core: docs(changelog): add live window borders to 0.1.28.0
 - 2026-12-25  shell: docs(settings): describe the live window border
