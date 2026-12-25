@@ -66,6 +66,8 @@ turns the same machine into a console for the controller.
   from the setup file a school gives out), a speed test, and **VPNs**: WireGuard and OpenVPN
   from a provider's file, with a switch in the quick panel and a lock on the bar while one is
   on.
+- **Sound** — `aequalyn-sound`, through PipeWire: an equaliser with ready-made curves and ten
+  bands, and noise removal for the microphone (RNNoise), for every app, set on the Sound page.
 - **Printing** — `aequalyn-printing`, through CUPS: turned on from the Printers page, it finds
   printers on the network and on USB, adds them (no driver for most), and prints documents,
   pictures and text from Aequalyn FM's right-click menu; every app prints on the same printers.
