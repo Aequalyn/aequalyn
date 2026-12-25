@@ -186,7 +186,7 @@ for i in ["1","2","3","4","5","6","7","8","9"]:
 # grim pipelines and $(...) would be passed as literal arguments and do nothing.
 kb.append(keybind("Print", exec_action("aequalyn-screenshot region-clip")))
 kb.append(keybind("S-Print", exec_action("aequalyn-screenshot full-clip")))
-kb.append(keybind("A-Print", exec_action("sh -c 'grim -g \"$(slurp -o)\" - | wl-copy'")))
+kb.append(keybind("A-Print", exec_action("aequalyn-screenshot window-clip")))
 kb.append(keybind("W-Print", exec_action("aequalyn-screenshot region-file")))
 kb.append(keybind("W-C-s", exec_action("aequalyn-screenshot region-clip")))
 kb.append(keybind("W-C-S-s", exec_action("aequalyn-screenshot full-clip")))
