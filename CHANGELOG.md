@@ -2,9 +2,20 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.29.1  ·  2026-12-25
+
+4 commits, 2026-12-25.
+
+### Bug fixes (4)
+
+- 2026-12-25  shell: fix(labwc): remove the Inactive opacity slider and stop promising opacity and blur, which labwc does not have
+- 2026-12-25  shell: fix(labwc): save the window and input settings changed in Control Center instead of the old ones
+- 2026-12-25  shell: fix(labwc): say that Border width and Corner radius apply as soon as you let go
+- 2026-12-25  core: fix(labwc): draw window borders as wide as Border width says
+
 ## 0.1.29.0  ·  2026-12-25
 
-6 commits, 2026-12-25.
+7 commits, 2026-12-25.
 
 ### Features (4)
 
@@ -13,8 +24,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  shell: feat(updates): show and install firmware updates on the Updates page in every session
 - 2026-12-25  core: feat(firmware): look for firmware updates through fwupd and install one device's at a time safely
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.29.0
 - 2026-12-25  shell: docs(updates): describe the firmware part of the Updates page
 - 2026-12-25  core: docs(firmware): describe firmware updates in the readme and the script list
 
