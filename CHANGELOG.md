@@ -2,9 +2,24 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.27.0  ·  2026-12-25
+
+5 commits, 2026-12-25.
+
+### Features (3)
+
+- 2026-12-25  shell: feat(bar): turn the equaliser and the noise removal on and off from the Sound panel
+- 2026-12-25  core: feat(sound): equalise what plays and clean the microphone through PipeWire without changing the chosen devices
+- 2026-12-25  shell: feat(sound): add an equaliser with ready-made curves and ten bands, and noise removal for the microphone, to the Sound page
+
+### Small changes (2)
+
+- 2026-12-25  shell: docs(sound): explain the equaliser and the noise removal
+- 2026-12-25  core: docs(sound): describe the equaliser and the noise removal
+
 ## 0.1.26.0  ·  2026-12-25
 
-8 commits, 2026-12-25.
+9 commits, 2026-12-25.
 
 ### Features (4)
 
@@ -18,8 +33,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  shell: fix(keybinds): name niri's screenshot keys after what they take
 - 2026-12-25  core: fix(hyprland): keep the selection's shade from fading into the screenshot
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.26.0
 - 2026-12-25  shell: docs(screenshot): explain the editor, its keys and its settings
 - 2026-12-25  core: docs(readme): describe the screenshot editor
 
