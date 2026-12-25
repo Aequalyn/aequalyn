@@ -2,9 +2,26 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.28.0  ·  2026-12-25
+
+7 commits, 2026-12-25.
+
+### Features (6)
+
+- 2026-12-25  shell: feat(style): add live lines, surfaces and ornaments that the graphics card moves over a look, in an endless loop
+- 2026-12-25  shell: feat(bar): let the lines, the surface and the ornaments of the bar move
+- 2026-12-25  shell: feat(docks): let the lines, the surface and the ornaments of each dock move
+- 2026-12-25  shell: feat(panels): let the lines, the surface and the ornaments of panels, Aequalyn FM and the gaming console move
+- 2026-12-25  shell: feat(settings): choose what moves under Live in the style editor, with a main switch and a battery choice on the Panels page
+- 2026-12-25  shell: feat(kit): offer the live settings to community plugins
+
+### Small changes (1)
+
+- 2026-12-25  shell: docs(style): explain live looks and their settings
+
 ## 0.1.27.0  ·  2026-12-25
 
-5 commits, 2026-12-25.
+6 commits, 2026-12-25.
 
 ### Features (3)
 
@@ -12,10 +29,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  core: feat(sound): equalise what plays and clean the microphone through PipeWire without changing the chosen devices
 - 2026-12-25  shell: feat(sound): add an equaliser with ready-made curves and ten bands, and noise removal for the microphone, to the Sound page
 
-### Small changes (2)
+### Small changes (3)
 
 - 2026-12-25  shell: docs(sound): explain the equaliser and the noise removal
 - 2026-12-25  core: docs(sound): describe the equaliser and the noise removal
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.27.0
 
 ## 0.1.26.0  ·  2026-12-25
 
