@@ -4,10 +4,15 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.28.0  ·  2026-12-25
 
-9 commits, 2026-12-25.
+17 commits, 2026-12-25.
 
-### Features (6)
+### Features (11)
 
+- 2026-12-25  shell: feat(niri): include the live window border in the config
+- 2026-12-25  shell: feat(settings): choose a live window border and its speed on the Window look page of every session
+- 2026-12-25  core: feat(labwc): add a small library that paints a moving border on the focused window
+- 2026-12-25  core: feat(hyprland): turn the focused window's border, and give apps one in the gaming session, while live borders are on
+- 2026-12-25  core: feat(session): bring live window borders to niri and labwc at login, and to existing installs with an update
 - 2026-12-25  shell: feat(style): add live lines, surfaces and ornaments that the graphics card moves over a look, in an endless loop
 - 2026-12-25  shell: feat(bar): let the lines, the surface and the ornaments of the bar move
 - 2026-12-25  shell: feat(docks): let the lines, the surface and the ornaments of each dock move
@@ -19,8 +24,11 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2026-12-25  shell: fix(settings): give the style editor the Control Center's tabs, joined buttons and rows, and show live looks as moving picture cards
 
-### Small changes (2)
+### Small changes (5)
 
+- 2026-12-25  shell: docs(settings): describe the live window border
+- 2026-12-25  core: docs(borders): describe live window borders in every session
+- 2026-12-25  core: docs(changelog): add the style editor's new look to 0.1.28.0
 - 2026-12-25  core: docs(release): publish Aequalyn 0.1.28.0
 - 2026-12-25  shell: docs(style): explain live looks and their settings
 
