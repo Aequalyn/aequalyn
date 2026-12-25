@@ -76,6 +76,9 @@ turns the same machine into a console for the controller.
 - **Firmware updates** — `aequalyn-firmware`, through fwupd: the Updates page looks for new firmware
   for the computer and its devices when you ask, and installs only what their makers signed, one
   device at a time, with the charger in and the computer kept awake.
+- **Report a problem** — `aequalyn-report`: Control Center → System gathers versions, crashes and
+  warnings without your personal details, shows you all of it, and opens the form on GitHub or
+  Discord to send it from. Without the desktop, `aequalyn-report save` does it in a text console.
 - **Files your way** — Control Center → Files gives Aequalyn FM the look of the panels, the bar, a
   dock or the cursor, or its own, with its layout, effects and your own right-click actions.
 - **A fast start** — `aequalyn-boot` measures every start against its targets and keeps the
