@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Report a problem: gather what helps to find it, without personal details, to read and send yourself
+"""aequalyn-report -- what helps to find a problem, in one text you can read before anybody else does.
+
+  aequalyn-report                    show the report
+  aequalyn-report save [WORDS]       keep it as a file in Downloads (also from a text console, without the desktop)
+  aequalyn-report collect            gather it for the Control Center, as JSON
+  aequalyn-report send WHERE [WORDS] hand over the report last gathered, as JSON. WHERE is
+                                     github (copies it and opens the form), discord (saves it and opens
+                                     the invite), file (saves it) or copy
+
+Nothing leaves this computer by itself: `send` opens a page in your browser, and you press the button there.
+WORDS is what you say happened.
+
+In it: versions, the session, the processor, graphics and screens, crashes of the desktop's own programs, and
+the warnings in Aequalyn's logs. Taken out: your name and the computer's, your folders and files, networks,
+addresses, links, e-mails, and anything that looks like a password or a key. Settings, the clipboard and
+window titles are never read.
+"""
+import getpass, json, os, platform, pwd, re, shutil, socket, subprocess, sys, tempfile, time
+from pathlib import Path
+from urllib.parse import quote, urlencode
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "aequalyn"
+RUN = Path(os.environ.get("XDG_RUNTIME_DIR") or HOME / ".cache") / "aequalyn"
+KEPT = RUN / "report.txt"
+SYSTEM = Path(os.environ.get("AEQUALYN_SYSTEM", "/usr/share/aequalyn"))
+FORM = "https://github.com/Aequalyn/aequalyn/issues/new"
+DISCORD = "https://discord.gg/VwfceB5JbZ"
+# GitHub refuses a longer address
+LONGEST = 6000
+DAYS = 14
+# the desktop's own programs: a crash of anything else is not this report's business
+OURS = ("quickshell", "qs", "Hyprland", "niri", "labwc", "gamescope", "Xwayland", "xwayland-satellite",
+        "aequalyn-fm", "hyprlock", "hypridle", "swayidle", "awww-daemon", "swww-daemon", "mpvpaper",
+        "pipewire", "wireplumber", "xdg-desktop-portal")
+PACKAGES = ("linux", "linux-lts", "linux-zen", "linux-cachyos", "quickshell", "quickshell-git", "qt6-base",
+            "qt6-declarative", "qt6-wayland", "hyprland", "niri", "labwc", "gamescope", "wlroots0.20", "aquamarine",
+            "mesa", "nvidia-utils", "nvidia-open-dkms", "nvidia-dkms", "nvidia-open", "vulkan-radeon",
+            "vulkan-intel", "pipewire", "wireplumber", "xdg-desktop-portal-hyprland")
+WORRY = re.compile(r"\b(warn(ing)?|error|critical|fatal|fail(ed|ure|s)?|crash(ed)?|refused|denied|cannot|can't|could not"
+                   r"|missing|abort(ed)?|segfault|sigsegv|over budget|missed|timed out|TypeError|ReferenceError)\b", re.I)
+# the kernel's lines that explain a frozen or vanished desktop
+KERNEL = re.compile(r"segfault|out of memory|oom-kill|gpu hang|gpu reset|ring \S+ timeout|\bXid\b|flip_done|"
+                    r"\*ERROR\*|page fault.*(gpu|amdgpu|gfxhub|mmhub)", re.I)
+
+
+def run(*args, timeout=6):
+    """what a program says, "" when it is not here, fails or takes too long"""
+    try:
+        r = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                           timeout=timeout, env={**os.environ, "LC_ALL": "C.UTF-8", "SYSTEMD_COLORS": "0"})
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def read(path, last=0):
+    """a text file, or only its last bytes, from the first whole line on"""
+    try:
+        with open(path, "rb") as f:
+            if last and (size := os.fstat(f.fileno()).st_size) > last:
+                f.seek(size - last)
+                f.readline()
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+# ---- personal details ---------------------------------------------------------------------------
+
+def names():
+    """this person's and this computer's names, and the networks', longest first: (name, what stands for it)"""
+    out = {}
+    try:
+        me = pwd.getpwuid(os.getuid())
+        out[me.pw_name] = "<user>"
+        full = me.pw_gecos.split(",")[0].strip()
+        for part in [full, *full.split()]:
+            out.setdefault(part, "<name>")
+    except KeyError:
+        out[getpass.getuser()] = "<user>"
+    host = socket.gethostname()
+    for h in (host, host.split(".")[0]):
+        out.setdefault(h, "<computer>")
+    for line in run("nmcli", "-t", "-e", "no", "-f", "NAME", "connection", "show").splitlines():
+        out.setdefault(line.strip(), "<network>")
+    # words the report itself is made of say nothing about anybody, and shorter ones are in every other word
+    common = {"aequalyn", "arch", "archlinux", "linux", "root", "user", "localhost", "computer", "desktop", "laptop",
+              "shell", "hyprland", "niri", "labwc", "home", "name", "network", "wired", "error", "warning", "lo"}
+    return sorted(((n, w) for n, w in out.items() if len(n) >= 3 and n.lower() not in common),
+                  key=lambda x: -len(x[0]))
+
+
+# folders whose file names are Aequalyn's, not the person's
+KNOWN = r"\.config/(?:aequalyn|quickshell|hypr|niri|labwc)|\.local/(?:share|state|lib)/aequalyn|\.local/bin|\.cache/(?:quickshell|aequalyn)"
+
+
+class Cleaner:
+    def __init__(self, known=None, home=None):
+        home = re.escape(str(home or HOME))
+        self.names = [(re.compile(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", re.I), w)
+                      for n, w in (names() if known is None else known)]
+        self.rules = [
+            (re.compile(r"\x1b\[[0-9;?]*[A-Za-z]"), ""),
+            (re.compile(r"file://(?=/)"), ""),
+            (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s\"'<>]+", re.I), "<link>"),
+            (re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "<e-mail>"),
+            # a value called a password, and the rest of its line: it may hold spaces
+            (re.compile(r"(?i)\b([\w-]*(?:passw(?:or)?d|passphrase|psk|secret|token|api[_-]?key|authorization|cookie)[\w-]*"
+                        r"[\"']?\s*[:=]\s*).+"), r"\1<hidden>"),
+            (re.compile(home + r"(?=/|\b)"), "~"),
+            (re.compile(r"/home/[^/\s\"']+"), "~"),
+            # any other file of the person's: its name can hold spaces, so up to the quote or the line's end
+            (re.compile(r"~/(?!(?:" + KNOWN + r")(?:/|\b))[^\"'\n]*"), "~/<file>"),
+            (re.compile(r"(?<![\w.])/(?:run/media|media|mnt)/[^\"'\n]*"), "<drive>"),
+            (re.compile(r"(?i)\b[0-9a-f]{2}(?:[:_-][0-9a-f]{2}){5}\b"), "<device>"),
+            (re.compile(r"(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b"), "<id>"),
+            (re.compile(r"(?<![\w:.])(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{0,4}(?![\w:])"
+                        r"|(?<![\w:])[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?(?![\w:])"), "<address>"),
+            (re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"), "<address>"),
+            # long runs of letters and digits together: keys, tokens, checksums
+            (re.compile(r"(?<![\w/+-])(?=[\w+/-]*\d)(?=[\w+/-]*[A-Za-z])[A-Za-z0-9_+-]{32,}={0,2}"), "<code>"),
+        ]
+
+    def __call__(self, text):
+        for rx, to in self.rules:
+            text = rx.sub(to, text)
+        for rx, to in self.names:
+            text = rx.sub(to, text)
+        return text
+
+
+# ---- what is in it ------------------------------------------------------------------------------
+
+def session():
+    """hyprland, niri, labwc or gaming; "" on a text console"""
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "hyprland"
+    if os.environ.get("NIRI_SOCKET"):
+        return "niri"
+    if os.environ.get("GAMESCOPE_WAYLAND_DISPLAY"):
+        return "gaming"
+    return os.environ.get("AEQUALYN_COMPOSITOR") or ("labwc" if os.environ.get("LABWC_PID") else "")
+
+
+def commit(d):
+    return run("git", "-c", f"safe.directory={d}", "-C", str(d), "log", "-1", "--format=%h, %cs").strip()
+
+
+def about():
+    version = (read(SYSTEM / "VERSION") or read(DATA / "aequalyn/VERSION")).strip()
+    rows = [("Aequalyn", version or "not known"), ("System", commit(SYSTEM)), ("Shell", commit(SYSTEM / "shell")),
+            ("Channel", read(STATE / "channel").strip()), ("Session", session() or "none (a text console)"),
+            ("Running for", run("uptime", "-p").strip().removeprefix("up ")),
+            ("Language", os.environ.get("LANG", ""))]
+    return [f"{k}: {v}" for k, v in rows if v]
+
+
+def screens():
+    """each screen's size and scale; its name and serial number stay out"""
+    out = []
+    try:
+        for m in json.loads(run("hyprctl", "monitors", "-j") or "[]"):
+            out.append(f"{m['width']}x{m['height']} at {round(m['refreshRate'])} Hz, scale {m['scale']:g}")
+        if not out:
+            for m in json.loads(run("niri", "msg", "--json", "outputs") or "{}").values():
+                if m.get("current_mode") is not None and m.get("logical"):
+                    mode = m["modes"][m["current_mode"]]
+                    out.append(f"{mode['width']}x{mode['height']} at {round(mode['refresh_rate'] / 1000)} Hz, scale {m['logical']['scale']:g}")
+        if not out:
+            for m in json.loads(run("wlr-randr", "--json") or "[]"):
+                mode = next((x for x in m.get("modes", []) if x.get("current")), None)
+                if m.get("enabled") and mode:
+                    out.append(f"{mode['width']}x{mode['height']} at {round(mode['refresh'])} Hz, scale {m.get('scale', 1):g}")
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        pass
+    return out
+
+
+def computer():
+    cpu = re.search(r"^model name\s*:\s*(.+)$", read("/proc/cpuinfo"), re.M)
+    mem = dict(re.findall(r"^(\w+):\s+(\d+) kB", read("/proc/meminfo"), re.M))
+    out = [f"Processor: {cpu[1].strip()}" if cpu else "", f"Kernel: {platform.release()}"]
+    if "MemTotal" in mem:
+        gib = lambda k: f"{int(mem.get(k, 0)) / 1048576:.1f} GiB"
+        out.append(f"Memory: {gib('MemAvailable')} free of {gib('MemTotal')}")
+    try:
+        disk = shutil.disk_usage(HOME)
+        out.append(f"Disk: {disk.free / 2**30:.0f} GiB free of {disk.total / 2**30:.0f} GiB")
+    except OSError:
+        pass
+    for line in run("lspci").splitlines():
+        if re.search(r"VGA|3D controller|Display controller", line):
+            out.append("Graphics: " + line.split(": ", 1)[-1])
+    return [x for x in out + [f"Screen: {s}" for s in screens()] if x]
+
+
+def packages():
+    have = dict(line.split(" ", 1) for line in run("pacman", "-Q").splitlines() if " " in line)
+    return [f"{p} {have[p]}" for p in PACKAGES if p in have]
+
+
+def plugins():
+    """the plugins that did not come with Aequalyn, and their versions"""
+    out = []
+    for d in sorted((DATA / "aequalyn/plugins").glob("*/plugin.json")):
+        try:
+            p = json.loads(read(d))
+            out.append(f"{p.get('id') or d.parent.name} {p.get('version', '')}".strip())
+        except (ValueError, AttributeError):
+            out.append(f"{d.parent.name} (its plugin.json can't be read)")
+    return out
+
+
+def crashes():
+    """the desktop's own crashes of the last days, and where the newest one happened"""
+    try:
+        found = json.loads(run("coredumpctl", "list", "--no-pager", "--json=short", f"--since=-{DAYS} days", timeout=15) or "[]")
+    except ValueError:
+        found = []
+    mine = [c for c in found if os.path.basename(str(c.get("exe") or "")) in OURS]
+    out = []
+    for c in mine[-12:]:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(c.get("time") or 0) / 1e6))
+        out.append(f"{when}  {os.path.basename(c['exe'])}  signal {c.get('sig')}")
+    if mine:
+        info = run("coredumpctl", "info", "--no-pager", str(mine[-1].get("pid")), timeout=20)
+        stack = re.search(r"Stack trace of thread .*?(?=\n\s*\n|\n\s*Stack trace of thread|\Z)", info, re.S)
+        if stack:
+            out += ["", "The newest one:"] + [re.sub(r"0x[0-9a-f]{12,}\s+", "", x.strip()) for x in stack[0].splitlines()[1:26]]
+    return out, len(mine)
+
+
+def worries(text, most=40):
+    """a log's warnings, each said once with how often it came, oldest first"""
+    seen = {}
+    for line in text.splitlines():
+        line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", line).strip()
+        if not WORRY.search(line):
+            continue
+        # the same but for its time, its numbers or its addresses is the same
+        key = re.sub(r"0x[0-9a-f]+|\d+", "#", line)
+        n = seen.pop(key, (0, ""))[0]
+        seen[key] = (n + 1, line[:400])
+    return [line + (f"   ({n} times)" if n > 1 else "") for n, line in list(seen.values())[-most:]]
+
+
+def logs():
+    out = []
+    watch = [x for x in read(STATE / "watchdog/watchdog.log", 200_000).splitlines()
+             if re.search(r"failure|restarting|over budget|heartbeat|turned off|adopted|stopping|gave up", x)]
+    out.append(("The supervisor", [x[:400] for x in watch[-40:]]))
+    folder = STATE / "watchdog/logs"
+    for f in [folder / "shell.log", *sorted(folder.glob("*.log"))]:
+        if f.name == "shell.log" and any(t == "The shell" for t, _ in out) or f.name.startswith("root-"):
+            continue
+        out.append(("The shell" if f.name == "shell.log" else f"Plugin {f.stem}",
+                    worries(read(f, 400_000), 40 if f.name == "shell.log" else 12)))
+    out.append(("The login", worries(read(STATE / "session.log", 100_000), 20)))
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        out.append(("Hyprland's settings", [x for x in run("hyprctl", "configerrors").splitlines() if x.strip()
+                                            and "no errors" not in x.lower()][:20]))
+    failed = []
+    for who in ([], ["--user"]):
+        for line in run("systemctl", *who, "--failed", "--plain", "--no-legend", "--no-pager").splitlines():
+            if line.split():
+                failed.append(re.sub(r"@.+(?=\.\w+$)", "@", line.split()[0]))      # what follows an @ can be a name
+    out.append(("Services that failed", failed[:20]))
+    kernel = [x for x in run("journalctl", "-k", "-b", "-q", "--no-pager", "-o", "cat", "-n", "4000", timeout=10).splitlines()
+              if KERNEL.search(x) and not ("segfault" in x and x.split("[")[0] not in OURS)
+              and not (re.search(r"oom-kill|out of memory", x, re.I) and not any(o in x for o in OURS))]
+    out.append(("The kernel", [x[:300] for x in kernel[-20:]]))
+    return [(t, lines) for t, lines in out if lines]
+
+
+def gather():
+    """-> the report's text, and what is worth saying about it"""
+    died, count = crashes()
+    parts = [("About", about()), ("Computer", computer()), ("Packages", packages()), ("Added plugins", plugins()),
+             (f"Crashes in {DAYS} days", died or ["none"]), *logs()]
+    clean = Cleaner()
+    text = "\n\n".join(f"== {title}\n" + "\n".join(lines) for title, lines in parts if lines)
+    # the version has four numbers, as an address does: put back after the cleaning
+    text = clean(text)
+    version = (read(SYSTEM / "VERSION") or read(DATA / "aequalyn/VERSION")).strip()
+    if version:
+        text = re.sub(r"(?m)^Aequalyn: .*$", lambda m: f"Aequalyn: {version}", text, count=1)
+    return f"Aequalyn report, {time.strftime('%Y-%m-%d %H:%M')}\n\n{text}\n", count
+
+
+# ---- handing it over ----------------------------------------------------------------------------
+
+def keep(text):
+    RUN.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=RUN, prefix="report.")       # only this person can read it
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, KEPT)
+
+
+def save(text, words):
+    folder = Path(run("xdg-user-dir", "DOWNLOAD").strip() or HOME / "Downloads")
+    if folder == HOME:                      # what xdg-user-dir says when none is set
+        folder = HOME / "Downloads"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = "aequalyn-report-" + time.strftime("%Y%m%d-%H%M%S")
+    for n in range(100):
+        path = folder / (stem + (f"-{n}" if n else "") + ".txt")
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write((f"What happened:\n{words}\n\n" if words else "") + text)
+        return path
+    raise OSError("no free name for the file")
+
+
+def copy(text):
+    try:
+        # wl-copy stays behind to hand the text over: it must not hold this program's output open
+        return subprocess.run(["wl-copy", "--type", "text/plain"], input=text, text=True, timeout=5,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def form(words):
+    """the form's address with the person's words in it, as many as fit"""
+    first = words.splitlines()[0].strip() if words else ""
+    title = first[:80].rsplit(" ", 1)[0] + "…" if len(first) > 80 else first
+    ask = lambda w: FORM + "?" + urlencode({k: v for k, v in (("template", "problem.yml"), ("title", title), ("what", w)) if v}, quote_via=quote)
+    if len(ask(words)) <= LONGEST:
+        return ask(words)
+    low, high = 0, len(words)
+    while low < high:
+        mid = (low + high + 1) // 2
+        low, high = (mid, high) if len(ask(words[:mid] + "…")) <= LONGEST else (low, mid - 1)
+    return ask(words[:low] + "…")
+
+
+def visit(url):
+    try:
+        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def send(where, words):
+    text = read(KEPT)
+    if not text:
+        return {"ok": False, "error": "The report has to be gathered first"}
+    out = {"ok": True, "copied": False, "file": "", "opened": False}
+    if where in ("github", "copy"):
+        out["copied"] = copy((f"What happened:\n{words}\n\n" if words and where == "copy" else "") + text)
+        if where == "copy" and not out["copied"]:
+            return {"ok": False, "error": "It could not be copied"}
+    # without a clipboard the form still needs something to take the report from
+    if where in ("discord", "file") or not out["copied"]:
+        try:
+            out["file"] = str(save(text, words))
+        except OSError as e:
+            return {"ok": False, "error": e.strerror or str(e)}
+    if where in ("github", "discord"):
+        out["opened"] = visit(form(words) if where == "github" else DISCORD)
+        if not out["opened"]:
+            return {**out, "ok": False, "error": "The browser could not be opened"}
+    return out
+
+
+def main(argv):
+    cmd = argv[0] if argv else "show"
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    if os.geteuid() == 0 and cmd != "show":
+        print("aequalyn-report: run it as yourself, not as root", file=sys.stderr)
+        return 2
+    if cmd == "show" and len(argv) < 2:
+        print(gather()[0], end="")
+        return 0
+    if cmd == "save":
+        path = save(gather()[0], " ".join(argv[1:]).strip())
+        print(f"Saved: {path}\nRead it first, then attach it to your report:\n  {FORM}\n  {DISCORD}")
+        return 0
+    if cmd == "collect" and len(argv) == 1:
+        text, count = gather()
+        keep(text)
+        print(json.dumps({"ok": True, "text": text, "crashes": count, "days": DAYS}, ensure_ascii=False))
+        return 0
+    if cmd == "send" and len(argv) in (2, 3) and argv[1] in ("github", "discord", "file", "copy"):
+        d = send(argv[1], argv[2].strip() if len(argv) == 3 else "")
+        print(json.dumps(d, ensure_ascii=False))
+        return 0 if d["ok"] else 1
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)
+    except OSError as e:
+        print(f"aequalyn-report: {e}", file=sys.stderr)
+        sys.exit(1)
