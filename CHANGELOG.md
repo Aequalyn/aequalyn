@@ -2,9 +2,63 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.30.0  ·  2026-12-25
+
+41 commits, 2026-12-25.
+
+### Features (17)
+
+- 2026-12-25  site: feat(i18n): translate the news, the privacy policy and the terms into the seven new languages
+- 2026-12-25  site: feat(i18n): speak German, Portuguese, Polish, Swedish, Norwegian, Danish and Finnish on the site's pages
+- 2026-12-25  shell: feat(input): offer the Spanish, Portuguese, Polish, Swedish, Norwegian, Danish and Finnish keyboard layouts
+- 2026-12-25  shell: feat(i18n): translate the manual into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the window switcher, firmware, gaming, networks, printing, screenshots and terminal cursor, and offer German, Portuguese, Polish, Swedish, Norwegian, Danish and Finnish
+- 2026-12-25  shell: feat(i18n): translate Showcase, Plume and the plugin descriptions into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate media, the shortcuts and the clipboard into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the Store, the welcome and the tools into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the file manager and Atelier into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the bar and its panels into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the rest of the Control Center into the seven new languages
+- 2026-12-25  shell: feat(i18n): translate the Control Center's pages into German, Portuguese, Polish, Swedish, Norwegian, Danish and Finnish
+- 2026-12-25  shell: feat(i18n): translate the desktop's most used words into seven more languages and offer each once it is nearly complete
+- 2026-12-25  installer: feat(i18n): speak German, Portuguese, Polish, Swedish, Norwegian, Danish and Finnish in the installer, and install the system in the language picked
+- 2026-12-25  site: feat(site): choose the language from one list with every language by name on every screen, as on a phone, and switch to the menu button before the bar runs out of room
+- 2026-12-25  site: feat(fonts): use the Aequalyn fonts with the letters of every language the site speaks
+- 2026-12-25  core: feat(fonts): draw the letters of German, Polish, Danish, Norwegian and Portuguese, and the French and Spanish ones that were missing, in both Aequalyn fonts
+
+### Bug fixes (4)
+
+- 2026-12-25  site: fix(docs): keep a short name in code whole at the start of a table row
+- 2026-12-25  site: fix(docs): show a list inside a list as a list instead of its HTML code
+- 2026-12-25  site: fix(i18n): shorten the Polish menu so the bar fits at every width
+- 2026-12-25  shell: perf(i18n): keep only the language in use in memory
+
+### Small changes (20)
+
+- 2026-12-25  site: docs(i18n): translate the last architecture and shell paragraphs into every language
+- 2026-12-25  site: docs(i18n): translate the rest of the plugin and look publishing pages into every language
+- 2026-12-25  site: docs(i18n): translate the rest of the security page into every language
+- 2026-12-25  market: docs(plugin): name all twelve languages a plugin can follow
+- 2026-12-25  shell: docs(plugins): name all twelve languages a plugin can follow
+- 2026-12-25  site: docs(i18n): translate the short table headings of the documentation too
+- 2026-12-25  site: docs(i18n): bring the changed boot, login screen, FAQ, Control Center and installer paragraphs into all eleven languages
+- 2026-12-25  site: docs(i18n): translate the app, cursor, wallpaper and look publishing pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the plugin and theme publishing pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the architecture, repository and contributing pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the security, watchdog and session lock pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the rest of the FAQ into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the first part of the FAQ into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the Store, Gaming, Market, plugins and floating windows pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the sessions, keybinds, virtual machines and download pages into the seven new languages
+- 2026-12-25  site: docs(i18n): translate the introduction, installing, updating and help pages into the seven new languages
+- 2026-12-25  site: docs(news): announce the seven new languages in every language of the site
+- 2026-12-25  shell: docs(i18n): name the twelve languages and the new keyboard layouts
+- 2026-12-25  installer: refactor(i18n): give each further language of the installer a table of its own
+- 2026-12-25  shell: refactor(i18n): give each further language of the desktop a folder of its own
+
 ## 0.1.29.1  ·  2026-12-25
 
-4 commits, 2026-12-25.
+5 commits, 2026-12-25.
 
 ### Bug fixes (4)
 
@@ -12,6 +66,10 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  shell: fix(labwc): save the window and input settings changed in Control Center instead of the old ones
 - 2026-12-25  shell: fix(labwc): say that Border width and Corner radius apply as soon as you let go
 - 2026-12-25  core: fix(labwc): draw window borders as wide as Border width says
+
+### Small changes (1)
+
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.29.1
 
 ## 0.1.29.0  ·  2026-12-25
 
@@ -116,14 +174,16 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.26.0  ·  2026-12-25
 
-9 commits, 2026-12-25.
+11 commits, 2026-12-24 to 2026-12-25.
 
-### Features (4)
+### Features (6)
 
 - 2026-12-25  shell: feat(screenshot): open every screenshot in an editor with arrows, text, blur, crop and more, the same in all three sessions
 - 2026-12-25  shell: feat(control-center): add a Screenshots page and open the last screenshot again from the capture panel
 - 2026-12-25  core: feat(screenshot): hold the screen still while a part is chosen and hand the picture to the editor before it is copied
 - 2026-12-25  core: feat(keys): take screenshots in niri and labwc with the same command as on Hyprland so they reach the editor
+- 2026-12-24  market: feat(market): approve plugin cava-wallpaper at d78d67390ce3 (#25)
+- 2026-12-24  market: feat(market): approve plugin cava-wallpaper at 504b71aa9247 (#24)
 
 ### Bug fixes (2)
 
