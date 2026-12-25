@@ -101,6 +101,10 @@ Aequalyn writes from your settings (`aequalyn-labwc-apply`).
   it can read the touchpad).
 - **Window decorations**: title bars and borders follow the theme's colours, and the control
   center has an editor for them (`aequalyn-labwc-theme`).
+- **Live window border**: labwc's own borders are plain, so a small library
+  (`variants/labwc/src/aequalyn-labwc-border.c`) is loaded into it at login and paints on them,
+  only while a live border is chosen. It belongs to one wlroots series (0.20) and is left out
+  with any other, and after a crash of labwc with it (`aequalyn-window-border`).
 - **Keys**: written into `rc.xml`; the Keyboard shortcuts page edits any of them and keeps your
   changes in `~/.config/labwc/aequalyn/keybinds.json`.
 - **Window switcher**: `Alt + Tab` (or `Super + Tab`, as chosen) opens the same switcher as on

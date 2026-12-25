@@ -66,6 +66,8 @@ turns the same machine into a console for the controller.
   from the setup file a school gives out), a speed test, and **VPNs**: WireGuard and OpenVPN
   from a provider's file, with a switch in the quick panel and a lock on the bar while one is
   on.
+- **Live window border** — `aequalyn-window-border`: the focused window's border flows through
+  the theme's colours, on Hyprland, niri and labwc, and around apps in the gaming session.
 - **Sound** — `aequalyn-sound`, through PipeWire: an equaliser with ready-made curves and ten
   bands, and noise removal for the microphone (RNNoise), for every app, set on the Sound page.
 - **Printing** — `aequalyn-printing`, through CUPS: turned on from the Printers page, it finds
