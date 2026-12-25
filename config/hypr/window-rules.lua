@@ -28,6 +28,8 @@ hl.layer_rule({ name = "aequalyn-noanim-osd",  match = { namespace = "quickshell
 -- draw their own backdrop and transitions (style/backdrop in the shell): no fade of their own.
 -- With "Instant" they are aequalyn-panel-*, blurred by the aequalyn-.* rule above.
 hl.layer_rule({ name = "aequalyn-noanim-panels", match = { namespace = "aequalyn[-_]panel[-_].*" }, no_anim = true })
+-- slurp's shade over the screen: gone at once, so it is not still fading in the screenshot
+hl.layer_rule({ name = "aequalyn-noanim-selection", match = { namespace = "selection" }, no_anim = true })
 hl.layer_rule({ name = "aequalyn-ignorezero",  match = { namespace = "quickshell-.*" }, ignore_alpha = true })
 hl.layer_rule({ name = "aequalyn-dock-noblur", match = { namespace = "aequalyn-dock-plain" }, blur = false, ignore_alpha = true })
 
