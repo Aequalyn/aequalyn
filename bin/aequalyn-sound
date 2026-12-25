@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Sound: the equaliser, and taking background noise out of the microphone
+"""aequalyn-sound -- the equaliser and the microphone's noise removal, through PipeWire.
+
+  aequalyn-sound status        both of them, as JSON
+  aequalyn-sound set JSON      change some of it, at once: {"equalizer": {"on", "preset", "bands", "own"},
+                               "microphone": {"on", "strength"}}; only what is named changes
+  aequalyn-sound toggle PART   turn `equalizer` or `microphone` on or off
+  aequalyn-sound listen        record five seconds from the microphone and play them back
+  aequalyn-sound run PART      what the service starts: PipeWire's own filter with these settings
+
+Each is a filter WirePlumber puts between the apps and the speakers or microphone chosen on the
+Sound page ("smart" filters), so what is chosen and how loud it is stays as it was, headphones
+plugged in later are equalised too, and stopping it puts everything back. A user service runs each
+one that is on (aequalyn-sound@.service), the same in every session; nothing runs when it is off,
+and both sleep while nothing plays or records.
+
+The equaliser has ten bands, -12 to 12 dB. What the bands raise is taken off the whole, so loud
+music does not distort. The microphone uses RNNoise, from the noise-suppression-for-voice package.
+Settings: ~/.local/state/aequalyn/sound/settings.json.
+"""
+import fcntl, json, math, os, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME") or os.path.expanduser("~"))
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "aequalyn/sound"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+UNIT = "aequalyn-sound@{}.service"
+PARTS = ("equalizer", "microphone")
+FREQS = (31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+Q = 1.41                    # an octave wide each
+MOST = 12.0
+# how sure it must be that somebody speaks before it lets sound through, in percent
+STRENGTH = {"light": 0.0, "normal": 50.0, "strong": 85.0}
+NOISE = "librnnoise_ladspa.so"
+PACKAGE = "noise-suppression-for-voice"
+LADSPA = [p for p in os.environ.get("LADSPA_PATH", "").split(":") if p] or ["/usr/lib/ladspa", "/usr/lib64/ladspa", "/usr/local/lib/ladspa"]
+DEFAULTS = {"equalizer": {"on": False, "preset": "flat", "bands": [0.0] * 10, "own": [0.0] * 10},
+            "microphone": {"on": False, "strength": "normal"}}
+
+
+def fail(text):
+    print(json.dumps({"ok": False, "error": text}))
+    sys.exit(1)
+
+
+# ---- settings ----
+
+def bands(v, old):
+    """ten numbers within reach, or what was there"""
+    if not isinstance(v, list) or len(v) != len(FREQS):
+        return list(old)
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in v):
+        return list(old)
+    return [round(max(-MOST, min(MOST, float(x))), 1) + 0.0 for x in v]
+
+
+def merged(old, new):
+    """`old` with what `new` names; anything odd in it is left out"""
+    out = {k: dict(old[k]) for k in PARTS}
+    new = new if isinstance(new, dict) else {}
+    eq, mic = ({} if not isinstance(new.get(k), dict) else new[k] for k in PARTS)
+    if isinstance(eq.get("on"), bool):
+        out["equalizer"]["on"] = eq["on"]
+    if isinstance(eq.get("preset"), str) and eq["preset"].isalnum() and len(eq["preset"]) < 32:
+        out["equalizer"]["preset"] = eq["preset"]
+    for k in ("bands", "own"):
+        if k in eq:
+            out["equalizer"][k] = bands(eq[k], out["equalizer"][k])
+    if isinstance(mic.get("on"), bool):
+        out["microphone"]["on"] = mic["on"]
+    if isinstance(mic.get("strength"), str) and mic["strength"] in STRENGTH:
+        out["microphone"]["strength"] = mic["strength"]
+    return out
+
+
+def load():
+    try:
+        return merged(DEFAULTS, json.loads((STATE / "settings.json").read_text()))
+    except (OSError, ValueError):
+        return merged(DEFAULTS, {})
+
+
+def write(path, text):
+    """whole or not at all"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+# ---- the filters ----
+
+def response(gains, f, rate=48000):
+    """how many dB the bands together change frequency f (the biquads PipeWire uses)"""
+    total, w = 0.0, 2 * math.pi * f / rate
+    for f0, g in zip(FREQS, gains):
+        if not g:
+            continue
+        a, w0 = 10 ** (g / 40), 2 * math.pi * f0 / rate
+        al, c = math.sin(w0) / (2 * Q), -2 * math.cos(w0)
+        z = complex(math.cos(w), -math.sin(w))
+        top = (1 + al * a) + c * z + (1 - al * a) * z * z
+        low = (1 + al / a) + c * z + (1 - al / a) * z * z
+        total += 20 * math.log10(abs(top) / abs(low))
+    return total
+
+
+def room(gains):
+    """what the whole is turned down by, so that nothing raised gets louder than it can be"""
+    peak = max(response(gains, 20 * 1000 ** (i / 200)) for i in range(201))
+    return 10 ** (-max(0.0, peak) / 20)
+
+
+def controls(part, s):
+    if part == "equalizer":
+        g = s["equalizer"]["bands"]
+        return {"room:Mult": round(room(g), 5), **{f"b{i}:Gain": float(x) for i, x in enumerate(g)}}
+    return {"noise:VAD Threshold (%)": STRENGTH[s["microphone"]["strength"]]}
+
+
+def dump():
+    try:
+        r = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5)
+        return json.loads(r.stdout) if r.returncode == 0 else []
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+
+
+def positions(wait=5.0):
+    """the channels of the speakers in use, so surround sound stays surround"""
+    end = time.monotonic() + wait
+    while True:
+        objs, name = dump(), None
+        for o in objs:
+            for m in o.get("metadata") or []:
+                if m.get("key") == "default.audio.sink" and isinstance(m.get("value"), dict):
+                    name = m["value"].get("name")
+        for o in objs:
+            p = (o.get("info") or {}).get("props") or {}
+            if name and p.get("node.name") == name and p.get("media.class") == "Audio/Sink":
+                pos = p.get("audio.position")
+                pos = pos if isinstance(pos, list) else str(pos or "").strip("[] ").replace(",", " ").split()
+                pos = [str(x) for x in pos]
+                return pos if 2 <= len(pos) <= 8 and all(x.isalnum() and x not in ("MONO", "UNK") for x in pos) else ["FL", "FR"]
+        if time.monotonic() > end:
+            return ["FL", "FR"]
+        time.sleep(0.25)
+
+
+def config(part, s, pos=("FL", "FR")):
+    """a PipeWire configuration with this one filter in it"""
+    c = controls(part, s)
+    q = json.dumps
+    if part == "equalizer":
+        nodes = ['{ type = builtin name = room label = linear control = { "Mult" = %s "Add" = 0.0 } }' % c["room:Mult"]]
+        nodes += ['{ type = builtin name = b%d label = bq_peaking control = { "Freq" = %d.0 "Q" = %s "Gain" = %s } }' % (i, f, Q, c[f"b{i}:Gain"])
+                  for i, f in enumerate(FREQS)]
+        names = ["room"] + [f"b{i}" for i in range(len(FREQS))]
+        links = ['{ output = "%s:Out" input = "%s:In" }' % x for x in zip(names, names[1:])]
+        title = "Aequalyn equaliser"
+        shape = "audio.position = [ %s ]" % " ".join(pos)
+        outer = 'node.name = aequalyn.equalizer media.class = Audio/Sink'
+        inner = 'node.name = aequalyn.equalizer.out node.passive = true'
+        ends = ("capture.props", "playback.props")
+    else:
+        nodes = ['{ type = ladspa name = noise plugin = "%s" label = noise_suppressor_mono control = { "VAD Threshold (%%)" = %s "VAD Grace Period (ms)" = 200 } }'
+                 % (NOISE[:-3], c["noise:VAD Threshold (%)"])]
+        links = []
+        title = "Aequalyn microphone"
+        shape = "audio.rate = 48000 audio.position = [ MONO ]"        # RNNoise knows only 48 kHz
+        outer = 'node.name = aequalyn.microphone media.class = Audio/Source'
+        inner = 'node.name = aequalyn.microphone.in node.passive = true'
+        ends = ("playback.props", "capture.props")
+    smart = f"filter.smart = true filter.smart.name = aequalyn.{part} priority.session = 1 state.restore-props = false"
+    return f"""# made by aequalyn-sound
+context.spa-libs = {{ audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }}
+context.modules = [
+  {{ name = libpipewire-module-rt flags = [ ifexists nofail ] }}
+  {{ name = libpipewire-module-protocol-native }}
+  {{ name = libpipewire-module-client-node }}
+  {{ name = libpipewire-module-adapter }}
+  {{ name = libpipewire-module-filter-chain
+    args = {{
+      node.description = {q(title)} media.name = {q(title)} {shape}
+      filter.graph = {{
+        nodes = [ {" ".join(nodes)} ]
+        links = [ {" ".join(links)} ]
+      }}
+      {ends[0]} = {{ {outer} {smart} }}
+      {ends[1]} = {{ {inner} }}
+    }}
+  }}
+]
+"""
+
+
+def cleaner():
+    """RNNoise is on this computer"""
+    return any(Path(d, NOISE).exists() for d in LADSPA)
+
+
+def cmd_run(part):
+    if part == "microphone" and not cleaner():
+        print(f"aequalyn-sound: {PACKAGE} is not installed", file=sys.stderr)
+        sys.exit(0)             # not a crash: the service has nothing to try again
+    pos = positions() if part == "equalizer" else ["MONO"]
+    conf = RUNTIME / "aequalyn-sound" / f"{part}.conf"
+    write(conf, config(part, load(), pos))
+    os.environ.setdefault("LADSPA_PATH", ":".join(LADSPA))
+    os.execvp("pipewire", ["pipewire", "-c", str(conf)])
+
+
+# ---- the service ----
+
+def systemctl(*args):
+    try:
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(args, 1, "", str(e))
+
+
+def unit_text():
+    me = shutil.which("aequalyn-sound") or os.path.abspath(sys.argv[0])
+    return f"""# made by aequalyn-sound, which writes it again when it changes
+[Unit]
+Description=Aequalyn sound: %i
+After=pipewire.service wireplumber.service
+PartOf=pipewire.service
+
+[Service]
+ExecStart="{me}" run %i
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service
+"""
+
+
+def running(part):
+    return systemctl("is-active", "--quiet", UNIT.format(part)).returncode == 0
+
+
+def push(part, s):
+    """the new settings into the filter that runs, without a gap in the sound"""
+    params = " ".join(f"{json.dumps(k)} {float(v)}" for k, v in controls(part, s).items())
+    try:
+        r = subprocess.run(["pw-cli", "set-param", f"aequalyn.{part}", "Props", "{ params = [ %s ] }" % params],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and "Error" not in r.stdout + r.stderr
+
+
+def apply(part, s, was):
+    """on: running with these settings; off: not running, and not at the next login"""
+    unit = UNIT.format(part)
+    if not s[part]["on"]:
+        if was[part]["on"] or running(part):
+            systemctl("disable", "--now", unit)
+        return None
+    path = CONFIG / "systemd/user/aequalyn-sound@.service"
+    text = unit_text()
+    if not path.exists() or path.read_text() != text:
+        write(path, text)
+        systemctl("daemon-reload")
+    if was[part]["on"] and running(part):
+        if controls(part, s) == controls(part, was) or push(part, s):
+            return None
+        r = systemctl("restart", unit)
+    else:
+        r = systemctl("enable", "--now", unit)
+    if r.returncode != 0:
+        return (r.stderr.strip().splitlines() or ["its service did not start"])[-1][:300]
+    return None
+
+
+def state(s):
+    return {"ok": True, **s, "cleaner": cleaner(), "package": PACKAGE}
+
+
+def cmd_set(new):
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        was = load()
+        s = merged(was, new() if callable(new) else new)
+        if s["microphone"]["on"] and not cleaner():
+            fail(f"{PACKAGE} is not installed")
+        if s != was or not (STATE / "settings.json").exists():
+            write(STATE / "settings.json", json.dumps(s, indent=2) + "\n")
+        for part in PARTS:
+            trouble = apply(part, s, was)
+            if trouble:
+                s[part]["on"] = False
+                write(STATE / "settings.json", json.dumps(s, indent=2) + "\n")
+                systemctl("disable", "--now", UNIT.format(part))
+                fail(trouble)
+    print(json.dumps(state(s)))
+
+
+def cmd_listen():
+    fd, path = tempfile.mkstemp(prefix="aequalyn-listen-", suffix=".wav", dir=RUNTIME)
+    os.close(fd)
+    try:
+        print("recording", flush=True)
+        r = subprocess.run(["timeout", "-s", "INT", "5", "pw-record", "--channels", "1", path], capture_output=True, text=True)
+        if os.path.getsize(path) < 10000:
+            fail((r.stderr.strip().splitlines() or ["the microphone gave no sound"])[-1][:300])
+        print("playing", flush=True)
+        subprocess.run(["timeout", "10", "pw-play", path], capture_output=True)
+        print(json.dumps({"ok": True}))
+    finally:
+        os.unlink(path)
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else ""
+    if cmd in ("", "-h", "--help", "help"):
+        print(__doc__)
+    elif cmd == "status":
+        print(json.dumps(state(load())))
+    elif cmd == "set" and len(args) == 2:
+        try:
+            new = json.loads(args[1])
+        except ValueError:
+            fail("that is not JSON")
+        cmd_set(new)
+    elif cmd == "toggle" and len(args) == 2 and args[1] in PARTS:
+        cmd_set(lambda: {args[1]: {"on": not load()[args[1]]["on"]}})
+    elif cmd == "run" and len(args) == 2 and args[1] in PARTS:
+        cmd_run(args[1])
+    elif cmd == "listen":
+        cmd_listen()
+    else:
+        fail("unknown command; see aequalyn-sound --help")
+
+
+if __name__ == "__main__":
+    main()
