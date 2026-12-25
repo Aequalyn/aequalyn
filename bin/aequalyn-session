@@ -29,7 +29,7 @@ done
 
 main() {
     set -u
-    local run marker state here launcher runner rc vm
+    local run marker state here launcher runner rc vm border live
     runner=${AEQUALYN_RUNNER:-}
     while [[ ${1:-} == --runner && $# -ge 2 ]]; do runner=$2; shift 2; done
     [[ $runner == niri || $runner == hyprland || $runner == labwc || $runner == gaming ]] || runner=hyprland
@@ -104,7 +104,12 @@ main() {
             else niri --session "$@" & fi
         elif [[ $runner == labwc ]]; then
             border=$("$here/aequalyn-window-border" preload 2>/dev/null) || border=""
-            if [[ -n $border ]]; then LD_PRELOAD=$border labwc "$@" &
+            # Arch's labwc has a right of its own, and nothing is loaded into such a program:
+            # the borders then get a copy of it, without the right
+            live=""
+            [[ -z $border ]] || live=$("$here/aequalyn-window-border" labwc 2>/dev/null) || live=""
+            [[ -n $live ]] || border=""
+            if [[ -n $border ]]; then LD_PRELOAD=$border "$live" "$@" &
             else labwc "$@" & fi
         else
             # Hyprland itself, not start-hyprland: that watchdog aborts

@@ -9,6 +9,7 @@
   aequalyn-window-border ready     "yes", or "login": this session began without what it takes,
                                     or "other": there is nothing for this labwc
   aequalyn-window-border preload   for aequalyn-session: the file to load into labwc, if any
+  aequalyn-window-border labwc     for aequalyn-session: the labwc to start with that file in it
   aequalyn-window-border wanted    for aequalyn-session: are live borders chosen (exit status)
   aequalyn-window-border crashed   for aequalyn-session: labwc crashed with it, so leave it out
 
@@ -23,6 +24,7 @@ if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
     print(__doc__)
     sys.exit(0 if len(sys.argv) > 1 else 2)
 
+import filecmp
 import hashlib
 import json
 import os
@@ -286,6 +288,42 @@ def preload():
     return 0
 
 
+def privileged(path):
+    """has the file rights of its own? The system loads nothing into a program that has"""
+    try:
+        if os.stat(path).st_mode & 0o6000:
+            return True
+        os.getxattr(path, "security.capability")
+        return True
+    except OSError:
+        return False
+
+
+def labwc():
+    """the labwc to start: the installed one, or, as Arch gives that cap_sys_nice (a place ahead
+    of the other programs when the computer is busy), a copy, which has no such right. The copy
+    is made again when labwc was updated."""
+    real = shutil.which("labwc")
+    if not real:
+        return 1
+    if privileged(real):
+        copy = HOME / ".local/lib/aequalyn/labwc/labwc"      # the same name: others look for it
+        try:
+            if not (copy.is_file() and filecmp.cmp(real, copy, shallow=False)):
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                new = copy.with_name("labwc.new")
+                shutil.copyfile(real, new)
+                os.chmod(new, 0o755)
+                os.replace(new, copy)
+        except OSError:
+            return 1
+        if privileged(copy) or not os.access(copy, os.X_OK):
+            return 1
+        real = copy
+    print(real)
+    return 0
+
+
 def stamp(lib):
     return "%s %s\n" % (hashlib.sha256(lib.read_bytes()).hexdigest(), lib.name)
 
@@ -326,6 +364,8 @@ def main():
         return 0
     if what == "preload":
         return preload()
+    if what == "labwc":
+        return labwc()
     if what == "wanted":
         return 0 if wanted() else 1
     if what == "crashed":

@@ -143,6 +143,13 @@ with tempfile.TemporaryDirectory() as tmp:
     conf.write_text('{"windowBorder": "flow"}')
     lib = ask("preload").stdout.strip()
     ok(ask("wanted").returncode == 0 and lib.endswith("aequalyn-labwc-border-0.20.so") and os.path.exists(lib), "labwc: its library")
+    copy = home / ".local/lib/aequalyn/labwc/labwc"
+    ok(ask("labwc").stdout.strip() == str(tools / "labwc") and not copy.exists(), "labwc: itself, when it has no rights of its own")
+    (tools / "labwc").chmod(0o4755)
+    ok(ask("labwc").stdout.strip() == str(copy) and copy.stat().st_mode & 0o7777 == 0o755, "labwc: a copy without them, when it has")
+    (tools / "labwc").write_text("newer")
+    (tools / "labwc").chmod(0o4755)
+    ok(ask("labwc").returncode == 0 and copy.read_text() == "newer", "labwc: the copy follows an update")
     ask("crashed")
     ok(ask("preload").stdout == "", "labwc: not again after it crashed with it")
     (tools / "ldd").write_text("#!/bin/sh\necho 'libwlroots-0.99.so => x (0x1)'\n")
