@@ -35,11 +35,14 @@ hl.env("AEQUALYN_GAMING", "1")   -- the shell shows the console, not the desktop
 -- a console, not a desktop: no gaps or borders around a game. Tearing and adaptive sync stay
 -- as Hyprland has them by default (off): forced on, some graphics drivers take the whole
 -- session down the moment a game's window comes up.
+local ok_border, border = pcall(hl.get_config, "general.border_size")
+_G.aequalyn_gaming = { border = ok_border and border or 0 }   -- for an app's window, when it is live
 pcall(hl.config, {
     general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
     decoration = { rounding = 0 },
     misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
 })
+load(HOME .. "/.config/hypr/aequalyn/borders.lua", true)   -- live window borders, on apps only
 -- the pointer is for the mouse: it hides while the controller or the keyboard is used
 -- (the controller types through a keyboard), and comes back when the mouse moves
 pcall(hl.config, { cursor = { inactive_timeout = 3, hide_on_key_press = true } })
@@ -78,6 +81,7 @@ pcall(hl.window_rule, {
     match = { class = "^aequalyn-console-terminal$" },
     float = true,
     suppress_event = "maximize fullscreen",   -- a lone window is maximized otherwise
+    border_size = 0,
     size = "monitor_w*0.5 monitor_h*0.65",
     move = "monitor_w*0.46 monitor_h*0.17",
 })
