@@ -93,11 +93,19 @@ main() {
     unset _restore _inst
     while :; do
         rm -f "$marker"
+        border=""
         if [[ $runner == niri ]]; then
+            # live window borders have niri read its config many times a second: not a line in
+            # the log for each (aequalyn-session-start takes it away from the apps again)
+            if [[ -z ${RUST_LOG:-} ]] && "$here/aequalyn-window-border" wanted 2>/dev/null; then
+                export RUST_LOG=niri=info,niri_config=error
+            fi
             if command -v niri-session >/dev/null 2>&1; then niri-session "$@" &
             else niri --session "$@" & fi
         elif [[ $runner == labwc ]]; then
-            labwc "$@" &
+            border=$("$here/aequalyn-window-border" preload 2>/dev/null) || border=""
+            if [[ -n $border ]]; then LD_PRELOAD=$border labwc "$@" &
+            else labwc "$@" & fi
         else
             # Hyprland itself, not start-hyprland: that watchdog aborts
             # ("Resource deadlock avoided") when SIGTERM reaches it at log
@@ -112,6 +120,10 @@ main() {
         printf '%s %s %s\n' "$$" "$launcher" "${XDG_SESSION_ID:-}" > "$state"
         rc=0
         wait "$launcher" || rc=$?
+        # labwc crashed with the live borders in it: without them from now on
+        if [[ -n $border ]] && ((rc == 132 || rc == 134 || rc == 135 || rc == 136 || rc == 139)); then
+            "$here/aequalyn-window-border" crashed 2>/dev/null || true
+        fi
         # how it ended, for whoever lands back on the greeter wondering why: a crash leaves
         # Hyprland's report in ~/.cache/hyprland
         mkdir -p "$HOME/.local/state/aequalyn" 2>/dev/null

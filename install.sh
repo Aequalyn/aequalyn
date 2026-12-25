@@ -425,13 +425,19 @@ if [[ "$SKIP_HYPR" -eq 1 && -f "$TARGET/.config/hypr/hyprland.lua" ]]; then
     done
 fi
 if [[ "$SKIP_HYPR" -eq 1 && -d "$TARGET/.config/hypr/aequalyn" ]]; then
-    for f in geometry.lua layouts.lua floating.lua keys.lua tiles.lua scale.lua; do
+    for f in geometry.lua layouts.lua floating.lua keys.lua tiles.lua scale.lua borders.lua; do
         [[ -f "$ROOT/config/hypr/aequalyn/$f" ]] && cp "$ROOT/config/hypr/aequalyn/$f" "$TARGET/.config/hypr/aequalyn/$f"
     done
     # Backfill the scale module (apps the right size on a screen below 1) for installs before it.
     if [[ -f "$TARGET/.config/hypr/hyprland.lua" ]] && ! grep -q 'aequalyn/scale.lua' "$TARGET/.config/hypr/hyprland.lua" \
         && grep -q '^include("aequalyn/look.lua")' "$TARGET/.config/hypr/hyprland.lua"; then
         sed -i 's|^include("aequalyn/look.lua")$|include("aequalyn/look.lua")\ninclude("aequalyn/scale.lua")            -- apps the right size at any screen scale|' \
+            "$TARGET/.config/hypr/hyprland.lua"
+    fi
+    # Backfill live window borders the same way.
+    if [[ -f "$TARGET/.config/hypr/hyprland.lua" ]] && ! grep -q 'aequalyn/borders.lua' "$TARGET/.config/hypr/hyprland.lua" \
+        && grep -q '^include("aequalyn/colors.lua")' "$TARGET/.config/hypr/hyprland.lua"; then
+        sed -i 's|^include("aequalyn/colors.lua")\(.*\)$|include("aequalyn/colors.lua")\1\ninclude("aequalyn/borders.lua")          -- live window borders|' \
             "$TARGET/.config/hypr/hyprland.lua"
     fi
     # Backfill the generated webapps.lua include for installs that predate Web apps.
@@ -492,6 +498,16 @@ for _f in "$ROOT"/variants/*/bin/*; do
 done
 chmod 755 "$TARGET/.local/bin/"* 2>/dev/null || true
 info "bin -> $TARGET/.local/bin"
+# what paints labwc's live window borders (aequalyn-window-border), one for each wlroots series
+for _f in "$ROOT"/variants/labwc/lib/*.so; do
+    [[ -f "$_f" ]] || continue
+    _n="$TARGET/.local/lib/aequalyn/$(basename "$_f")"
+    cmp -s "$_f" "$_n" && continue
+    mkdir -p "$TARGET/.local/lib/aequalyn"
+    cp "$_f" "$_n.new"
+    chmod 755 "$_n.new"
+    mv -f "$_n.new" "$_n"
+done
 
 # The terminals' cursor, as this version writes it: open windows follow (nothing while it is off)
 if [[ $SKEL -eq 0 && "$TARGET" == "$HOME" && $EUID -ne 0 ]]; then

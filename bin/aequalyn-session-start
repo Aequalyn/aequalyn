@@ -36,6 +36,12 @@ RUNNER=hyprland
 if command -v aequalyn-compositor >/dev/null 2>&1; then RUNNER=$(aequalyn-compositor); fi
 export AEQUALYN_COMPOSITOR="$RUNNER"
 
+# aequalyn-session quiets niri's log for the live window borders: that is niri's, not the apps'
+if [[ $RUNNER == niri && ${RUST_LOG:-} == niri=info,niri_config=error ]]; then
+    unset RUST_LOG
+    systemctl --user unset-environment RUST_LOG 2>/dev/null || true
+fi
+
 # Kill GUI apps left from a previous compositor session. They keep the old
 # WAYLAND_DISPLAY / compositor socket / session id in their environment and
 # can no longer show, but linger in the background (and hold resources) when
@@ -294,6 +300,11 @@ if [[ $RUNNER == niri ]]; then
         || printf '// Written by aequalyn-niri-layer-rules from the Layer rules page.\n' > "$NIRI_GEN/layer-rules.kdl"
     [[ -f $NIRI_GEN/input.kdl ]] \
         || printf '// Written by aequalyn-niri-apply from the Input settings.\ninput {\n    touchpad {\n        tap\n        natural-scroll\n        click-method "button-areas"\n    }\n}\n' > "$NIRI_GEN/input.kdl"
+    # the live window border's: a link into memory while it moves, and that is gone after a restart
+    if [[ ! -e $NIRI_GEN/live.kdl ]]; then
+        rm -f "$NIRI_GEN/live.kdl"
+        printf '// Written by aequalyn-window-border while the border moves.\n' > "$NIRI_GEN/live.kdl"
+    fi
     # niri integrates X11 apps through xwayland-satellite; start it before the
     # shell launches X11 clients so they get a DISPLAY.
     if command -v systemctl >/dev/null 2>&1 && command -v xwayland-satellite >/dev/null 2>&1; then
