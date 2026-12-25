@@ -1,0 +1,23 @@
+name: Report a problem
+description: Something in Aequalyn does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you write here. On your computer, **Control Center → System → Report a problem** gathers
+        what helps to find it, without personal details. If the desktop does not start, run `aequalyn-report save`
+        in a text console (Ctrl + Alt + F3) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A picture or a recording helps.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      description: The desktop copied it when it opened this page, so paste it here (Ctrl + V). Read it first, and take out what you want to keep to yourself.
+      render: text

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask on Discord
+    url: https://discord.gg/VwfceB5JbZ
+    about: Questions, ideas and help from others.
+  - name: Something in the Market
+    url: https://github.com/Aequalyn/aequalyn-market/issues/new/choose
+    about: Publish or update a plugin, a theme, a cursor, a look, wallpapers or an app.
