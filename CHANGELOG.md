@@ -2,9 +2,28 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.31.0  ·  2026-12-25
+
+9 commits, 2026-12-25.
+
+### Features (6)
+
+- 2026-12-25  shell: feat(i18n): add the texts for reporting a problem in every language
+- 2026-12-25  shell: feat(control-center): add a text box with several lines
+- 2026-12-25  shell: feat(control-center): add a Report a problem page in every session
+- 2026-12-25  shell: feat(watchdog): say where to report a shell that keeps failing
+- 2026-12-25  core: feat(issues): add a form for reporting a problem
+- 2026-12-25  core: feat(report): gather what helps to find a problem without personal details, to read and send yourself
+
+### Small changes (3)
+
+- 2026-12-25  site: docs(report): explain problem reports in every language
+- 2026-12-25  shell: docs(control-center): describe the Report a problem page
+- 2026-12-25  core: docs(report): describe problem reports in the readme and the script list
+
 ## 0.1.30.0  ·  2026-12-25
 
-41 commits, 2026-12-25.
+42 commits, 2026-12-25.
 
 ### Features (17)
 
@@ -33,8 +52,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  site: fix(i18n): shorten the Polish menu so the bar fits at every width
 - 2026-12-25  shell: perf(i18n): keep only the language in use in memory
 
-### Small changes (20)
+### Small changes (21)
 
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.30.0
 - 2026-12-25  site: docs(i18n): translate the last architecture and shell paragraphs into every language
 - 2026-12-25  site: docs(i18n): translate the rest of the plugin and look publishing pages into every language
 - 2026-12-25  site: docs(i18n): translate the rest of the security page into every language
