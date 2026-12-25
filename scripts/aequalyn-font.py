@@ -3,8 +3,8 @@
 
   scripts/aequalyn-font.py <original.ttf> <output dir>
 
-The original's letters are copied point for point. Capitals, digits, punctuation and
-accents are drawn here in the same way: an 80 unit stroke, plain circles and straight
+The original's letters are copied point for point. Capitals, digits, punctuation,
+accents and the letters other languages need (ß ł ø œ ą ę) are drawn here in the same way: an 80 unit stroke, plain circles and straight
 stems. Aequalyn Mono holds the same glyphs, centred in one fixed width, for terminals.
 Needs fonttools and skia-pathops.
 """
@@ -20,7 +20,7 @@ from fontTools.ttLib import TTFont
 
 W, H, X, SB = 80, 639, 424, 42          # stroke, capital height, x height, side bearing
 A, Z = W / 2, H - W / 2                 # the centre lines of the bottom and top strokes
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 class G:
@@ -112,6 +112,36 @@ def capitals():
     g["Y"] = G().line((22, 705), (265, 300), (508, 705)).line((265, 0), (265, 310)).clip()
     g["Z"] = G().line((60, Z), (470, Z)).line((440, 680), (84, -41)).clip().line((56, A), (470, A)).clip(x0=SB, x1=480)
     g["Æ"] = G().line((10, -60), (330, 690)).line((150, 190), (400, 190)).line((720, Z), (330, Z)).line((400, H), (400, 0)).line((400, A), (720, A)).line((400, M), (680, M)).clip()
+    g["Ł"] = capitals_l().line((-30, 235), (240, 405), w=70)
+    g["Ø"] = G().oval(*O).line((110, -28), (554, 667), w=64)
+    g["Œ"] = G().arc(310, H / 2, 228, 279.5, 90, 270).line((300, Z), (740, Z)).line((300, A), (740, A)).line((420, 0), (420, H)).line((420, M), (700, M))
+    g["ẞ"] = G().path(("L", (S, 0)), ("L", (S, 449)), ("A", 232, 449, 150, 150, 180, 90), ("L", (430, Z)), ("L", (265, 372)), join="round").path(
+        ("L", (225, 372)), ("L", (262, 372)), ("A", 262, 206, 166, 166, 90, -122))
+    return g
+
+
+def capitals_l(): return G().line((82, H), (82, A), (410, A))
+
+
+def letters():
+    """The lowercase the original has not: German, Polish, Danish and Norwegian, French."""
+    g, c = {}, X / 2
+    g["ß"] = G().path(("L", (82, 0)), ("L", (82, 476)), ("A", 212, 476, 130, 123, 180, -90), ("L", (190, 353))).path(
+        ("L", (190, 353)), ("L", (225, 353)), ("A", 225, 196.5, 156.5, 156.5, 90, -112))
+    g["ł"] = G().line((110, 0), (110, H)).line((0, 245), (220, 395), w=70)
+    g["ø"] = G().oval(254, c, 172, 172).line((78, -26), (430, 450), w=64)
+    return g
+
+
+def narrow():
+    """Aequalyn Mono's own drawings of the letters that are two in one."""
+    g, c = {}, X / 2
+    e = lambda q: q.path(("L", (320, c)), ("L", (600, c)), ("A", 460, c, 140, 172, 0, 318), w=72)
+    g["æ"] = e(G().oval(180, c, 140, 172, w=72).line((320, 0), (320, X), w=72))
+    g["œ"] = e(G().oval(180, c, 140, 172, w=72))
+    g["Æ"] = G().line((10, -60), (292, 690), w=72).line((130, 190), (330, 190), w=72).line((620, Z), (262, Z)).line((330, H), (330, 0), w=72).line((330, A), (620, A)).line((330, 330), (590, 330)).clip()
+    g["Œ"] = G().arc(250, H / 2, 190, 279.5, 90, 270, w=76).line((245, Z), (630, Z)).line((245, A), (630, A)).line((335, 0), (335, H), w=72).line((335, 330), (600, 330))
+    g["—"] = G().line((0, 212), (660, 212))
     return g
 
 
@@ -168,6 +198,12 @@ def signs():
     g["±"] = G().line((60, 380), (440, 380)).line((250, 200), (250, 560)).line((60, 90), (440, 90))
     g["€"] = G().arc(332, H / 2, 230, 279.5, 46, 314).line((30, 390), (400, 390), w=64).line((30, 250), (400, 250), w=64)
     g["£"] = G().path(("A", 270, 460, 139, 139, 25, 180), ("L", (131, A))).line((50, A), (440, A)).line((50, 300), (330, 300))
+    left = lambda q, x: q.line((x + 150, 372), (x, 212), (x + 150, 52), w=70)
+    right = lambda q, x: q.line((x, 372), (x + 150, 212), (x, 52), w=70)
+    g["‹"] = left(G(), 80); g["›"] = right(G(), 80)
+    g["«"] = left(left(G(), 80), 250); g["»"] = right(right(G(), 80), 250)
+    g["ª"] = G().oval(150, 500, 84, 84, w=60).line((234, 386), (234, 614), w=60).line((50, 320), (264, 320), w=60)
+    g["º"] = G().oval(150, 500, 92, 92, w=60).line((50, 320), (250, 320), w=60)
     g["←"] = G().line((90, 320), (600, 320)).line((300, 530), (100, 320), (300, 110))
     g["→"] = G().line((60, 320), (570, 320)).line((360, 530), (560, 320), (360, 110))
     return g
@@ -183,6 +219,7 @@ def marks():
         "̇": G().dot(0, 60, 45), "̊": G().oval(0, 85, 66, 66, w=54),
         "̃": G().path(("A", -62, 45, 62, 50, 180, 35), ("A", 62, 85, 62, 50, 215, 360), w=k, join="round"),
         "̄": G().line((-120, 60), (120, 60), w=k),
+        "̨": G().arc(22, -78, 62, 78, 90, 292, w=58),
         "̦": G().line((20, -70), (-25, -190), w=k), "̧": G().line((10, -20), (-35, -170), w=k),
     }
 
@@ -214,12 +251,15 @@ def main(src, out):
         width[name(ch)] = adv or round(bp[2] - bp[0]) + 2 * SB; cmap[ord(ch)] = name(ch)
 
     for ch, g in capitals().items(): put(ch, g)
+    for ch, g in letters().items(): put(ch, g)
     for ch, g in digits().items(): put(ch, g, 508)
     # a terminal needs I, l and 1, and O and 0, told apart
     bars = G().line((S0, Z), (S0 + 300, Z)).line((S0, A), (S0 + 300, A)).line((S0 + 150, 0), (S0 + 150, H))
     zero = G().oval(254, H / 2, 172, 279.5).line((190, 215), (318, 424), w=70)
     only_mono = {}
     for ch, g in (("I", bars), ("0", zero)):
+        g.p.simplify(fix_winding=True); only_mono[name(ch)] = tt(lambda p: g.p.draw(p))
+    for ch, g in narrow().items():
         g.p.simplify(fix_winding=True); only_mono[name(ch)] = tt(lambda p: g.p.draw(p))
     for ch, g in signs().items():
         if g is not None: put(ch, g)
@@ -248,6 +288,21 @@ def main(src, out):
         for i in range(n): _draw(glyphs[u("’")], pen, i * 140, 0)
         glyphs[u(ch)] = pen.glyph(); cmap[ord(ch)] = u(ch); width[u(ch)] = width[u("’")] + (n - 1) * 140
 
+    for ch, n in (("‚", 1), ("„", 2)):      # the same quotes, standing on the line
+        pen = TTGlyphPen(None)
+        for i in range(n): _draw(glyphs[u("’")], pen, i * 140, -530)
+        glyphs[u(ch)] = pen.glyph(); cmap[ord(ch)] = u(ch); width[u(ch)] = width[u("’")] + (n - 1) * 140
+    # œ as the original draws æ: o and e sharing a stroke
+    oe = pathops.Path()
+    for ch, dx in (("o", 0), ("e", 344)):
+        q = pathops.Path(); gs[cm[ord(ch)]].draw(TransformPen(q.getPen(glyphSet=gs), (1, 0, 0, 1, dx, 0))); oe = pathops.op(oe, q, pathops.PathOp.UNION)
+    g = G(); g.p = oe; put("œ", g)
+    # Spanish opens a question and an exclamation with the sign turned round, hanging below
+    for ch, of in (("¿", "?"), ("¡", "!")):
+        gl = glyphs[u(of)]; x0, y0, x1, y1 = bounds(gl); q = pathops.Path()
+        _draw(gl, TransformPen(q.getPen(), (-1, 0, 0, -1, x0 + x1, X)), 0, 0)
+        g = G(); g.p = q; put(ch, g)
+
     # i and j without their dot, for the accents
     for ch, base in (("ı", "i"), ("ȷ", "j")):
         gl = glyphs[u(base)]; pen = TTGlyphPen(None); st = 0
@@ -267,11 +322,13 @@ def main(src, out):
         gl = glyphs[u(base)]; x0, y0, x1, y1 = bounds(gl)
         # tall letters keep their accent at their own top; capitals sit a little closer
         dy = 0 if d[1] >= "̠" else y1 + (45 if d[0].isupper() else 70)
-        pen = TTGlyphPen(None); _draw(gl, pen, 0, 0); _draw(mk[d[1]], pen, (x0 + x1) / 2, dy)
+        # the Polish tail hangs from the right of the letter, not from its middle
+        ax = {"a": x1 - 40, "e": x1 - 130, "A": x1 - 60, "E": x1 - 70, "i": x1 - 60, "I": x1 - 40, "u": x1 - 40, "U": (x0 + x1) / 2}.get(d[0], (x0 + x1) / 2) if d[1] == "̨" else (x0 + x1) / 2
+        pen = TTGlyphPen(None); _draw(gl, pen, 0, 0); _draw(mk[d[1]], pen, ax, dy)
         glyphs[name(chr(code))] = pen.glyph(); cmap[code] = name(chr(code)); width[name(chr(code))] = width[u(base)]
     width[".notdef"] = 508
     nd = G().line((82, A), (82, Z), (426, Z), (426, A), closed=True); nd.p.simplify(fix_winding=True); glyphs[".notdef"] = tt(lambda p: nd.p.draw(p))
-    cmap[0xA0] = u(" ")
+    cmap[0xA0] = cmap[0x202F] = u(" "); cmap[0x2011] = u("-")
 
     def build(family, file, mono):
         gl, hm = {}, {}
@@ -280,6 +337,7 @@ def main(src, out):
             g, w = glyphs[n], width[n]
             if mono: g = only_mono.get(n, g)
             if mono:
+                if n in only_mono: g.recalcBounds({})
                 if g.numberOfContours:
                     x0, y0, x1, y1 = bounds(g)
                     if x1 - x0 > CELL: continue              # too wide for a cell: another font's
@@ -298,7 +356,7 @@ def main(src, out):
                     fsType=old["OS/2"].fsType, usWeightClass=400, fsSelection=0x40 | 0x80, version=4,
                     xAvgCharWidth=CELL if mono else 450, panose=_panose(mono))
         fb.setupPost(isFixedPitch=1 if mono else 0, underlinePosition=-120, underlineThickness=60)
-        fb.font["head"].fontRevision = 0.2
+        fb.font["head"].fontRevision = 0.3
         fb.save(Path(out) / file); print(file, len(gl), "glyphs")
 
     build("Aequalyn", "Aequalyn-Regular.ttf", False)
