@@ -4,6 +4,8 @@
     aequalyn-startup run          at login (from aequalyn-session-start): once per session
     aequalyn-startup now          the same, whenever it is asked for (the page's "Open them now")
     aequalyn-startup plan         what would open and where, as JSON; nothing is started
+    aequalyn-startup others       what else starts at login and was not chosen here, as JSON
+    aequalyn-startup other <key> on|off    let one of those start by itself, or not
 
 The apps are chosen in Control Center > System > Start-up and kept in settings.json:
 
@@ -23,6 +25,13 @@ How a window gets to its place:
   niri      the same, to the workspace that carries the number (made when it is missing)
   labwc     has no way to move another app's window, so window rules are added to rc.xml
             while the apps open, and taken out again after
+
+What else starts at login ("others"):
+  service    a systemd user service wanted by the login (Docker Desktop has one)
+  autostart  an entry in ~/.config/autostart or /etc/xdg/autostart
+  config     a line in the user's own file of this session; shown, never changed
+Off never removes anything: a service is disabled, or masked when the system wants it, and an
+entry gets Hidden=true in ~/.config/autostart.
 """
 import json, os, re, shlex, shutil, socket, subprocess, sys, time
 
@@ -525,6 +534,331 @@ def open_and_move(session, wanted):
         say("%s showed no window" % e["app"])
 
 
+# ---- what else starts at login ----------------------------------------------------
+
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "aequalyn", "startup-others.json")
+# parts of the desktop itself: not apps, and turning one off breaks something
+PLUMBING = re.compile(r"^(aequalyn|pipewire|wireplumber|pulseaudio|xdg-|dbus|systemd-|hypr|niri|gnome-keyring|gcr-|p11-kit|"
+                      r"polkit|at-spi|gpg-agent|dirmngr|keyboxd|ssh-agent|wayland-|xwayland|graphical-session|dconf|gvfs|"
+                      r"mpris-proxy|obex|filter-chain|plasma-|kwallet|pam_|geoclue|user-dirs)", re.I)
+
+
+def ini(path, section):
+    """the first value of each key of a section; {} when there is no such file"""
+    keys, on = {}, False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    on = line == "[%s]" % section
+                elif on and "=" in line and line[0] not in "#;":
+                    k, v = line.split("=", 1)
+                    if v.strip():
+                        keys.setdefault(k.strip(), v.strip())
+    except OSError:
+        pass
+    return keys
+
+
+def program(line):
+    """the program a command line runs, without what only starts it"""
+    try:
+        cmd = shlex.split(line.lstrip("-@:+!"))
+    except ValueError:
+        return ""
+    while cmd and (os.path.basename(cmd[0]) == "env" or re.match(r"[A-Za-z_]\w*=", cmd[0])):
+        cmd.pop(0)
+    return "" if not cmd or re.sub(r"[\d.]+$", "", os.path.basename(cmd[0])) in STARTERS else cmd[0]
+
+
+def visible_apps():
+    """the apps of the launcher: [{id, name, icon, program}]"""
+    out, seen = [], set()
+    for d in app_dirs():
+        for at, _, files in os.walk(d):
+            for f in sorted(files):
+                if not f.endswith(".desktop"):
+                    continue
+                app = os.path.relpath(os.path.join(at, f), d).replace("/", "-")[:-8]
+                if app in seen:
+                    continue
+                seen.add(app)
+                k = ini(os.path.join(at, f), "Desktop Entry")
+                if k.get("Exec") and "true" not in (k.get("Hidden", "").lower(), k.get("NoDisplay", "").lower()):
+                    out.append({"id": app, "name": k.get("Name", app), "icon": k.get("Icon", ""), "program": program(k["Exec"])})
+    return out
+
+
+def home_of(path):
+    """the folder an app has to itself: /opt/docker-desktop for what is anywhere in it"""
+    m = re.match(r"^(/opt/[^/]+|/usr/lib/[^/]+|/usr/share/[^/]+)/", path)
+    return m[1] if m and not re.search(r"/(systemd|electron\d*)$", m[1]) else ""       # those are shared
+
+
+def app_of(name, command, apps):
+    """the app a service or an entry belongs to: by its name, its program, or its own folder"""
+    flat = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())
+    for a in apps:
+        if flat(name) in (flat(a["id"]), flat(a["id"].split(".")[-1])):
+            return a
+    exe = program(command)
+    if exe:
+        for a in apps:
+            if a["program"] and os.path.basename(a["program"]) == os.path.basename(exe):
+                return a
+        for a in apps:
+            if home_of(exe) and home_of(a["program"]) == home_of(exe):
+                return a
+    return None
+
+
+def unit_dirs():
+    return [os.path.join(CONF, "systemd/user"), "/etc/systemd/user",
+            os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "systemd/user"),
+            "/usr/local/lib/systemd/user", "/usr/lib/systemd/user"]
+
+
+def systemctl(*args):
+    try:
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def active(units):
+    """which of these run now, or have been reached"""
+    units = sorted(units)
+    r = systemctl("is-active", *units) if units else None
+    return {u for u, a in zip(units, (r.stdout if r else "").split("\n")) if a.strip() in ("active", "activating")}
+
+
+def turned_off():
+    """what the page turned off, so that it is still there to turn on again"""
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            d = json.load(f)
+        return {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def services(apps):
+    """{unit: {mine, targets, on}}: services a target of the login wants"""
+    found = {}
+    for d in unit_dirs():
+        try:
+            groups = [g for g in os.listdir(d) if g.endswith((".target.wants", ".target.requires"))]
+        except OSError:
+            continue
+        for g in groups:
+            for u in os.listdir(os.path.join(d, g)):
+                if u.endswith(".service"):
+                    e = found.setdefault(u, {"mine": True, "targets": set()})
+                    e["targets"].add(g.rsplit(".", 1)[0])
+                    e["mine"] = e["mine"] and d == unit_dirs()[0]
+    for key, was in turned_off().items():
+        if key.startswith("service:"):
+            found.setdefault(key[8:], {"mine": was.get("mine") is True, "targets": set(was.get("targets") or []), "off": True})
+    return found
+
+
+def unit_file(unit):
+    """(its file, is it masked)"""
+    base = re.sub(r"@[^.]*\.", "@.", unit)
+    masked, path = False, ""
+    for d in unit_dirs():
+        for n in dict.fromkeys((unit, base)):
+            p = os.path.join(d, n)
+            if os.path.realpath(p) == "/dev/null":
+                masked = True
+            elif os.path.isfile(p) and not path:
+                path = p
+    return path, masked
+
+
+def other_services(apps):
+    found, out = services(apps), []
+    up = active({t for e in found.values() for t in e["targets"]} | set(found))
+    for unit, e in found.items():
+        path, masked = unit_file(unit)
+        if not path or PLUMBING.match(unit):
+            continue
+        cmd = ini(path, "Service").get("ExecStart", "")
+        app = app_of(re.sub(r"(@.*)?\.service$", "", unit), cmd, apps)
+        # the system's own helpers are left out; what the user turned on is not
+        if not app and not e["mine"]:
+            continue
+        on = not masked and not e.get("off")
+        out.append({"key": "service:" + unit, "kind": "service", "app": app["id"] if app else "",
+                    "name": app["name"] if app else ini(path, "Unit").get("Description", unit), "icon": app["icon"] if app else "",
+                    "from": unit, "on": on, "here": unit in up or bool(e["targets"] & up) or not e["targets"], "fixed": False})
+    return out
+
+
+def autostart_dirs():
+    return [os.path.join(CONF, "autostart")] + [os.path.join(d, "autostart")
+            for d in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":") if d]
+
+
+def shown_here(keys):
+    now = [d for d in (os.environ.get("XDG_CURRENT_DESKTOP") or "").split(":") if d]
+    only, never = [[d for d in keys.get(k, "").split(";") if d] for k in ("OnlyShowIn", "NotShowIn")]
+    return (not only or any(d in only for d in now)) and not any(d in never for d in now)
+
+
+def other_entries(apps):
+    out, seen = [], set()
+    ran = "xdg-desktop-autostart.target" in active({"xdg-desktop-autostart.target"})
+    dirs = autostart_dirs()
+    for d in dirs:
+        try:
+            files = sorted(f for f in os.listdir(d) if f.endswith(".desktop"))
+        except OSError:
+            continue
+        for f in files:
+            if f in seen:
+                continue
+            seen.add(f)
+            k = ini(os.path.join(d, f), "Desktop Entry")
+            on = k.get("Hidden", "").lower() != "true"
+            # one turned off by name alone: the system's entry says what it is
+            below = next((b for b in (ini(os.path.join(x, f), "Desktop Entry") for x in dirs[1:]) if b.get("Exec")), {})
+            full = k if k.get("Exec") else below
+            if not full.get("Exec"):
+                continue
+            system = bool(below)
+            tried = full.get("TryExec", "")
+            if tried and not shutil.which(tried):
+                continue
+            if PLUMBING.match(f) or PLUMBING.match(os.path.basename(program(full["Exec"]))) \
+                    or system and full.get("NoDisplay", "").lower() == "true":
+                continue
+            app = app_of(f[:-8], full["Exec"], apps)
+            out.append({"key": "autostart:" + f, "kind": "autostart", "app": app["id"] if app else "",
+                        "name": full.get("Name") or (app["name"] if app else f[:-8]), "icon": full.get("Icon") or (app["icon"] if app else ""),
+                        "from": f, "on": on, "here": ran and shown_here(full), "fixed": False})
+    return out
+
+
+def own_files(name):
+    return {"hyprland": ["hypr/aequalyn/user.lua"], "niri": ["niri/config.kdl", "niri/user.kdl", "niri/aequalyn/user.kdl"],
+            "labwc": ["labwc/autostart"]}[name]
+
+
+def own_lines(name, text):
+    """the programs a session's own file starts"""
+    out = []
+    for line in text.split("\n"):
+        line = line.strip()
+        if name == "hyprland":
+            if line.startswith("--"):
+                continue
+            # not what a key or an event of a window does
+            m = re.search(r"\bexec_(?:cmd|once)\s*\(\s*([\"'])(.+?)\1", line) if not re.search(r"\bbind\w*\s*\(", line) else None
+            cmd = m[2] if m else ""
+        elif name == "niri":
+            m = re.match(r"spawn-(?:sh-)?at-startup\s+(.+?);?$", line)
+            cmd = " ".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m[1])) if m else ""
+        else:
+            cmd = re.sub(r"\s*(?:[0-9]?>>?.*)?&\s*$", "", line) if line.endswith("&") and not line.startswith("#") else ""
+        if cmd and "aequalyn" not in cmd:
+            out.append(cmd)
+    return out
+
+
+def other_lines(name, apps):
+    out = []
+    for f in own_files(name):
+        try:
+            with open(os.path.join(CONF, f), encoding="utf-8", errors="replace") as h:
+                lines = own_lines(name, h.read())
+        except OSError:
+            continue
+        for cmd in lines:
+            exe = program(cmd) or cmd.split()[0]
+            app = app_of(os.path.basename(exe), cmd, apps)
+            out.append({"key": "config:%s:%s" % (f, cmd), "kind": "config", "app": app["id"] if app else "",
+                        "name": app["name"] if app else os.path.basename(exe), "icon": app["icon"] if app else "",
+                        "from": "~/.config/" + f, "on": True, "here": True, "fixed": True})
+    return out
+
+
+def others(name):
+    apps = visible_apps()
+    found = other_services(apps) + other_entries(apps) + other_lines(name, apps)
+    return sorted(found, key=lambda e: (not e["here"], e["name"].lower(), e["key"]))
+
+
+def write_file(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".aequalyn.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def hide_entry(text, hidden):
+    """an autostart entry with Hidden set or taken out, and all else as it was"""
+    lines, out, on = text.split("\n"), [], False
+    for line in lines:
+        if line.strip().startswith("["):
+            on = line.strip() == "[Desktop Entry]"
+            out.append(line)
+            if on and hidden:
+                out.append("Hidden=true")
+        elif not (on and re.match(r"\s*Hidden\s*=", line)):
+            out.append(line)
+    return "\n".join(out)
+
+
+def set_other(name, key, on):
+    """one of others(), on or off; "" or what went wrong"""
+    e = next((x for x in others(name) if x["key"] == key), None)
+    if not e or e["fixed"]:
+        return "not something that can be changed here"
+    kind, what = key.split(":", 1)
+    if e["on"] == on:
+        return ""
+    if kind == "autostart":
+        mine = os.path.join(autostart_dirs()[0], what)
+        text = "[Desktop Entry]\nType=Application\n"
+        if os.path.isfile(mine):
+            with open(mine, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        text = hide_entry(text, not on)
+        try:
+            if on and not re.search(r"^\s*Exec\s*=", text, re.M):
+                os.unlink(mine)             # it only said that the system's entry is off
+            else:
+                if os.path.islink(mine):
+                    os.unlink(mine)
+                write_file(mine, text)
+        except OSError as err:
+            return str(err)
+        systemctl("daemon-reload")
+        return ""
+    off = turned_off()
+    if on:
+        was = off.pop(key, {})
+        r = systemctl("unmask", what) if unit_file(what)[1] else None
+        if r is not None and r.returncode:
+            return r.stderr.strip()
+        if was.get("mine") is True:
+            r = systemctl("enable", what)
+    else:
+        known = services([])[what]
+        off[key] = {"mine": known["mine"], "targets": sorted(known["targets"])}
+        r = systemctl("disable" if known["mine"] else "mask", what)
+    if r is None and not on or r is not None and r.returncode:
+        return r.stderr.strip() if r else "systemctl did not answer"
+    try:
+        write_file(STATE, json.dumps(off))
+    except OSError as err:
+        return str(err)
+    return ""
+
+
 # ---- once per login ---------------------------------------------------------------
 
 def session_name():
@@ -577,10 +911,20 @@ def first_time(name):
 
 def main(argv):
     what = argv[0] if argv else "--help"
-    if what in ("-h", "--help") or what not in ("run", "now", "plan"):
+    if what in ("-h", "--help") or what not in ("run", "now", "plan", "others", "other"):
         print(__doc__.strip())
         return 0 if what in ("-h", "--help") else 2
     name = session_name()
+    if what == "others":
+        print(json.dumps(others(name)))
+        return 0
+    if what == "other":
+        if len(argv) != 3 or argv[2] not in ("on", "off"):
+            return main(["--usage"])
+        wrong = set_other(name, argv[1], argv[2] == "on")
+        if wrong:
+            say(wrong)
+        return 1 if wrong else 0
     if what == "run" and not first_time(name):
         return 0
     cfg = settings()

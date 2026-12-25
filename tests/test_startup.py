@@ -55,6 +55,95 @@ with tempfile.TemporaryDirectory() as tmp:
 same(st.classes("firefox", "", ["flatpak", "run", "org.x"]), ["firefox"], "flatpak is not the window's name")
 
 
+# ---- what else starts at login
+with tempfile.TemporaryDirectory() as tmp:
+    r = pathlib.Path(tmp); home = r / "conf"; sysd = r / "usr/systemd"; etc = r / "etc"
+    def put(p, text):
+        p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+    def link(p, to):
+        p.parent.mkdir(parents=True, exist_ok=True); p.symlink_to(to)
+    unit = lambda d, cmd, t="default.target": "[Unit]\nDescription=%s\n[Service]\nEnvironment=A=1\nExecStart=%s\n[Install]\nWantedBy=%s\n" % (d, cmd, t)
+    os.environ["XDG_DATA_HOME"] = str(r / "data")
+    data = r / "data/applications"
+    put(data / "docker-desktop.desktop", "[Desktop Entry]\nName=Docker Desktop\nIcon=docker-desktop\nExec=/opt/docker-desktop/bin/docker-desktop\n")
+    put(data / "discord.desktop", "[Desktop Entry]\nName=Discord\nExec=/usr/bin/discord\n")
+    put(data / "syncthing-ui.desktop", "[Desktop Entry]\nName=Syncthing\nExec=/usr/bin/syncthing serve\n")
+    put(sysd / "docker-desktop.service", unit("Docker Desktop", "/opt/docker-desktop/bin/com.docker.backend", "graphical-session.target"))
+    put(sysd / "syncthing.service", unit("Sync", "/usr/bin/syncthing serve"))
+    put(sysd / "pipewire.service", unit("Sound", "/usr/bin/pipewire"))
+    put(sysd / "vendor.service", unit("Helper", "/usr/lib/helper"))
+    put(home / "systemd/user/backup.service", unit("My backup", "/home/me/backup.sh"))
+    wants = home / "systemd/user"
+    link(wants / "graphical-session.target.wants/docker-desktop.service", sysd / "docker-desktop.service")
+    link(wants / "default.target.wants/backup.service", wants / "backup.service")
+    link(wants / "default.target.wants/pipewire.service", sysd / "pipewire.service")
+    link(sysd / "default.target.wants/syncthing.service", "../syncthing.service")
+    link(sysd / "default.target.wants/vendor.service", "../vendor.service")
+    link(sysd / "default.target.wants/away.service", "../away.service")
+    put(etc / "autostart/tray.desktop", "[Desktop Entry]\nName=Tray\nExec=tray --quiet\nNotShowIn=KDE;\n")
+    put(etc / "autostart/at-spi-dbus-bus.desktop", "[Desktop Entry]\nName=A11y\nExec=/usr/lib/at-spi\n")
+    put(etc / "autostart/part.desktop", "[Desktop Entry]\nName=Part\nNoDisplay=true\nExec=part\n")
+    put(etc / "autostart/kde.desktop", "[Desktop Entry]\nName=K\nOnlyShowIn=KDE;\nExec=k\n")
+    mine = "[Desktop Entry]\nName=Discord\nExec=/usr/bin/discord --start-minimized\n# kept\n[Other]\nHidden=x\n"
+    put(home / "autostart/discord.desktop", mine)
+    put(home / "hypr/aequalyn/user.lua", '-- hl.exec_cmd("no")\nhl.exec_cmd("discord --x")\nhl.bind("SUPER", function() hl.exec_cmd("steam") end)\nhl.exec_cmd("aequalyn-idle")\n')
+    calls, up = [], {"default.target", "graphical-session.target"}
+    class Done:
+        returncode, stderr = 0, ""
+        def __init__(self, out=""): self.stdout = out
+    def systemctl(*a):
+        if a[0] == "is-active":
+            return Done("".join(("active" if u in up else "inactive") + "\n" for u in a[1:]))
+        calls.append(a)
+        for g in wants.glob("*.wants/" + a[-1]) if a[0] == "disable" else []:
+            g.unlink()
+        if a[0] == "mask": link(wants / a[1], "/dev/null")
+        if a[0] == "unmask": (wants / a[1]).unlink()
+        if a[0] == "enable": link(wants / "graphical-session.target.wants" / a[1], sysd / a[1])
+        return Done()
+    kept = (st.CONF, st.STATE, st.unit_dirs, st.autostart_dirs, st.systemctl, st.app_dirs)
+    st.CONF, st.STATE, st.systemctl = str(home), str(r / "state/others.json"), systemctl
+    st.unit_dirs = lambda: [str(wants), str(sysd)]
+    st.autostart_dirs = lambda: [str(home / "autostart"), str(etc / "autostart")]
+    st.app_dirs = lambda: [str(data)]
+    seen = lambda s="hyprland": {e["key"]: e for e in st.others(s)}
+    o = seen()
+    dock = o["service:docker-desktop.service"]
+    same((dock["name"], dock["app"], dock["icon"], dock["on"], dock["here"], dock["fixed"]), ("Docker Desktop", "docker-desktop", "docker-desktop", True, True, False), "Docker Desktop's service")
+    same(sorted(k for k in o if k.startswith("service:")), ["service:backup.service", "service:docker-desktop.service", "service:syncthing.service"],
+         "apps, and what the user turned on; not the system's parts")
+    same(o["service:backup.service"]["name"], "My backup", "a service without an app has its own name")
+    same(sorted(k for k in o if k.startswith("autostart:")), ["autostart:discord.desktop", "autostart:kde.desktop", "autostart:tray.desktop"], "entries, without the system's parts")
+    same(o["autostart:tray.desktop"]["here"], False, "this session opens no entries")
+    same([st.home_of(x) for x in ("/opt/a/bin/b", "/usr/lib/electron37/electron", "/usr/lib/systemd/x", "/usr/bin/a")], ["/opt/a", "", "", ""], "a shared folder is nobody's")
+    same(st.program("env A=1 /usr/bin/python3.13 x.py") + st.program("/usr/bin/electron37 /usr/lib/x/app.asar"), "", "what only starts another program")
+    up.add("xdg-desktop-autostart.target")
+    o = seen()
+    same([o["autostart:" + n + ".desktop"]["here"] for n in ("tray", "kde", "discord")], [True, False, True], "this one does, but not those of another desktop")
+    lines = [e for k, e in o.items() if k.startswith("config:")]
+    same([(e["name"], e["from"], e["fixed"]) for e in lines], [("Discord", "~/.config/hypr/aequalyn/user.lua", True)], "the user's own line is shown, and only that")
+    same(st.own_lines("niri", 'spawn-at-startup "firefox" "-P" "x"\n// spawn-at-startup "no"\nspawn-sh-at-startup "aequalyn-session-start"'), ["firefox -P x"], "niri's")
+    same(st.own_lines("labwc", "# foot &\nfoot >/dev/null 2>&1 &\nwait\n"), ["foot"], "labwc's")
+    for key, how in (("service:docker-desktop.service", "disable"), ("service:syncthing.service", "mask")):
+        same(st.set_other("hyprland", key, False), "", key + " off")
+        same((calls[-1][0], seen()[key]["on"]), (how, False), key + ": off, and still there to turn on")
+        same(st.set_other("hyprland", key, True), "", key + " on")
+        same((calls[-1][0], seen()[key]["on"]), ({"disable": "enable", "mask": "unmask"}[how], True), key + ": on again")
+    same(json.loads(pathlib.Path(st.STATE).read_text()), {}, "nothing is left to remember")
+    st.set_other("hyprland", "autostart:discord.desktop", False)
+    same(seen()["autostart:discord.desktop"]["on"], False, "the user's own entry is off")
+    st.set_other("hyprland", "autostart:discord.desktop", True)
+    same((home / "autostart/discord.desktop").read_text(), mine, "and comes back exactly as it was")
+    st.set_other("hyprland", "autostart:tray.desktop", False)
+    same((seen()["autostart:tray.desktop"]["on"], seen()["autostart:tray.desktop"]["name"]), (False, "Tray"), "the system's entry is off for this user")
+    st.set_other("hyprland", "autostart:tray.desktop", True)
+    same((home / "autostart/tray.desktop").exists(), False, "on again: nothing left behind")
+    before = len(calls)
+    same([bool(st.set_other("hyprland", k, False)) for k in ("service:pipewire.service", "service:../x.service", lines[0]["key"], "junk")], [True] * 4, "nothing else can be changed")
+    same(len(calls), before, "and systemd is not even asked")
+    st.CONF, st.STATE, st.unit_dirs, st.autostart_dirs, st.systemctl, st.app_dirs = kept
+
+
 # ---- the windows
 class Clock:
     t = 1000.0
