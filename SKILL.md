@@ -160,6 +160,7 @@ Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
 `aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
 `aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-printing` (printers, through CUPS),
+`aequalyn-firmware` (firmware updates, through fwupd: never forced, never by itself),
 `aequalyn-sound` (the equaliser and the microphone's noise removal, through PipeWire),
 `aequalyn-window-border` (live window borders, in every session),
 `aequalyn-provision-user`, and
