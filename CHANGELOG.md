@@ -2,17 +2,34 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.29.0  ·  2026-12-25
+
+6 commits, 2026-12-25.
+
+### Features (4)
+
+- 2026-12-25  shell: feat(firmware): add the service that looks for firmware and follows an install
+- 2026-12-25  shell: feat(i18n): add the firmware texts in Romanian, Dutch, French and Spanish
+- 2026-12-25  shell: feat(updates): show and install firmware updates on the Updates page in every session
+- 2026-12-25  core: feat(firmware): look for firmware updates through fwupd and install one device's at a time safely
+
+### Small changes (2)
+
+- 2026-12-25  shell: docs(updates): describe the firmware part of the Updates page
+- 2026-12-25  core: docs(firmware): describe firmware updates in the readme and the script list
+
 ## 0.1.28.2  ·  2026-12-25
 
-4 commits, 2026-12-25.
+5 commits, 2026-12-25.
 
 ### Bug fixes (2)
 
 - 2026-12-25  core: fix(session): start the next desktop of an automatic login with the updated login script so an update no longer waits for a reboot
 - 2026-12-25  core: fix(labwc): start a copy of labwc without its extra privilege while a live window border is chosen so the border can load on Arch
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.28.2
 - 2026-12-25  core: docs(sessions): say why live window borders run a copy of labwc
 - 2026-12-25  core: docs(release): publish Aequalyn 0.1.28.2
 
