@@ -4,7 +4,7 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.28.0  ·  2026-12-25
 
-7 commits, 2026-12-25.
+9 commits, 2026-12-25.
 
 ### Features (6)
 
@@ -15,8 +15,13 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  shell: feat(settings): choose what moves under Live in the style editor, with a main switch and a battery choice on the Panels page
 - 2026-12-25  shell: feat(kit): offer the live settings to community plugins
 
-### Small changes (1)
+### Bug fixes (1)
 
+- 2026-12-25  shell: fix(settings): give the style editor the Control Center's tabs, joined buttons and rows, and show live looks as moving picture cards
+
+### Small changes (2)
+
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.28.0
 - 2026-12-25  shell: docs(style): explain live looks and their settings
 
 ## 0.1.27.0  ·  2026-12-25
