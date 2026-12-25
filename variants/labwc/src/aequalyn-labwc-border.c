@@ -106,40 +106,23 @@ static bool shown(struct wlr_scene_node *node)
 
 static struct wlr_scene_rect *(*make_rect)(struct wlr_scene_tree *, int, int, const float *);
 
-static void cut_side(struct border *b, struct wlr_scene_rect *side, bool wide, int step,
-		int left, int top, int width, int height)
+/* the way round the frame, clockwise from its top left corner, 0 to 1 */
+static void add(struct border *b, int x, int y, int width, int height, float at)
 {
-	const int length = wide ? side->width : side->height;
-	const float round = 2.0f * (width + height);
-	if (side->width <= 0 || side->height <= 0 || !side->node.enabled) {
+	if (b->count == MAX_PIECES || width <= 0 || height <= 0) {
 		return;
 	}
-	for (int from = 0; from < length && b->count < MAX_PIECES; from += step) {
-		const int size = length - from < step ? length - from : step;
-		struct wlr_scene_rect *rect = make_rect(b->tree, wide ? size : side->width,
-			wide ? side->height : size, side->color);
-		if (!rect) {
-			return;
-		}
-		const int x = side->node.x + (wide ? from : 0);
-		const int y = side->node.y + (wide ? 0 : from);
-		wlr_scene_node_set_position(&rect->node, x, y);
-		/* clockwise from the top left corner */
-		const float dx = x + (wide ? size / 2.0f : side->width / 2.0f) - left;
-		const float dy = y + (wide ? side->height / 2.0f : size / 2.0f) - top;
-		float at;
-		if (side == b->side[3]) {
-			at = dx;
-		} else if (side == b->side[1]) {
-			at = width + dy;
-		} else if (side == b->side[2]) {
-			at = width + height + (width - dx);
-		} else {
-			at = 2 * width + height + (height - dy);
-		}
-		b->pieces[b->count++] = (struct piece){ .rect = rect, .at = at / round };
+	struct wlr_scene_rect *rect = make_rect(b->tree, width, height, b->side[0]->color);
+	if (!rect) {
+		return;
 	}
+	wlr_scene_node_set_position(&rect->node, x, y);
+	b->pieces[b->count++] = (struct piece){ .rect = rect, .at = at };
 }
+
+/* labwc's border is one pixel thick unless a theme says otherwise, and nobody sees a light on
+ * that: the pieces are at least this thick, and what they have more is outside the window */
+#define THICK 3
 
 static void cut(struct border *b)
 {
@@ -156,21 +139,52 @@ static void cut(struct border *b)
 	memcpy(b->box, box, sizeof(box));
 
 	/* the frame all four sides make: the bottom has its whole width, the top its height */
-	const int left = box[2][0], top = box[3][1];
-	const int width = box[2][2], height = box[2][1] + box[2][3] - top;
-	if (width <= 0 || height <= 0) {
+	const int own = box[0][2];
+	const int thick = own > THICK ? own : THICK, more = thick - own;
+	const int left = box[2][0] - more, top = box[3][1] - more;
+	const int width = box[2][2] + 2 * more, height = box[2][1] + box[2][3] + more - top;
+	if (box[2][2] <= 0 || height <= 0 || own <= 0) {
 		return;
 	}
-	int step = 2 * (width + height) / 180;
+	const float round = 2.0f * (width + height);
+	int step = round / 180;
 	step = step < 6 ? 6 : step;
 	b->pieces = calloc(MAX_PIECES, sizeof(*b->pieces));
 	if (!b->pieces) {
 		return;
 	}
-	cut_side(b, b->side[3], true, step, left, top, width, height);
-	cut_side(b, b->side[1], false, step, left, top, width, height);
-	cut_side(b, b->side[2], true, step, left, top, width, height);
-	cut_side(b, b->side[0], false, step, left, top, width, height);
+	/* the top ends where the title's round corners begin; without them it is as wide as the
+	 * frame, or as what is between the sides */
+	int corner = box[3][0] - box[2][0];
+	corner = corner > own && box[3][2] > 0 ? corner + more : 0;
+	for (int x = corner; x < width - corner; x += step) {
+		const int size = width - corner - x < step ? width - corner - x : step;
+		add(b, left + x, top, size, thick, (x + size / 2.0f) / round);
+	}
+	/* the corners: small squares along a quarter of a circle */
+	const float r = corner - thick / 2.0f;
+	const int dots = corner ? (int)ceilf(r * 1.5708f) : 0;
+	for (int i = 0; i < dots; i++) {
+		const float angle = 1.5708f * (i + 0.5f) / dots;
+		const float dx = corner - r * sinf(angle), dy = corner - r * cosf(angle);
+		const int y = top + (int)lroundf(dy - thick / 2.0f);
+		/* right: from the top down; left: from the side up to the top */
+		add(b, left + width - (int)lroundf(dx + thick / 2.0f), y, thick, thick,
+			(width - dx + dy) / round);
+		add(b, left + (int)lroundf(dx - thick / 2.0f), y, thick, thick,
+			fmodf((round - dy + dx) / round, 1));
+	}
+	const int from = corner ? corner : thick;
+	for (int y = from; y < height - thick; y += step) {
+		const int size = height - thick - y < step ? height - thick - y : step;
+		add(b, left + width - thick, top + y, thick, size, (width + y + size / 2.0f) / round);
+		add(b, left, top + y, thick, size, (round - y - size / 2.0f) / round);
+	}
+	for (int x = 0; x < width; x += step) {
+		const int size = width - x < step ? width - x : step;
+		add(b, left + x, top + height - thick, size, thick,
+			(2 * width + height - x - size / 2.0f) / round);
+	}
 }
 
 static void colour_at(float at, double now, float out[4])
