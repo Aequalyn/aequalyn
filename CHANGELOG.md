@@ -4,10 +4,15 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.28.0  ·  2026-12-25
 
-17 commits, 2026-12-25.
+27 commits, 2026-12-25.
 
-### Features (11)
+### Features (16)
 
+- 2026-12-25  shell: feat(startup): list every app that starts by itself on the Start-up page, with a switch and a way into your own list
+- 2026-12-25  core: feat(startup): find and switch the apps that start at login through a service, an autostart entry or the session's own file
+- 2026-12-25  shell: feat(live): let words drift in the theme's colours and share one editor for everything that moves
+- 2026-12-25  shell: feat(showcase): let the widgets' words and cards move
+- 2026-12-25  shell: feat(media): let the plate behind the widget move
 - 2026-12-25  shell: feat(niri): include the live window border in the config
 - 2026-12-25  shell: feat(settings): choose a live window border and its speed on the Window look page of every session
 - 2026-12-25  core: feat(labwc): add a small library that paints a moving border on the focused window
@@ -20,12 +25,17 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  shell: feat(settings): choose what moves under Live in the style editor, with a main switch and a battery choice on the Panels page
 - 2026-12-25  shell: feat(kit): offer the live settings to community plugins
 
-### Bug fixes (1)
+### Bug fixes (3)
 
+- 2026-12-25  shell: fix(windows): keep the live window border moving on battery, at half the speed
+- 2026-12-25  core: fix(hyprland): start a live window border as soon as it is chosen or wakes up instead of at the next focus
 - 2026-12-25  shell: fix(settings): give the style editor the Control Center's tabs, joined buttons and rows, and show live looks as moving picture cards
 
-### Small changes (5)
+### Small changes (8)
 
+- 2026-12-25  shell: docs(startup): describe the apps that start by themselves
+- 2026-12-25  shell: docs(customisation): describe the live looks of Showcase and Media and when a window border starts
+- 2026-12-25  core: docs(changelog): add live window borders to 0.1.28.0
 - 2026-12-25  shell: docs(settings): describe the live window border
 - 2026-12-25  core: docs(borders): describe live window borders in every session
 - 2026-12-25  core: docs(changelog): add the style editor's new look to 0.1.28.0
