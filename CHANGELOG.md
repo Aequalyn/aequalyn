@@ -4,15 +4,17 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.1.28.2  ·  2026-12-25
 
-2 commits, 2026-12-25.
+4 commits, 2026-12-25.
 
-### Bug fixes (1)
+### Bug fixes (2)
 
+- 2026-12-25  core: fix(session): start the next desktop of an automatic login with the updated login script so an update no longer waits for a reboot
 - 2026-12-25  core: fix(labwc): start a copy of labwc without its extra privilege while a live window border is chosen so the border can load on Arch
 
-### Small changes (1)
+### Small changes (2)
 
 - 2026-12-25  core: docs(sessions): say why live window borders run a copy of labwc
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.28.2
 
 ## 0.1.28.1  ·  2026-12-25
 
