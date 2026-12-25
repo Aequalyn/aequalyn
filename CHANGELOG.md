@@ -2,9 +2,30 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.1.26.0  ·  2026-12-25
+
+8 commits, 2026-12-25.
+
+### Features (4)
+
+- 2026-12-25  shell: feat(screenshot): open every screenshot in an editor with arrows, text, blur, crop and more, the same in all three sessions
+- 2026-12-25  shell: feat(control-center): add a Screenshots page and open the last screenshot again from the capture panel
+- 2026-12-25  core: feat(screenshot): hold the screen still while a part is chosen and hand the picture to the editor before it is copied
+- 2026-12-25  core: feat(keys): take screenshots in niri and labwc with the same command as on Hyprland so they reach the editor
+
+### Bug fixes (2)
+
+- 2026-12-25  shell: fix(keybinds): name niri's screenshot keys after what they take
+- 2026-12-25  core: fix(hyprland): keep the selection's shade from fading into the screenshot
+
+### Small changes (2)
+
+- 2026-12-25  shell: docs(screenshot): explain the editor, its keys and its settings
+- 2026-12-25  core: docs(readme): describe the screenshot editor
+
 ## 0.1.25.0  ·  2026-12-24
 
-2 commits, 2026-12-24.
+3 commits, 2026-12-24.
 
 ### Features (1)
 
@@ -13,6 +34,10 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 ### Bug fixes (1)
 
 - 2026-12-24  shell: fix(store): run a plugin's new code right after an update instead of only after the shell restarts
+
+### Small changes (1)
+
+- 2026-12-24  core: docs(release): publish Aequalyn 0.1.25.0
 
 ## 0.1.24.1  ·  2026-12-24
 
