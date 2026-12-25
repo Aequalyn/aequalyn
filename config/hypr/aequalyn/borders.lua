@@ -3,6 +3,7 @@
 -- Hyprland can turn a border's gradient round by itself (the "borderangle" animation). What to
 -- do is in $XDG_RUNTIME_DIR/aequalyn/window-border.lua, written by aequalyn-window-border,
 -- which then calls _G.aequalyn_borders.load(); a config reload reads it again here.
+-- load(true) also starts the turn, which Hyprland itself only does when a window gets focus.
 --
 --   flow  the border's own gradient turns
 --   run   the border's first colour, with a light that goes round
@@ -49,10 +50,41 @@ end
 local function wanted()
   local ok, w = pcall(dofile, FILE)
   if not ok or type(w) ~= "table" or (w.move ~= "flow" and w.move ~= "run") then return nil end
-  return { move = w.move, turn = math.max(1, math.min(10, tonumber(w.turn) or 6)), rest = w.rest == true }
+  return { move = w.move, turn = math.max(1, math.min(30, tonumber(w.turn) or 6)), rest = w.rest == true }
 end
 
-function B.load()
+-- The turn begins when a window gets the focus, so one that has it already stays still. A
+-- hidden workspace shown and gone again within one call hands the focus back to it, with
+-- nothing to see. Not while a menu holds the keyboard, an app fills the screen or the
+-- scratchpad is open: then a little later.
+local waiting = false
+
+local function busy(win)
+  local full = win.fullscreen
+  if full == true or (tonumber(full) or 0) > 1 then return true end
+  local ok, special = pcall(hl.get_active_special_workspace)
+  if ok and special then return true end
+  local listed, layers = pcall(hl.get_layers)
+  for _, l in ipairs(listed and layers or {}) do
+    if l.mapped and (l.layer or 0) >= 2 and (l.keyboard_interactivity or 0) ~= 0 then return true end
+  end
+  return false
+end
+
+local function start()
+  waiting = false
+  local w = wanted()
+  if not w or w.rest then return end
+  local ok, win = pcall(hl.get_active_window)
+  if not ok or not win then return end    -- the next one to get it starts by itself
+  if busy(win) then
+    waiting = pcall(hl.timer, start, { timeout = 500, type = "oneshot" })
+    return
+  end
+  for _ = 1, 2 do pcall(function() hl.dispatch(hl.dsp.workspace.toggle_special("aequalyn-border")) end) end
+end
+
+function B.load(begin)
   local w = wanted()
   -- the gradient as it is without this
   local now = gradient()
@@ -79,6 +111,10 @@ function B.load()
     leaf = "borderangle", enabled = true, bezier = "aequalyn-even",
     speed = moving and w.turn * 10 or 0.01, style = moving and "loop" or "once",
   })
+
+  if begin and moving and not waiting then
+    waiting = pcall(hl.timer, start, { timeout = 60, type = "oneshot" })
+  end
 
   -- the gaming session has no borders; its apps (workspaces 6 and 7, never a game) get one
   if _G.aequalyn_gaming then

@@ -111,13 +111,18 @@ with tempfile.TemporaryDirectory() as tmp:
     time.sleep(0.2)
     ok(not state.exists() and not calls.exists(), "Hyprland: off from the start does nothing")
     say(p, "go flow 6 30 #7aa2f7")
-    ok(until(lambda: calls.read_text().count("load()") == 1), "Hyprland: told once")
+    ok(until(lambda: calls.read_text().count("load(true)") == 1), "Hyprland: told once, and to start the turn")
     ok(state.read_text() == 'return { move = "flow", turn = 6, rest = false }\n', "Hyprland: what to do")
     say(p, "cover flow 6 30 #ffffff")
     time.sleep(0.3)
-    ok(calls.read_text().count("load()") == 1, "Hyprland: an app over the screen, or other colours, change nothing")
+    ok(calls.read_text().count("load(") == 1, "Hyprland: an app over the screen, or other colours, change nothing")
     say(p, "rest flow 6 12 #7aa2f7")
-    ok(until(lambda: "rest = true" in state.read_text()), "Hyprland: rests on battery")
+    ok(until(lambda: "rest = true" in state.read_text()), "Hyprland: rests when told")
+    ok(until(lambda: calls.read_text().count("load()") == 1), "Hyprland: resting starts nothing")
+    say(p, "go flow 12 12 #7aa2f7")
+    ok(until(lambda: calls.read_text().count("load(true)") == 2), "Hyprland: after a rest the turn is started again")
+    say(p, "go flow 3 12 #7aa2f7")
+    ok(until(lambda: calls.read_text().count("load()") == 2) and calls.read_text().count("load(true)") == 2, "Hyprland: another speed goes on turning")
     p.stdin.close()
     p.wait(5)
     ok("flow" in state.read_text(), "Hyprland: a shell that starts again does not make it blink")
@@ -150,7 +155,8 @@ local file, first = arg[1], arg[2]
 out = {}
 current = { colors = {}, angle = 45 }
 for c in first:gmatch("%S+") do current.colors[#current.colors + 1] = c end
-rules = {}
+rules, timers, kicks, layers = {}, {}, 0, {}
+local function later() local t = timers; timers = {}; for _, f in ipairs(t) do f() end end
 hl = {
   get_config = function(k) if k == "general.col.active_border" then return current end end,
   config = function(t)
@@ -159,6 +165,12 @@ hl = {
     for i, c in ipairs(g.colors) do local rgb, a = c:match("rgba%((%x%x%x%x%x%x)(%x%x)%)"); current.colors[i] = "0x" .. a .. rgb end
   end,
   curve = function() end,
+  timer = function(f, o) timers[#timers + 1] = f end,
+  dispatch = function(d) kicks = kicks + 1 end,
+  dsp = { workspace = { toggle_special = function(n) return n end } },
+  get_active_window = function() return win end,
+  get_active_special_workspace = function() return special end,
+  get_layers = function() return layers end,
   animation = function(t) anim = t end,
   window_rule = function(t) t.on = true; t.set_enabled = function(self, v) self.on = v end; rules[#rules + 1] = t; return t end,
 }
@@ -176,6 +188,14 @@ state('return { move = "run", turn = 3, rest = false }'); aequalyn_borders.load(
 aequalyn_borders.load(); tell("again")
 state('return { move = "run", turn = 3, rest = true }'); aequalyn_borders.load(); tell("rest")
 state('return { move = "none" }'); aequalyn_borders.load(); tell("none")
+local function began(tag) later(); print(tag, kicks, #timers); kicks = 0 end
+began("quiet")
+state('return { move = "flow", turn = 6, rest = false }'); aequalyn_borders.load(true); began("nowindow")
+win = { fullscreen = 0 }; aequalyn_borders.load(true); aequalyn_borders.load(true); began("begin")
+layers = { { mapped = true, layer = 3, keyboard_interactivity = 1 } }; aequalyn_borders.load(true); began("menu")
+layers = { { mapped = true, layer = 2, keyboard_interactivity = 0 } }; began("closed")
+win.fullscreen = 2; aequalyn_borders.load(true); began("full"); win.fullscreen = 0; special = {}; began("scratch"); special = nil; began("back")
+state('return { move = "flow", turn = 6, rest = true }'); aequalyn_borders.load(true); began("resting")
 ''')
 
     def hypr(colours, *more):
@@ -193,6 +213,10 @@ state('return { move = "none" }'); aequalyn_borders.load(); tell("none")
     ok(r["again"] == r["run"], "the same asked twice stays the same")
     ok(r["rest"][1] == "once", "rest: it stops")
     ok(r["none"] == r["start"], "off: the theme's border is back")
+    ok(r["quiet"] == ["0", "0"] and r["resting"] == ["0", "0"], "the turn is not started by a reload, or at rest")
+    ok(r["nowindow"] == ["0", "0"] and r["begin"] == ["2", "0"], "it starts at once for the window in use, once")
+    ok(r["menu"] == ["0", "1"] and r["closed"] == ["2", "0"], "an open menu keeps the keyboard: it starts after it")
+    ok(r["full"] == ["0", "1"] and r["scratch"] == ["0", "1"] and r["back"] == ["2", "0"], "nor over a full screen or the scratchpad")
     r = hypr("0xff7aa2f7")
     ok(len(r["flow"][0].split(",")) == 2 and r["none"][0] == "0xff7aa2f7", "a border of one colour gets a second to flow to")
     r = hypr("0xff7aa2f7 0xfff7768e", "gaming")
