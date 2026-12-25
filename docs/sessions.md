@@ -105,6 +105,9 @@ Aequalyn writes from your settings (`aequalyn-labwc-apply`).
   (`variants/labwc/src/aequalyn-labwc-border.c`) is loaded into it at login and paints on them,
   only while a live border is chosen. It belongs to one wlroots series (0.20) and is left out
   with any other, and after a crash of labwc with it (`aequalyn-window-border`).
+  Arch's labwc has a right of its own (`cap_sys_nice`) and nothing can be loaded into such a program, so
+  while a live border is chosen the login starts a copy of it without that right
+  (`~/.local/lib/aequalyn/labwc/labwc`, made again after an update).
 - **Keys**: written into `rc.xml`; the Keyboard shortcuts page edits any of them and keeps your
   changes in `~/.config/labwc/aequalyn/keybinds.json`.
 - **Window switcher**: `Alt + Tab` (or `Super + Tab`, as chosen) opens the same switcher as on
