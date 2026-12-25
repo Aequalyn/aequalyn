@@ -9,22 +9,31 @@ for _aequalyn_arg in "$@"; do
     esac
 done
 
-# aequalyn-screenshot -- capture screenshots via grim/slurp/wl-copy.
+# aequalyn-screenshot -- take a screenshot with grim and slurp, then edit it.
 #
 # Usage:
-#   aequalyn-screenshot region-clip   select region, save it and copy to clipboard (default)
-#   aequalyn-screenshot region-file   select region and save to file only
-#   aequalyn-screenshot full-clip     capture full screen, save it and copy to clipboard
-#   aequalyn-screenshot full-file     capture full screen and save to file only
+#   aequalyn-screenshot region-clip   choose a part, save it and copy it (default)
+#   aequalyn-screenshot region-file   choose a part and only save it
+#   aequalyn-screenshot full-clip     the whole screen, saved and copied
+#   aequalyn-screenshot full-file     the whole screen, only saved
+#   aequalyn-screenshot window-clip   a window (niri: the one in use; elsewhere: click one,
+#                                     or a screen), saved and copied
+#   aequalyn-screenshot edit [file]   open a picture in the editor, or the last one taken
 #
-# Every mode saves a PNG to ~/Pictures/Screenshots/Aequalyn-YYYYmmdd-HHMMSS.png;
-# the *-clip modes copy it to the clipboard as well.
-# The saved path is printed on success.
+# While a part is chosen the screen stands still; drag over it, or click a window (Hyprland)
+# or an empty place for that whole screen. Every picture is saved to
+# ~/Pictures/Screenshots/Aequalyn-YYYYmmdd-HHMMSS.png, and its path printed. It then opens in
+# the shell's editor (Control Center -> Desktop -> Screenshots says whether), which copies or
+# saves the edited one next to it, as ...-edited.png, with
+#   aequalyn-screenshot finish copy|save|both <edited> <original>
+# Without the shell the picture is copied and a message says where it is.
 set -euo pipefail
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:$PATH"
 
 cmd="${1:-region-clip}"
 shots_dir="$HOME/Pictures/Screenshots"
+pipes=""
+trap '[[ -z $pipes ]] || rm -rf "$pipes"' EXIT
 
 need() {
     if ! command -v "$1" >/dev/null 2>&1; then
@@ -34,26 +43,80 @@ need() {
 }
 
 notify() {
-    local msg="$1"
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -a Aequalyn "Screenshot" "$msg" >/dev/null 2>&1 || true
+        notify-send -a Aequalyn "Screenshot" "$1" >/dev/null 2>&1 || true
     fi
 }
 
+shell_call() {
+    command -v aequalyn-qs-ipc >/dev/null 2>&1 || return 1
+    # its last line: Quickshell may write a warning before the answer
+    timeout 4 aequalyn-qs-ipc call screenshot "$@" 2>/dev/null | tail -n 1
+}
+
+# The shell holds the screens still until fd 7 is closed (plugins/screenshot in aequalyn-shell).
+freeze() {
+    local dir ok=""
+    dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/aequalyn-shot.XXXXXX") || return 0
+    pipes=$dir
+    mkfifo "$dir/ready" "$dir/hold" || return 0
+    exec 8<>"$dir/ready" 9<>"$dir/hold"
+    # its reader is there once it says ready: from then on only written to, so it ends with us
+    if [[ $(shell_call freeze "$dir" 8>&- 9>&- || true) == ok ]] && read -r -t 2 -u 8 ok && [[ $ok == ok ]]; then
+        exec 7>"$dir/hold"
+    fi
+    exec 8>&- 9>&-
+}
+thaw() { exec 7>&-; }
+
+# the windows on the workspaces shown, for a click to choose one: "x,y wxh" a line
+windows() {
+    [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 0
+    local shown
+    shown=$(hyprctl monitors -j 2>/dev/null | jq -c '[.[] | .activeWorkspace.id, (.specialWorkspace.id // 0)] | map(select(. != 0))' 2>/dev/null) || return 0
+    hyprctl clients -j 2>/dev/null | jq -r --argjson on "${shown:-[]}" \
+        '.[] | select(.mapped and (.hidden | not) and (.workspace.id as $w | $on | index($w)))
+             | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' 2>/dev/null || true
+}
+
+# capture_region <file> [slurp's options]
 capture_region() {
     need grim
     need slurp
-    local geom
-    geom=$(slurp 2>/dev/null || true)
-    if [[ -z "$geom" ]]; then
+    local out=$1 geom boxes
+    shift
+    boxes=$(windows)
+    freeze
+    geom=$(printf '%s' "$boxes" | slurp -o "$@" 2>/dev/null) || true
+    if [[ -z $geom ]]; then
+        thaw
         exit 1
     fi
-    grim -g "$geom" "$@"
+    if ! grim -g "$geom" "$out"; then
+        thaw
+        exit 1
+    fi
+    thaw
 }
 
 capture_full() {
     need grim
-    grim "$@"
+    grim "$1"
+}
+
+# niri takes the window itself, all of it even where it is off the screen; it answers before
+# the file is there. Older ones cannot be told where to put it, and get the choice of a part.
+capture_window() {
+    local out=$1 i
+    if [[ -n ${NIRI_SOCKET:-} ]] && command -v niri >/dev/null 2>&1 \
+            && niri msg action screenshot-window --path "$out" >/dev/null 2>&1; then
+        for ((i = 0; i < 50; i++)); do
+            [[ -s $out && $(tail -c 8 "$out" | od -An -tx1 | tr -d ' \n') == 49454e44ae426082 ]] && return 0
+            sleep 0.1
+        done
+        exit 1
+    fi
+    capture_region "$out" -r
 }
 
 copy_file() {
@@ -66,35 +129,80 @@ save_path() {
     printf '%s/Aequalyn-%s.png\n' "$shots_dir" "$(date +%Y%m%d-%H%M%S)"
 }
 
+# a message with a button that opens the editor; it waits on its own for an answer
+offer_edit() {
+    command -v notify-send >/dev/null 2>&1 || return 0
+    setsid -f bash -c '[[ $(notify-send -a Aequalyn -A edit=Edit "Screenshot" "$2" 2>/dev/null) == edit ]] && exec "$1" edit "$3"' \
+        _ "$0" "$1" "$2" >/dev/null 2>&1 </dev/null || notify "$1"
+}
+
+# taken <file> <copy: true|false>: to the editor, or copied, with a message
+taken() {
+    local out=$1 copy=$2 what answer
+    answer=$(shell_call taken "$out" "$copy" || true)
+    if [[ $answer != edit ]]; then
+        what="Saved to $out"
+        if [[ $copy == true ]]; then
+            copy_file "$out"
+            what+=" (copied to clipboard)"
+        fi
+        if [[ $answer == message ]]; then offer_edit "$what" "$out"; else notify "$what"; fi
+    fi
+    echo "$out"
+}
+
+# finish <copy|save|both> <picture> <original>: what the editor asks for when it closes
+finish() {
+    local how=$1 pic=$2 original=$3 base to n=1 what=""
+    [[ -s $pic ]] || { notify "The edited picture could not be written"; exit 1; }
+    if [[ $how != copy ]]; then
+        if [[ $pic == "$original" ]]; then
+            to=$original
+        else
+            base="${original%.*}-edited"
+            to="$base.png"
+            while [[ -e $to ]]; do n=$((n + 1)); to="$base-$n.png"; done
+            cp -- "$pic" "$to" || { notify "The edited picture could not be written"; exit 1; }
+        fi
+        what="Saved to $to"
+    fi
+    if [[ $how != save ]]; then
+        copy_file "$pic"
+        if [[ -n $what ]]; then what+=" (copied to clipboard)"; else what="Copied to clipboard"; fi
+    fi
+    # only the editor's own working copy is thrown away
+    [[ $pic == "$original" || $pic != "${XDG_RUNTIME_DIR:-/tmp}"/aequalyn-screenshot-*.png ]] || rm -f -- "$pic"
+    notify "$what"
+    [[ $how == copy ]] || echo "$to"
+}
+
+out=""
 case "$cmd" in
-    region|region-clip)
-        out=$(save_path)
-        capture_region "$out"
-        copy_file "$out"
-        notify "Saved to $out (copied to clipboard)"
-        echo "$out"
+    region|region-clip) out=$(save_path); capture_region "$out"; taken "$out" true ;;
+    region-file)        out=$(save_path); capture_region "$out"; taken "$out" false ;;
+    full|full-clip)     out=$(save_path); capture_full "$out"; taken "$out" true ;;
+    full-file)          out=$(save_path); capture_full "$out"; taken "$out" false ;;
+    window|window-clip) out=$(save_path); capture_window "$out"; taken "$out" true ;;
+    edit)
+        out="${2:-}"
+        if [[ -z $out ]]; then
+            out=$(find "$shots_dir" -maxdepth 1 -type f -name '*.png' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2-) || true
+        fi
+        if [[ -z $out || ! -r $out ]]; then
+            notify "There is no picture to edit yet"
+            exit 1
+        fi
+        if [[ $(shell_call open "$(realpath -- "$out")" false || true) != edit ]]; then
+            notify "The screenshot editor is off or already open"
+            exit 1
+        fi
         ;;
-    region-file)
-        out=$(save_path)
-        capture_region "$out"
-        notify "Saved to $out"
-        echo "$out"
-        ;;
-    full|full-clip)
-        out=$(save_path)
-        capture_full "$out"
-        copy_file "$out"
-        notify "Saved to $out (copied to clipboard)"
-        echo "$out"
-        ;;
-    full-file)
-        out=$(save_path)
-        capture_full "$out"
-        notify "Saved to $out"
-        echo "$out"
+    finish)
+        [[ $# -eq 4 && $2 =~ ^(copy|save|both)$ ]] || { echo "usage: aequalyn-screenshot finish copy|save|both <picture> <original>" >&2; exit 2; }
+        finish "$2" "$3" "$4"
         ;;
     *)
-        echo "usage: aequalyn-screenshot {region-clip|region-file|full-clip|full-file}" >&2
+        echo "usage: aequalyn-screenshot {region-clip|region-file|full-clip|full-file|window-clip|edit [file]}" >&2
         exit 2
         ;;
 esac
