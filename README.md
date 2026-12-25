@@ -57,7 +57,8 @@ turns the same machine into a console for the controller.
   app (terminals get `Ctrl+Shift+C/V` automatically). `Super + Ctrl + V` opens the searchable
   history (text **and** images).
 - **Screen capture** — screenshots (`Print`, `Super + Ctrl + S`) are saved to
-  `~/Pictures/Screenshots` and copied; recording (`Super + Ctrl + R`) saves to
+  `~/Pictures/Screenshots` and open in an editor in your theme's look: arrows, text, blur,
+  crop and more, then copy or save. The screen stands still while you choose. Recording (`Super + Ctrl + R`) saves to
   `~/Videos`; `Super + Alt + X` copies text off the screen.
 - **Bluetooth** — adapter power, scanning, connect / disconnect / forget, and the **audio
   profile** (A2DP or HSP/HFP) of a connected headset.
