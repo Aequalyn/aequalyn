@@ -419,6 +419,8 @@ aequalyn-layout option pane 0.66
 
 ![Every layout with five windows](docs/layouts/all-layouts.jpg)
 
+![The same layouts with nine windows](docs/layouts/nine-windows.jpg)
+
 Everything the picker does goes through these commands, so a keybind, a script
 or an agent gets the same result as the picker.
 
