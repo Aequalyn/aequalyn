@@ -2,9 +2,35 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.0.0  ·  2026-12-26
+
+13 commits, 2026-12-26.
+
+### Features (1)
+
+- 2026-12-26  site: feat(home): show the desktop in photos and count all 38 window layouts
+
+### Bug fixes (1)
+
+- 2026-12-26  shell: fix(atelier): write the Slices picker's titles in the interface font
+
+### Small changes (11)
+
+- 2026-12-26  site: docs(download): name the parts of the 0.2.0.0 ISO in every language
+- 2026-12-26  site: docs(news): announce Aequalyn 0.2.0.0 and what is new since 0.1.0.0 in every language
+- 2026-12-26  iso: docs(readme): show the live desktop
+- 2026-12-26  site: docs(i18n): translate the new lines of the readmes into the eleven languages
+- 2026-12-26  github: docs(profile): show Aequalyn FM and the gaming console
+- 2026-12-26  market: docs(readme): show the Market as it looks in the Store
+- 2026-12-26  core: docs: show the Control Center, the sessions, the lock and every login screen in pictures
+- 2026-12-26  shell: docs(readme): show the desktop, every picker and the newer pages in fresh pictures
+- 2026-12-26  core: docs(sddm): retake the ten login screens in the Aequalyn colours
+- 2026-12-26  core: docs(layouts): draw all 38 window layouts in the Aequalyn colours
+- 2026-12-26  installer: docs(screenshots): retake every page of the installer with its languages and the choice of desktop
+
 ## 0.1.31.0  ·  2026-12-25
 
-9 commits, 2026-12-25.
+10 commits, 2026-12-25.
 
 ### Features (6)
 
@@ -15,8 +41,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-25  core: feat(issues): add a form for reporting a problem
 - 2026-12-25  core: feat(report): gather what helps to find a problem without personal details, to read and send yourself
 
-### Small changes (3)
+### Small changes (4)
 
+- 2026-12-25  core: docs(release): publish Aequalyn 0.1.31.0
 - 2026-12-25  site: docs(report): explain problem reports in every language
 - 2026-12-25  shell: docs(control-center): describe the Report a problem page
 - 2026-12-25  core: docs(report): describe problem reports in the readme and the script list
