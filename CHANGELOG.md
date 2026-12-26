@@ -4,22 +4,26 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 ## 0.2.0.0  ·  2026-12-26
 
-21 commits, 2026-12-26.
+25 commits, 2026-12-26.
 
-### Features (1)
+### Features (2)
 
+- 2026-12-26  iso: feat(iso): name a built ISO after its Aequalyn version instead of the day
 - 2026-12-26  site: feat(home): show the desktop in photos and count all 38 window layouts
 
-### Bug fixes (5)
+### Bug fixes (6)
 
+- 2026-12-26  core: fix(hyprland): keep the live window border's turn within the speed Hyprland takes, so no error shows on battery
 - 2026-12-26  iso: fix(live): give the login screens the theme's colours without asking for the password
 - 2026-12-26  shell: fix(gate): ask for the password again after a wrong one, up to three times, in every session
 - 2026-12-26  shell: fix(gate): offer Always allow this only where it works and keep it only once the password was right
 - 2026-12-26  core: fix(login): give the login screens the theme's colours without asking for the password, on installed systems too
 - 2026-12-26  shell: fix(atelier): write the Slices picker's titles in the interface font
 
-### Small changes (15)
+### Small changes (17)
 
+- 2026-12-26  site: docs(download): say that an ISO you build yourself is named after its version too, in every language
+- 2026-12-26  core: docs(release): list the last fixes in Aequalyn 0.2.0.0
 - 2026-12-26  lockscreens: docs: say the repository is empty, where the themes live now and why it stays
 - 2026-12-26  lockscreens: chore: remove the login themes made by others, which nothing installs any more
 - 2026-12-26  github: docs(profile): describe Aequalyn as it is now, with downloads, languages and more of the fresh pictures
