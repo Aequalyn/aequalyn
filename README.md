@@ -9,6 +9,12 @@ turns the same machine into a console for the controller.
 
 ![The desktop](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/desktop.jpg)
 
+| Control Center | Theme picker |
+| --- | --- |
+| ![](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/control-center.jpg) | ![](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/picker-themes-grid.jpg) |
+| **Store** | **Gaming console** |
+| ![](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/store-plugins.jpg) | ![](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/gaming-console.jpg) |
+
 - **Bar and docks** — a bar on any edge, its widgets in three regions (**left / center /
   right**) you reorder by dragging, with a quick panel under most of them. It is painted as
   a band, a pill, isles or a pebble per widget in 58 looks; up to 16 docks on each screen (4

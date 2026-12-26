@@ -4,6 +4,8 @@ Aequalyn no longer uses hyprlock for the running session. The lock is a first-pa
 
 For the user-facing side, see Control center → Lock and sleep and the lock hotkey `Super + Ctrl + Shift + L`.
 
+![The lock screen](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/lock-screen.jpg)
+
 ## Layout
 
 | Path | Role |

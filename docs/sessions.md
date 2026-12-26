@@ -15,6 +15,8 @@ be added later, without reinstalling, with `aequalyn install compositor <hyprlan
 
 ## What every session shares
 
+![A terminal and Aequalyn FM](https://raw.githubusercontent.com/Aequalyn/aequalyn-shell/main/common/docs/screenshots/desktop-apps.jpg)
+
 The shell is the same in each: the bar and docks, the control center (`Super + ,`), the
 Store, the launchers, notifications, Aequalyn FM, Clipscape, Showcase, the window switcher,
 Plume's cursor effects, Screens (`Super + O`) and the forty-odd plugins. So are your settings:
