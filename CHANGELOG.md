@@ -2,9 +2,29 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.1.0  ·  2026-12-26
+
+10 commits, 2026-12-26.
+
+### Features (4)
+
+- 2026-12-26  themes: feat(themes): add Christmas and Christmas Day, a snowy forest with still and live wallpapers of the mark and the name
+- 2026-12-26  themes: feat(themes): add New Year 2027 and New Year 2027 Day, a city under fireworks with still and live wallpapers of the mark and the name
+- 2026-12-26  themes: feat(themes): give every system the Christmas and New Year themes from the start
+- 2026-12-26  site: feat(themes): dress the site for Christmas with falling snow and for New Year 2027 with fireworks, by night and by day
+
+### Small changes (6)
+
+- 2026-12-26  github: docs(readme): count the four new themes
+- 2026-12-26  site: docs(themes): show the Christmas and New Year themes in the docs in every language
+- 2026-12-26  site: docs(readme): say where the season's themes live
+- 2026-12-26  site: docs(news): thank everyone who told us what broke in the 0.2.0.0 post in every language
+- 2026-12-26  site: docs(news): thank everyone who tested Aequalyn in the Christmas post in every language
+- 2026-12-26  site: docs(news): wish everyone a Merry Christmas and a Happy New Year in every language
+
 ## 0.2.0.0  ·  2026-12-26
 
-25 commits, 2026-12-26.
+26 commits, 2026-12-26.
 
 ### Features (2)
 
@@ -20,8 +40,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-26  core: fix(login): give the login screens the theme's colours without asking for the password, on installed systems too
 - 2026-12-26  shell: fix(atelier): write the Slices picker's titles in the interface font
 
-### Small changes (17)
+### Small changes (18)
 
+- 2026-12-26  core: docs(release): bring the list of Aequalyn 0.2.0.0 up to date
 - 2026-12-26  site: docs(download): say that an ISO you build yourself is named after its version too, in every language
 - 2026-12-26  core: docs(release): list the last fixes in Aequalyn 0.2.0.0
 - 2026-12-26  lockscreens: docs: say the repository is empty, where the themes live now and why it stays
