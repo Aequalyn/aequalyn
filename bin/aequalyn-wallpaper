@@ -203,11 +203,13 @@ show_image() { # show_image <file> [output]
     [[ $ok -eq 1 ]] || awww img "$img" >/dev/null 2>&1 || warn "awww could not set $img"
 }
 
+stale() { [[ ! -s "$1" || "$2" -nt "$1" ]]; } # no preview yet, or the wallpaper changed since
+
 video_frame() { # first good frame of a video -> cached jpg (thumbnail + palette source)
     local v=$1 key out
     key=$(printf '%s' "$v" | md5sum | cut -c1-16)
     out="$CACHE/thumbs/$key.jpg"
-    if [[ ! -s "$out" ]] && command -v ffmpeg >/dev/null 2>&1; then
+    if stale "$out" "$v" && command -v ffmpeg >/dev/null 2>&1; then
         ffmpeg -nostdin -loglevel error -y -ss 1 -i "$v" -frames:v 1 -vf "scale=1280:-2" "$out" >/dev/null 2>&1 \
             || ffmpeg -nostdin -loglevel error -y -i "$v" -frames:v 1 -vf "scale=1280:-2" "$out" >/dev/null 2>&1 || true
     fi
@@ -222,7 +224,7 @@ image_thumb() { # a cached preview for still wallpapers, as sharp as a live one'
     key=$(printf '%s' "$f" | md5sum | cut -c1-16)
     out="$CACHE/thumbs/$key-hq.jpg"
     old="$CACHE/thumbs/$key.jpg"
-    if [[ ! -s "$out" ]] && command -v magick >/dev/null 2>&1; then
+    if stale "$out" "$f" && command -v magick >/dev/null 2>&1; then
         if [[ $now == 1 ]]; then
             make_thumb "$f" "$out"
         else
@@ -250,7 +252,7 @@ thumb_worker() { # the queued previews, one at a time and at the lowest priority
                 local key out
                 key=$(printf '%s' "$f" | md5sum | cut -c1-16)
                 out="$CACHE/thumbs/$key-hq.jpg"
-                [[ -s "$out" || ! -f "$f" ]] && continue
+                [[ -f "$f" ]] && stale "$out" "$f" || continue
                 nice -n 19 ionice -c 3 magick "$f[0]" -auto-orient -resize '1280x720>' -quality 85 "$out.tmp.jpg" \
                     >/dev/null 2>&1 && mv -f "$out.tmp.jpg" "$out" && rm -f "$CACHE/thumbs/$key.jpg" || rm -f "$out.tmp.jpg"
             done < "$CACHE/thumbs/.queue.work"
