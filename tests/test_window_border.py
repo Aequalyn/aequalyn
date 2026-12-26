@@ -178,7 +178,8 @@ hl = {
   get_active_window = function() return win end,
   get_active_special_workspace = function() return special end,
   get_layers = function() return layers end,
-  animation = function(t) anim = t end,
+  -- as Hyprland: a speed over 100 is an error on the screen, and changes nothing
+  animation = function(t) if t.speed > 100 or t.speed <= 0 then refused = true else anim = t end end,
   window_rule = function(t) t.on = true; t.set_enabled = function(self, v) self.on = v end; rules[#rules + 1] = t; return t end,
 }
 local function tell(tag)
@@ -191,6 +192,8 @@ if arg[3] then aequalyn_gaming = { border = 3 } end
 os.remove(os.getenv("XDG_RUNTIME_DIR") .. "/aequalyn/window-border.lua")
 dofile(file); tell("start")
 state('return { move = "flow", turn = 6, rest = false }'); aequalyn_borders.load(); tell("flow")
+state('return { move = "flow", turn = 12, rest = false }'); aequalyn_borders.load(); tell("battery")
+state('return { move = "run", turn = 20, rest = false }'); aequalyn_borders.load(); tell("slowest"); print("refused", tostring(refused))
 state('return { move = "run", turn = 3, rest = false }'); aequalyn_borders.load(); tell("run")
 aequalyn_borders.load(); tell("again")
 state('return { move = "run", turn = 3, rest = true }'); aequalyn_borders.load(); tell("rest")
@@ -216,6 +219,7 @@ state('return { move = "flow", turn = 6, rest = true }'); aequalyn_borders.load(
     r = hypr("0xff7aa2f7 0xfff7768e")
     ok(r["start"] == [two, "once", "0.01", "0", "0"], "nothing moves at first, and the border is as it was")
     ok(r["flow"][:3] == [two, "loop", "60"], "flow: the theme's own gradient turns")
+    ok(r["battery"][1:3] == ["loop", "100"] and r["slowest"][1:3] == ["loop", "100"] and r["refused"] == ["nil"], "half the speed on battery stays within what Hyprland takes")
     ok(r["run"][0].count("0xff7aa2f7") == 4 and r["run"][0].endswith("0xffe4ecfd") and r["run"][2] == "30", "run: one light")
     ok(r["again"] == r["run"], "the same asked twice stays the same")
     ok(r["rest"][1] == "once", "rest: it stops")

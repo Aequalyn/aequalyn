@@ -47,10 +47,12 @@ local function lighter(c, by)
   end)) .. c:sub(7, 8)
 end
 
+-- a turn takes ten seconds at most: Hyprland refuses a slower animation, with an error on the
+-- screen at every reload
 local function wanted()
   local ok, w = pcall(dofile, FILE)
   if not ok or type(w) ~= "table" or (w.move ~= "flow" and w.move ~= "run") then return nil end
-  return { move = w.move, turn = math.max(1, math.min(30, tonumber(w.turn) or 6)), rest = w.rest == true }
+  return { move = w.move, turn = math.max(1, math.min(10, tonumber(w.turn) or 6)), rest = w.rest == true }
 end
 
 -- The turn begins when a window gets the focus, so one that has it already stays still. A
