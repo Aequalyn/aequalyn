@@ -17,10 +17,11 @@ done
 #                                           that one pinned command without the password
 #   aequalyn-gate-rules disallow -- <argv>  take that allowance back
 #
-# The wheel rules are three commands, each a root-owned script with a fixed argument that
-# trusts nothing but a checked value: the browsers' colour (a hex colour), its removal, and
-# the login screen's theme (the name of an installed one). "Always allow this" adds only
-# commands from the fixed list below; packages and the installer keep asking.
+# The wheel rules are four commands, each a root-owned script with a fixed argument that
+# trusts nothing but a checked value: the browsers' colour (a hex colour), its removal,
+# the login screen's theme (the name of an installed one) and its colours (hex colours).
+# "Always allow this" adds only commands from the fixed list below; packages and the
+# installer keep asking.
 set -euo pipefail
 
 FILE=${AEQUALYN_GATE_RULES:-/etc/sudoers.d/aequalyn-gate}
@@ -33,6 +34,7 @@ ALLOWED=${AEQUALYN_GATE_ALLOWED:-/etc/sudoers.d/aequalyn-gate-allowed}
 ALLOWABLE=(
     "/usr/local/bin/aequalyn-sddm gate-autologin"
     "/usr/local/bin/aequalyn-sddm gate-apply"
+    "/usr/local/bin/aequalyn-sddm gate-palette"
     "/usr/local/bin/aequalyn-browser-theme gate-publish"
     "/usr/local/bin/aequalyn-browser-theme gate-clear"
     "/usr/local/bin/aequalyn-wifi-secrets"
@@ -98,5 +100,5 @@ case "${1:-}" in
 esac
 
 install_rules "$FILE" '# Written by aequalyn-gate-rules: what a theme change does as root, without the password.
-%wheel ALL=(root) NOPASSWD: /usr/local/bin/aequalyn-browser-theme gate-publish, /usr/local/bin/aequalyn-browser-theme gate-clear, /usr/local/bin/aequalyn-sddm gate-apply
+%wheel ALL=(root) NOPASSWD: /usr/local/bin/aequalyn-browser-theme gate-publish, /usr/local/bin/aequalyn-browser-theme gate-clear, /usr/local/bin/aequalyn-sddm gate-apply, /usr/local/bin/aequalyn-sddm gate-palette
 '

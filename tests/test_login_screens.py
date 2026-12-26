@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
 ok('cp -p "/usr/share/sddm/themes/$name/theme.conf.user"' in upd, "so does every update")
 # the theme's colours: a gated root half that trusts nothing it is handed
 sd = (ROOT / "bin/aequalyn-sddm").read_text()
+ok("/usr/local/bin/aequalyn-sddm gate-palette\n" in open(ROOT / "bin/aequalyn-gate-rules").read(), "a theme change gives them its colours without the password")
 ok("gate-palette)" in sd and "^#[0-9a-fA-F]{6}$" in sd, "the root half takes only #rrggbb colours")
 ok("aequalyn-dawn" not in sd, "every Aequalyn login screen follows the theme, Dawn too")
 ok('"palette on (as it is)"' in sd and '"palette off (as it is)"' in sd, "a sync with nothing to change asks nothing")
