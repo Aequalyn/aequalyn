@@ -2,9 +2,22 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.1.1  ·  2026-12-26
+
+3 commits, 2026-12-26.
+
+### Bug fixes (1)
+
+- 2026-12-26  core: fix(wallpaper): make a preview again when its wallpaper has changed
+
+### Small changes (2)
+
+- 2026-12-26  themes: style(themes): small adjustments
+- 2026-12-26  site: style(themes): small adjustments
+
 ## 0.2.1.0  ·  2026-12-26
 
-10 commits, 2026-12-26.
+11 commits, 2026-12-26.
 
 ### Features (4)
 
@@ -13,8 +26,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-26  themes: feat(themes): give every system the Christmas and New Year themes from the start
 - 2026-12-26  site: feat(themes): dress the site for Christmas with falling snow and for New Year 2027 with fireworks, by night and by day
 
-### Small changes (6)
+### Small changes (7)
 
+- 2026-12-26  core: docs(release): publish Aequalyn 0.2.1.0
 - 2026-12-26  github: docs(readme): count the four new themes
 - 2026-12-26  site: docs(themes): show the Christmas and New Year themes in the docs in every language
 - 2026-12-26  site: docs(readme): say where the season's themes live
