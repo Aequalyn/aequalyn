@@ -79,6 +79,9 @@ turns the same machine into a console for the controller.
 - **Printing** — `aequalyn-printing`, through CUPS: turned on from the Printers page, it finds
   printers on the network and on USB, adds them (no driver for most), and prints documents,
   pictures and text from Aequalyn FM's right-click menu; every app prints on the same printers.
+- **System packages** — `aequalyn-pkg-updates`: the Updates page shows what waits in Arch and the
+  AUR, Flatpak, Snap and your AppImages, updates one of them or all, and can tell you when there is
+  something new. It never installs anything by itself.
 - **Firmware updates** — `aequalyn-firmware`, through fwupd: the Updates page looks for new firmware
   for the computer and its devices when you ask, and installs only what their makers signed, one
   device at a time, with the charger in and the computer kept awake.

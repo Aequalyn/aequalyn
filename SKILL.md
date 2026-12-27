@@ -160,6 +160,8 @@ Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
 `aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
 `aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-printing` (printers, through CUPS),
+`aequalyn-pkg-updates` (Arch + AUR, Flatpak, Snap and AppImages: `check` changes nothing, not even
+pacman's lists),
 `aequalyn-firmware` (firmware updates, through fwupd: never forced, never by itself),
 `aequalyn-report` (a problem report without personal details; it never sends anything itself),
 `aequalyn-sound` (the equaliser and the microphone's noise removal, through PipeWire),
