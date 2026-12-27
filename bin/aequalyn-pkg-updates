@@ -10,9 +10,13 @@ Sources: arch, flatpak, snap, appimage. `arch` is Arch packages and AUR together
 whenever yay, paru or another AUR helper is installed; with no AUR helper it is
 Arch alone. Arch and AUR are never separate choices.
 
-AppImages are the ones imported by aequalyn-store (Market ones checked against
-the catalog) plus those that carry their own update information for
-appimageupdatetool / appimageupdate.
+AppImages are the ones aequalyn-store imported and any other in ~/Applications. One
+from the Market follows the catalog, so it only ever becomes a file that was reviewed;
+the others are asked with appimageupdatetool, where it is installed, for the update
+information they carry themselves. How many could not be asked is said as `unchecked`.
+
+A source that could not be asked (no network, a broken helper) has an `error`: it is
+never reported as up to date.
 
 Aequalyn itself is checked by aequalyn-update and firmware by aequalyn-firmware.
 `detect` and `check` never change anything; `update` runs in the live terminal so
@@ -24,39 +28,39 @@ if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
     print(__doc__, end="")
     sys.exit(0)
 
+import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HOME = Path.home()
-DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
-STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
 APPS_DIR = HOME / "Applications"
 
-# AUR helpers, in the order they are preferred. The query is read-only; the
-# upgrade command always brings Arch and AUR in one go (aura needs two steps).
-AUR_HELPERS = [
-    ("yay", ["-Qua"], [["-Syu"]]),
-    ("paru", ["-Qua"], [["-Syu"]]),
-    ("pikaur", ["-Qua"], [["-Syu"]]),
-    ("trizen", ["-Qua"], [["-Syu"]]),
-    ("aura", ["-Qua"], [["-Syu"], ["-Akua"]]),
-    ("aurman", ["-Qua"], [["-Syu"]]),
-    ("pacaur", ["-Qua"], [["-Syu"]]),
-]
+# AUR helpers, in the order they are preferred. All of them list what is newer with
+# -Qua, which changes nothing, and bring Arch and AUR in one go with -Syu.
+AUR_HELPERS = ("yay", "paru", "pikaur", "trizen", "aurman", "pacaur")
 ALL_SOURCES = ("arch", "flatpak", "snap", "appimage")
+UPDATE_TOOL = "appimageupdatetool"
 CHECK_TIMEOUT = 40
+FETCH_TIMEOUT = 150   # the package lists, on a slow connection
 
 
-def run(argv, timeout=CHECK_TIMEOUT, env=None):
+def run(argv, timeout=CHECK_TIMEOUT):
     """run a read-only command, returning (returncode, stdout, stderr); never raises"""
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+        # in English: what they say when it goes wrong is read here
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
+                           env=dict(os.environ, LC_ALL="C.UTF-8"))
         return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
-    except (OSError, subprocess.SubprocessError):
-        return 127, "", ""
+    except subprocess.TimeoutExpired:
+        return 124, "", argv[0] + ": took too long"
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, "", argv[0] + ": " + str(e)
 
 
 def lines(text):
@@ -64,17 +68,23 @@ def lines(text):
 
 
 def aur_helper():
-    for name, _query, _upgrade in AUR_HELPERS:
-        if shutil.which(name):
+    """the first AUR helper that starts: one built for an older pacman no longer does,
+    and Arch is then updated without it"""
+    for name in AUR_HELPERS:
+        if shutil.which(name) and run([name, "--version"], timeout=10)[0] == 0:
             return name
     return ""
 
 
-def helper_spec(name):
-    for spec in AUR_HELPERS:
-        if spec[0] == name:
-            return spec
-    return None
+NEWER = re.compile(r"\S+ \S+ -> \S+$")   # "name 1.0-1 -> 1.1-1", among whatever else a helper prints
+
+
+def newer(text):
+    return [s for s in lines(re.sub(r"\x1b\[[0-9;]*m", "", text)) if NEWER.match(s)]
+
+
+def last(text, otherwise):
+    return (lines(text) or [otherwise])[-1]
 
 
 def appimage_list():
@@ -113,7 +123,7 @@ def snap_ready():
 
 def detect():
     arch = bool(shutil.which("pacman"))
-    helper = aur_helper()
+    helper = aur_helper() if arch else ""
     flatpak = bool(shutil.which("flatpak"))
     snap = snap_ready()
     apps = appimage_list()
@@ -130,6 +140,9 @@ def detect():
         "arch": arch,
         "aurHelper": helper,
         "combinedArch": arch and bool(helper),
+        # the running kernel's modules are gone: it was replaced, and waits for a restart
+        "restart": arch and Path("/usr/lib/modules").is_dir()
+                   and not Path("/usr/lib/modules", os.uname().release).is_dir(),
         "flatpak": flatpak,
         "snap": snap,
         "appimages": len(apps),
@@ -137,104 +150,127 @@ def detect():
     }
 
 
+def arch_updates():
+    """newer packages in Arch's repositories, against lists fetched now: (items, error).
+    The system's own lists are never touched: refreshed without an upgrade, the next
+    install would be a partial one."""
+    if shutil.which("checkupdates"):
+        rc, out, err = run(["checkupdates"], timeout=FETCH_TIMEOUT)
+        # 0 with updates, 2 without any, 1 when it could not find out
+        return (newer(out), "") if rc == 0 else ([], "") if rc == 2 else ([], last(err, "checkupdates failed"))
+    # the same without pacman-contrib: a copy of the lists of our own, fetched under fakeroot
+    if not shutil.which("fakeroot"):
+        return [], "checkupdates (pacman-contrib) is not installed"
+    db = CACHE / "aequalyn/pacman"
+    try:
+        db.mkdir(parents=True, exist_ok=True)
+        with open(db / ".lock", "w") as one:
+            fcntl.flock(one, fcntl.LOCK_EX)
+            (db / "db.lck").unlink(missing_ok=True)
+            system = Path(run(["pacman-conf", "DBPath"], timeout=10)[1] or "/var/lib/pacman/")
+            local = db / "local"
+            if not local.is_symlink() or os.readlink(local) != str(system / "local"):
+                local.unlink(missing_ok=True)
+                local.symlink_to(system / "local")
+            box = ["--disable-sandbox"] if "--disable-sandbox" in run(["pacman", "-S", "--help"], timeout=10)[1] else []
+            rc, _, err = run(["fakeroot", "--", "pacman", "-Sy", *box, "--dbpath", str(db), "--logfile", "/dev/null"],
+                             timeout=FETCH_TIMEOUT)
+            if rc != 0:
+                return [], last(err, "the package lists could not be fetched")
+            rc, out, err = run(["pacman", "-Qu", "--dbpath", str(db)])
+    except OSError as e:
+        return [], str(e)
+    if rc != 0 and err:
+        return [], last(err, "")
+    return newer(out), ""
+
+
+def aur_updates(helper):
+    rc, out, err = run([helper, "-Qua"], timeout=CHECK_TIMEOUT + 20)
+    # 1 is also how they say that nothing is newer: it failed only when it says so
+    wrong = [s for s in lines(err) if re.search(r"error|fail|could not|unable|time.?out|too long", s, re.I)]
+    if rc != 0 and (rc != 1 or wrong):
+        return [], (wrong or [last(err, helper + " failed")])[-1]
+    return ["AUR: " + s for s in newer(out)], ""
+
+
 def check_arch(caps):
-    items, error = [], ""
-    if caps["arch"]:
-        if shutil.which("checkupdates"):
-            rc, out, err = run(["checkupdates"])
-        else:
-            # pacman -Qu is read-only; with a locked database checkupdates is safer
-            rc, out, err = run(["pacman", "-Qu"])
-        if rc == 0:
-            items += lines(out)
-        elif rc != 1 and err:
-            error = err.splitlines()[-1]
+    items, error = arch_updates()
     if caps["aurHelper"]:
-        spec = helper_spec(caps["aurHelper"])
-        rc, out, err = run([caps["aurHelper"]] + spec[1], timeout=CHECK_TIMEOUT + 20)
-        if rc == 0:
-            items += ["AUR: " + s for s in lines(out)]
-        elif rc != 1 and err:
-            error = (error + "; " if error else "") + err.splitlines()[-1]
-    return {"count": len(items), "items": items, "error": error,
-            "arch": bool(caps["arch"]), "aurHelper": caps["aurHelper"]}
+        more, wrong = aur_updates(caps["aurHelper"])
+        items = items + more
+        error = "; ".join(e for e in (error, wrong) if e)
+    return {"count": len(items), "items": items, "error": error}
 
 
 def check_flatpak():
-    found, errors = set(), []
-    for scope in ([], ["--user"]):
-        rc, out, err = run(["flatpak"] + scope + ["remote-ls", "--updates", "--columns=application"])
-        if rc == 0:
-            found.update(lines(out))
-        elif err and not scope:
-            errors.append(err.splitlines()[-1])
-    items = sorted(found)
-    return {"count": len(items), "items": items, "error": "; ".join(errors)}
+    # both installations, yours and the system's
+    rc, out, err = run(["flatpak", "remote-ls", "--updates", "--columns=application"], timeout=CHECK_TIMEOUT * 2)
+    items = sorted(set(lines(out))) if rc == 0 else []
+    return {"count": len(items), "items": items, "error": "" if rc == 0 else last(err, "flatpak failed")}
 
 
 def check_snap():
     rc, out, err = run(["snap", "refresh", "--list"])
-    if rc == 0:
-        items = lines(out)[1:]   # first line is the table header
-        return {"count": len(items), "items": items, "error": ""}
-    return {"count": 0, "items": [], "error": err.splitlines()[-1] if err else "snap refresh --list failed"}
+    items = lines(out)[1:] if rc == 0 else []   # the first line is the table's header
+    return {"count": len(items), "items": items, "error": "" if rc == 0 else last(err, "snap failed")}
 
 
-def market_items(store):
-    rc, out, _ = run([store, "market", "--json"], timeout=12)
+def market_updates(store, apps):
+    """AppImages that came from the Market and have a newer reviewed file there: (items, error)"""
+    mine = {a.get("id") for a in apps if a.get("sha256")}
+    if not store or not mine:
+        return [], ""
+    rc, _, err = run([store, "refresh"], timeout=CHECK_TIMEOUT)
     if rc != 0:
-        return []
+        return [], last(err, "the Market could not be reached")
+    rc, out, err = run([store, "market", "--json"], timeout=12)
     try:
-        doc = json.loads(out)
-        return doc if isinstance(doc, list) else []
-    except (ValueError, TypeError):
-        return []
+        doc = json.loads(out) if rc == 0 else None
+    except ValueError:
+        doc = None
+    if not isinstance(doc, list):
+        return [], last(err, "the Market's catalog could not be read")
+    return [i for i in doc if i.get("kind") == "appimage" and i.get("id") in mine
+            and i.get("state") == "update available"], ""
 
 
-def updater_tool():
-    for name in ("appimageupdatetool", "appimageupdate"):
-        if shutil.which(name):
-            return name
-    return ""
+def self_updates(apps):
+    """the other AppImages that say themselves there is a newer one: (apps, how many can't be asked)"""
+    own = [a for a in apps if not a.get("sha256") and Path(a.get("path") or "").is_file()]
+    if not shutil.which(UPDATE_TOOL):
+        return [], len(own)
+    newer, silent = [], 0
+    for a in own:
+        # 1: a newer one, 0: none, anything else: no update information in it, or no network
+        rc, _, _ = run([UPDATE_TOOL, "-j", a["path"]], timeout=30)
+        if rc == 1:
+            newer.append(a)
+        elif rc != 0:
+            silent += 1
+    return newer, silent
+
+
+def name_of(app):
+    return str(app.get("label") or app.get("id") or Path(app.get("path") or "").name)
 
 
 def check_appimage(caps):
     apps = appimage_list()
-    store = shutil.which("aequalyn-store")
-    tool = updater_tool()
-    items = []
-    if store:
-        # the catalog's last refresh; nothing is installed here
-        run([store, "refresh"], timeout=30)
-        for it in market_items(store):
-            if it.get("kind") == "appimage" and it.get("state") == "update available":
-                items.append("Market: " + str(it.get("id") or it.get("label")))
-    if tool:
-        for a in apps:
-            p = a.get("path") or ""
-            if not p or not Path(p).is_file():
-                continue
-            # appimageupdatetool -j exits 1 when the AppImage has an update; 0 when not
-            # (and with no update information, it fails: that is not an update)
-            rc, _, _ = run([tool, "-j", p], timeout=30)
-            if rc == 1:
-                items.append(str(a.get("label") or Path(p).name))
-    return {"count": len(items), "items": items, "error": "", "installed": len(apps)}
+    market, error = market_updates(shutil.which("aequalyn-store"), apps)
+    newer, silent = self_updates(apps)
+    items = [name_of(a) for a in market + newer]
+    return {"count": len(items), "items": items, "error": error, "unchecked": silent}
 
 
 def check(sources):
     caps = detect()
-    allowed = [s for s in sources if s in caps["sources"]]
-    out = {}
-    for s in allowed:
-        if s == "arch":
-            out[s] = check_arch(caps)
-        elif s == "flatpak":
-            out[s] = check_flatpak()
-        elif s == "snap":
-            out[s] = check_snap()
-        elif s == "appimage":
-            out[s] = check_appimage(caps)
+    how = {"arch": lambda: check_arch(caps), "flatpak": check_flatpak, "snap": check_snap,
+           "appimage": lambda: check_appimage(caps)}
+    allowed = [s for s in ALL_SOURCES if s in sources and s in caps["sources"]]
+    # side by side: one that waits for its server holds up none of the others
+    with ThreadPoolExecutor(max_workers=len(ALL_SOURCES)) as pool:
+        out = dict(zip(allowed, pool.map(lambda s: how[s](), allowed)))
     return {
         "caps": caps,
         "sources": out,
@@ -253,26 +289,14 @@ def sudo(argv):
 def update_arch(caps):
     helper = caps["aurHelper"]
     if helper:
-        for args in helper_spec(helper)[2]:
-            rc = os.spawnvp(os.P_WAIT, helper, [helper] + args)
-            if rc != 0:
-                return rc
-        return 0
-    if not caps["arch"]:
-        print("Arch is not installed", file=sys.stderr)
-        return 1
+        return os.spawnvp(os.P_WAIT, helper, [helper, "-Syu"])
     cmd = sudo(["pacman", "-Syu"])
     return os.spawnvp(os.P_WAIT, cmd[0], cmd)
 
 
 def update_flatpak():
-    rc = os.spawnvp(os.P_WAIT, "flatpak", ["flatpak", "update", "-y"])
-    if rc != 0:
-        return rc
-    urc, out, _ = run(["flatpak", "--user", "remotes"], timeout=10)
-    if urc == 0 and lines(out):
-        return os.spawnvp(os.P_WAIT, "flatpak", ["flatpak", "--user", "update", "-y"])
-    return 0
+    # both installations, yours and the system's
+    return os.spawnvp(os.P_WAIT, "flatpak", ["flatpak", "update", "-y"])
 
 
 def update_snap():
@@ -282,33 +306,18 @@ def update_snap():
 
 def update_appimage():
     store = shutil.which("aequalyn-store")
-    tool = updater_tool()
-    rc = 0
-    if store:
-        run([store, "refresh"], timeout=30)
-        for it in market_items(store):
-            if it.get("kind") != "appimage" or it.get("state") != "update available":
-                continue
-            ident = str(it.get("id") or "")
-            if not ident:
-                continue
-            print("==> " + str(it.get("label") or ident))
-            got = os.spawnvp(os.P_WAIT, store, [store, "install-market", ident])
-            if got != 0:
-                rc = got
-    if tool:
-        for a in appimage_list():
-            p = a.get("path") or ""
-            if not p or not Path(p).is_file():
-                continue
-            check_rc, _, _ = run([tool, "-j", p], timeout=30)
-            if check_rc != 1:
-                continue
-            print("==> " + str(a.get("label") or Path(p).name))
-            # -O: the file is written over, never a second copy; the Store's record keeps its path
-            got = os.spawnvp(os.P_WAIT, tool, [tool, "-O", p])
-            if got != 0:
-                rc = got
+    apps = appimage_list()
+    market, error = market_updates(store, apps)
+    if error:
+        print(error, file=sys.stderr)
+    rc = 1 if error else 0
+    for it in market:
+        print("==> " + name_of(it), flush=True)
+        rc = os.spawnvp(os.P_WAIT, store, [store, "install-market", str(it["id"])]) or rc
+    for a in self_updates(apps)[0]:
+        print("==> " + name_of(a), flush=True)
+        # -O: the file is written over, never a second copy; the Store's record keeps its path
+        rc = os.spawnvp(os.P_WAIT, UPDATE_TOOL, [UPDATE_TOOL, "-O", a["path"]]) or rc
     return rc
 
 
