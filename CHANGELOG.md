@@ -2,16 +2,38 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.2.0  ·  2026-12-27
+
+8 commits, 2026-12-27.
+
+### Features (3)
+
+- 2026-12-27  shell: feat(i18n): translate the system package updates into every language
+- 2026-12-27  shell: feat(updates): system packages, update notifications and check interval
+- 2026-12-27  core: feat(updates): check and update Arch + AUR, Flatpak, Snap and AppImages
+
+### Bug fixes (3)
+
+- 2026-12-27  shell: fix(updates): never stop a system upgrade for the memory it uses
+- 2026-12-27  shell: fix(updates): show package updates in the Control Center's style, with their list, their terminal and one notification for what is new
+- 2026-12-27  core: fix(updates): check packages against fresh lists, name what could not be checked and keep Market AppImages to their reviewed files
+
+### Small changes (2)
+
+- 2026-12-27  shell: docs(updates): describe the package sources and the notifications
+- 2026-12-27  core: docs(updates): describe the system package updates
+
 ## 0.2.1.1  ·  2026-12-26
 
-3 commits, 2026-12-26.
+4 commits, 2026-12-26.
 
 ### Bug fixes (1)
 
 - 2026-12-26  core: fix(wallpaper): make a preview again when its wallpaper has changed
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-26  core: docs(release): publish Aequalyn 0.2.1.1
 - 2026-12-26  themes: style(themes): small adjustments
 - 2026-12-26  site: style(themes): small adjustments
 
