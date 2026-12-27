@@ -2,9 +2,24 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.3.0  ·  2026-12-27
+
+5 commits, 2026-12-27.
+
+### Features (4)
+
+- 2026-12-27  shell: feat(notifications): show each website and app by its own name, one card for each sender, in three styles, with replies, quiet hours and rules
+- 2026-12-27  shell: feat(settings): give Notifications a full page for style, place, time, do not disturb, apps, websites and closed browsers
+- 2026-12-27  shell: feat(i18n): translate the notification settings into every language
+- 2026-12-27  core: feat(notifications): add aequalyn-web-notifications to keep a browser receiving with no window open
+
+### Small changes (1)
+
+- 2026-12-27  shell: docs(notifications): describe the new styles, rules and settings
+
 ## 0.2.2.0  ·  2026-12-27
 
-8 commits, 2026-12-27.
+9 commits, 2026-12-27.
 
 ### Features (3)
 
@@ -18,8 +33,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-27  shell: fix(updates): show package updates in the Control Center's style, with their list, their terminal and one notification for what is new
 - 2026-12-27  core: fix(updates): check packages against fresh lists, name what could not be checked and keep Market AppImages to their reviewed files
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-27  core: docs(release): publish Aequalyn 0.2.2.0
 - 2026-12-27  shell: docs(updates): describe the package sources and the notifications
 - 2026-12-27  core: docs(updates): describe the system package updates
 
