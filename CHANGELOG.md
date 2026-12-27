@@ -2,9 +2,17 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.3.1  ·  2026-12-27
+
+1 commit, 2026-12-27.
+
+### Bug fixes (1)
+
+- 2026-12-27  shell: fix(notifications): open a web app's message in that web app's window and any other website's in the browser window that shows it
+
 ## 0.2.3.0  ·  2026-12-27
 
-5 commits, 2026-12-27.
+6 commits, 2026-12-27.
 
 ### Features (4)
 
@@ -13,8 +21,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-27  shell: feat(i18n): translate the notification settings into every language
 - 2026-12-27  core: feat(notifications): add aequalyn-web-notifications to keep a browser receiving with no window open
 
-### Small changes (1)
+### Small changes (2)
 
+- 2026-12-27  core: docs(release): publish Aequalyn 0.2.3.0
 - 2026-12-27  shell: docs(notifications): describe the new styles, rules and settings
 
 ## 0.2.2.0  ·  2026-12-27
