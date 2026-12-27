@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Check and update Arch + AUR, Flatpak, Snap and AppImages for the Control Center
+"""aequalyn-pkg-updates -- what the Updates page runs for system packages.
+
+  aequalyn-pkg-updates detect                    report the installed sources as JSON
+  aequalyn-pkg-updates check [--sources a,b,c]    check what has updates, as JSON
+  aequalyn-pkg-updates update <source>            install updates for one source
+
+Sources: arch, flatpak, snap, appimage. `arch` is Arch packages and AUR together
+whenever yay, paru or another AUR helper is installed; with no AUR helper it is
+Arch alone. Arch and AUR are never separate choices.
+
+AppImages are the ones imported by aequalyn-store (Market ones checked against
+the catalog) plus those that carry their own update information for
+appimageupdatetool / appimageupdate.
+
+Aequalyn itself is checked by aequalyn-update and firmware by aequalyn-firmware.
+`detect` and `check` never change anything; `update` runs in the live terminal so
+the package managers and sudo can ask for a password.
+"""
+import sys
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    print(__doc__, end="")
+    sys.exit(0)
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+APPS_DIR = HOME / "Applications"
+
+# AUR helpers, in the order they are preferred. The query is read-only; the
+# upgrade command always brings Arch and AUR in one go (aura needs two steps).
+AUR_HELPERS = [
+    ("yay", ["-Qua"], [["-Syu"]]),
+    ("paru", ["-Qua"], [["-Syu"]]),
+    ("pikaur", ["-Qua"], [["-Syu"]]),
+    ("trizen", ["-Qua"], [["-Syu"]]),
+    ("aura", ["-Qua"], [["-Syu"], ["-Akua"]]),
+    ("aurman", ["-Qua"], [["-Syu"]]),
+    ("pacaur", ["-Qua"], [["-Syu"]]),
+]
+ALL_SOURCES = ("arch", "flatpak", "snap", "appimage")
+CHECK_TIMEOUT = 40
+
+
+def run(argv, timeout=CHECK_TIMEOUT, env=None):
+    """run a read-only command, returning (returncode, stdout, stderr); never raises"""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+        return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return 127, "", ""
+
+
+def lines(text):
+    return [s.strip() for s in text.splitlines() if s.strip()]
+
+
+def aur_helper():
+    for name, _query, _upgrade in AUR_HELPERS:
+        if shutil.which(name):
+            return name
+    return ""
+
+
+def helper_spec(name):
+    for spec in AUR_HELPERS:
+        if spec[0] == name:
+            return spec
+    return None
+
+
+def appimage_list():
+    """the AppImages the Store imported, plus any AppImage in ~/Applications"""
+    out = []
+    seen = set()
+    store = shutil.which("aequalyn-store")
+    if store:
+        rc, text, _ = run([store, "list", "appimage", "--json"], timeout=8)
+        if rc == 0:
+            try:
+                items = json.loads(text)
+                if isinstance(items, list):
+                    for rec in items:
+                        path = rec.get("path") or str(APPS_DIR / rec.get("file", ""))
+                        out.append(dict(rec, path=path))
+                        seen.add(os.path.realpath(path))
+            except (ValueError, TypeError):
+                pass
+    if APPS_DIR.is_dir():
+        for p in sorted(APPS_DIR.iterdir()):
+            if p.is_file() and p.name.lower().endswith(".appimage") and os.path.realpath(p) not in seen:
+                out.append({"id": p.stem, "label": p.stem, "path": str(p), "source": "", "sha256": ""})
+                seen.add(os.path.realpath(p))
+    return out
+
+
+def snap_ready():
+    if not shutil.which("snap"):
+        return False
+    if not shutil.which("snapd") and not os.path.exists("/run/snapd.socket"):
+        return False
+    rc, _, _ = run(["snap", "version"], timeout=5)
+    return rc == 0
+
+
+def detect():
+    arch = bool(shutil.which("pacman"))
+    helper = aur_helper()
+    flatpak = bool(shutil.which("flatpak"))
+    snap = snap_ready()
+    apps = appimage_list()
+    sources = []
+    if arch:
+        sources.append("arch")
+    if flatpak:
+        sources.append("flatpak")
+    if snap:
+        sources.append("snap")
+    if apps:
+        sources.append("appimage")
+    return {
+        "arch": arch,
+        "aurHelper": helper,
+        "combinedArch": arch and bool(helper),
+        "flatpak": flatpak,
+        "snap": snap,
+        "appimages": len(apps),
+        "sources": sources,
+    }
+
+
+def check_arch(caps):
+    items, error = [], ""
+    if caps["arch"]:
+        if shutil.which("checkupdates"):
+            rc, out, err = run(["checkupdates"])
+        else:
+            # pacman -Qu is read-only; with a locked database checkupdates is safer
+            rc, out, err = run(["pacman", "-Qu"])
+        if rc == 0:
+            items += lines(out)
+        elif rc != 1 and err:
+            error = err.splitlines()[-1]
+    if caps["aurHelper"]:
+        spec = helper_spec(caps["aurHelper"])
+        rc, out, err = run([caps["aurHelper"]] + spec[1], timeout=CHECK_TIMEOUT + 20)
+        if rc == 0:
+            items += ["AUR: " + s for s in lines(out)]
+        elif rc != 1 and err:
+            error = (error + "; " if error else "") + err.splitlines()[-1]
+    return {"count": len(items), "items": items, "error": error,
+            "arch": bool(caps["arch"]), "aurHelper": caps["aurHelper"]}
+
+
+def check_flatpak():
+    found, errors = set(), []
+    for scope in ([], ["--user"]):
+        rc, out, err = run(["flatpak"] + scope + ["remote-ls", "--updates", "--columns=application"])
+        if rc == 0:
+            found.update(lines(out))
+        elif err and not scope:
+            errors.append(err.splitlines()[-1])
+    items = sorted(found)
+    return {"count": len(items), "items": items, "error": "; ".join(errors)}
+
+
+def check_snap():
+    rc, out, err = run(["snap", "refresh", "--list"])
+    if rc == 0:
+        items = lines(out)[1:]   # first line is the table header
+        return {"count": len(items), "items": items, "error": ""}
+    return {"count": 0, "items": [], "error": err.splitlines()[-1] if err else "snap refresh --list failed"}
+
+
+def market_items(store):
+    rc, out, _ = run([store, "market", "--json"], timeout=12)
+    if rc != 0:
+        return []
+    try:
+        doc = json.loads(out)
+        return doc if isinstance(doc, list) else []
+    except (ValueError, TypeError):
+        return []
+
+
+def updater_tool():
+    for name in ("appimageupdatetool", "appimageupdate"):
+        if shutil.which(name):
+            return name
+    return ""
+
+
+def check_appimage(caps):
+    apps = appimage_list()
+    store = shutil.which("aequalyn-store")
+    tool = updater_tool()
+    items = []
+    if store:
+        # the catalog's last refresh; nothing is installed here
+        run([store, "refresh"], timeout=30)
+        for it in market_items(store):
+            if it.get("kind") == "appimage" and it.get("state") == "update available":
+                items.append("Market: " + str(it.get("id") or it.get("label")))
+    if tool:
+        for a in apps:
+            p = a.get("path") or ""
+            if not p or not Path(p).is_file():
+                continue
+            # appimageupdatetool -j exits 1 when the AppImage has an update; 0 when not
+            # (and with no update information, it fails: that is not an update)
+            rc, _, _ = run([tool, "-j", p], timeout=30)
+            if rc == 1:
+                items.append(str(a.get("label") or Path(p).name))
+    return {"count": len(items), "items": items, "error": "", "installed": len(apps)}
+
+
+def check(sources):
+    caps = detect()
+    allowed = [s for s in sources if s in caps["sources"]]
+    out = {}
+    for s in allowed:
+        if s == "arch":
+            out[s] = check_arch(caps)
+        elif s == "flatpak":
+            out[s] = check_flatpak()
+        elif s == "snap":
+            out[s] = check_snap()
+        elif s == "appimage":
+            out[s] = check_appimage(caps)
+    return {
+        "caps": caps,
+        "sources": out,
+        "checked": len(out),
+        "total": sum(v["count"] for v in out.values()),
+        "available": [s for s, v in out.items() if v["count"] > 0],
+    }
+
+
+def sudo(argv):
+    if os.geteuid() == 0:
+        return argv
+    return ["sudo"] + argv
+
+
+def update_arch(caps):
+    helper = caps["aurHelper"]
+    if helper:
+        for args in helper_spec(helper)[2]:
+            rc = os.spawnvp(os.P_WAIT, helper, [helper] + args)
+            if rc != 0:
+                return rc
+        return 0
+    if not caps["arch"]:
+        print("Arch is not installed", file=sys.stderr)
+        return 1
+    cmd = sudo(["pacman", "-Syu"])
+    return os.spawnvp(os.P_WAIT, cmd[0], cmd)
+
+
+def update_flatpak():
+    rc = os.spawnvp(os.P_WAIT, "flatpak", ["flatpak", "update", "-y"])
+    if rc != 0:
+        return rc
+    urc, out, _ = run(["flatpak", "--user", "remotes"], timeout=10)
+    if urc == 0 and lines(out):
+        return os.spawnvp(os.P_WAIT, "flatpak", ["flatpak", "--user", "update", "-y"])
+    return 0
+
+
+def update_snap():
+    cmd = sudo(["snap", "refresh"])
+    return os.spawnvp(os.P_WAIT, cmd[0], cmd)
+
+
+def update_appimage():
+    store = shutil.which("aequalyn-store")
+    tool = updater_tool()
+    rc = 0
+    if store:
+        run([store, "refresh"], timeout=30)
+        for it in market_items(store):
+            if it.get("kind") != "appimage" or it.get("state") != "update available":
+                continue
+            ident = str(it.get("id") or "")
+            if not ident:
+                continue
+            print("==> " + str(it.get("label") or ident))
+            got = os.spawnvp(os.P_WAIT, store, [store, "install-market", ident])
+            if got != 0:
+                rc = got
+    if tool:
+        for a in appimage_list():
+            p = a.get("path") or ""
+            if not p or not Path(p).is_file():
+                continue
+            check_rc, _, _ = run([tool, "-j", p], timeout=30)
+            if check_rc != 1:
+                continue
+            print("==> " + str(a.get("label") or Path(p).name))
+            # -O: the file is written over, never a second copy; the Store's record keeps its path
+            got = os.spawnvp(os.P_WAIT, tool, [tool, "-O", p])
+            if got != 0:
+                rc = got
+    return rc
+
+
+def main(argv):
+    cmd = argv[0]
+    if cmd == "detect":
+        print(json.dumps(detect(), indent=2))
+        return 0
+    if cmd == "check":
+        sources = ALL_SOURCES
+        if "--sources" in argv:
+            i = argv.index("--sources")
+            if i + 1 >= len(argv):
+                print("usage: aequalyn-pkg-updates check [--sources a,b,c]", file=sys.stderr)
+                return 2
+            sources = [s.strip() for s in argv[i + 1].split(",") if s.strip()]
+        print(json.dumps(check(sources), indent=2))
+        return 0
+    if cmd == "update":
+        if len(argv) < 2:
+            print("usage: aequalyn-pkg-updates update <arch|flatpak|snap|appimage>", file=sys.stderr)
+            return 2
+        caps = detect()
+        source = argv[1]
+        if source not in ALL_SOURCES or source not in caps["sources"]:
+            print("not installed: " + source, file=sys.stderr)
+            return 1
+        if source == "arch":
+            return update_arch(caps)
+        if source == "flatpak":
+            return update_flatpak()
+        if source == "snap":
+            return update_snap()
+        return update_appimage()
+    print("unknown command: " + cmd + "\n" + __doc__, end="", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
