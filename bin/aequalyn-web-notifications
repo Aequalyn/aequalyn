@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Keep a browser receiving website notifications with no window open
+"""aequalyn-web-notifications -- websites' notifications with the browser closed.
+
+  aequalyn-web-notifications list            the browsers here that can do it, as JSON
+  aequalyn-web-notifications keep BROWSER... keep these running without a window, until stopped
+  aequalyn-web-notifications stop BROWSER    end one that was kept running (its windows close too)
+
+A website's messages arrive through the browser. While it is closed they wait on the
+website's side and come all at once when it opens. Kept running without a window, it shows
+each one as it comes. Opening the browser then opens a window of the same one, with the same
+profile, and closing that window leaves it running.
+
+Only browsers made from Chromium can run without a window. Firefox and those made from it
+can't: their messages arrive while one of their windows is open.
+
+`keep` starts nothing while the browser is open: it waits for it to close. It is what the
+shell runs for the browsers chosen in Control Center > Notifications. When `keep` ends the
+browser goes on, so a restart of the shell loses nothing. It ends with 3 when none of them
+can stay without a window.
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+# name: (label, its commands, its profiles' folder)
+BROWSERS = {
+    "chromium": ("Chromium", ["chromium", "chromium-browser"], "chromium"),
+    "google-chrome": ("Google Chrome", ["google-chrome-stable", "google-chrome"], "google-chrome"),
+    "brave": ("Brave", ["brave", "brave-browser"], "BraveSoftware/Brave-Browser"),
+    "microsoft-edge": ("Microsoft Edge", ["microsoft-edge-stable", "microsoft-edge"], "microsoft-edge"),
+    "vivaldi": ("Vivaldi", ["vivaldi-stable", "vivaldi"], "vivaldi"),
+}
+KEEP = "--keep-alive-for-test"      # the switch that lets it stay with no window
+QUICK = 60                          # one that ends sooner than this did not stay
+TRIES = 3
+
+
+def command(name):
+    return next((c for c in map(shutil.which, BROWSERS[name][1]) if c), None)
+
+
+def running(name):
+    """the pid of the browser that has the profile open, or 0"""
+    try:
+        pid = int(os.readlink(CONF / BROWSERS[name][2] / "SingletonLock").rsplit("-", 1)[1])
+        # the lock outlives a crash, and its number may be another program's by now
+        exe = b" ".join(Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[:2]).decode(errors="replace")
+        return pid if any(w in exe for w in ("chrom", "brave", "edge", "vivaldi")) else 0
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def kept(pid):
+    """it was started here, to stay"""
+    try:
+        return KEEP.encode() in Path(f"/proc/{pid}/cmdline").read_bytes().replace(b" ", b"\0").split(b"\0")
+    except OSError:
+        return False
+
+
+def keep(names):
+    todo = {n: {"tries": 0, "since": 0.0, "seen": False} for n in names if n in BROWSERS and command(n)}
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    while todo:
+        for name, st in list(todo.items()):
+            if running(name):
+                if st["since"] and time.monotonic() - st["since"] > QUICK:
+                    st["tries"] = 0
+                st["seen"] = True
+                continue
+            if st["since"] and time.monotonic() - st["since"] < 10:
+                continue            # on its way up
+            if st["tries"] >= TRIES:
+                print(f"{name}: it does not stay without a window", file=sys.stderr, flush=True)
+                del todo[name]
+                continue
+            st.update(tries=st["tries"] + 1, since=time.monotonic())
+            # a session of its own: it outlives this and the shell
+            subprocess.Popen([command(name), "--no-startup-window", KEEP], start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(3)
+    return 3
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__, end="")
+        return 0
+    cmd, names = argv[0], argv[1:]
+    if cmd == "list":
+        print(json.dumps([{"key": n, "label": BROWSERS[n][0], "kept": kept(running(n))} for n in BROWSERS if command(n)]))
+        return 0
+    if cmd == "keep" and names:
+        return keep(names)
+    if cmd == "stop" and len(names) == 1 and names[0] in BROWSERS:
+        pid = running(names[0])
+        if pid and kept(pid):
+            os.kill(pid, signal.SIGTERM)
+        return 0
+    print("aequalyn-web-notifications: see --help", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

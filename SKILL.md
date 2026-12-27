@@ -158,7 +158,7 @@ Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-terminal-cursor` (the light around the terminals' text cursor),
 `aequalyn-compositor`, `aequalyn-update`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
-`aequalyn-webapp`, `aequalyn-game`, `aequalyn-store`,
+`aequalyn-webapp`, `aequalyn-web-notifications` (a browser kept receiving with no window), `aequalyn-game`, `aequalyn-store`,
 `aequalyn-snapshot*`, `aequalyn-firewall`, `aequalyn-printing` (printers, through CUPS),
 `aequalyn-pkg-updates` (Arch + AUR, Flatpak, Snap and AppImages: `check` changes nothing, not even
 pacman's lists),
