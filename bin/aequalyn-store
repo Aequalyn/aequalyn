@@ -379,10 +379,11 @@ def default_id(src, prefix):
 # ---- shared checks ---------------------------------------------------------------------
 def no_escapes(root):
     """no symlinks leaving the folder, no executables outside allowed places"""
+    root_resolved = root.resolve()
     for p in root.rglob("*"):
         if p.is_symlink():
             t = (p.parent / os.readlink(p)).resolve()
-            if not str(t).startswith(str(root.resolve())):
+            if not t.is_relative_to(root_resolved):
                 raise Fail(f"{p.relative_to(root)} links outside the folder")
 
 
@@ -724,6 +725,7 @@ def check_cursor(root, src, market):
 def check_wallpaper(root, src, market):
     step("Checking the wallpaper pack")
     ident = default_id(src, "wallpapers")
+    no_escapes(root)
     idx = json_file(root / "index.json", "index.json")
     if not isinstance(idx, list) or not idx:
         raise Fail("index.json must be a list of wallpapers")

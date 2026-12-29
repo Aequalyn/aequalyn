@@ -337,5 +337,37 @@ with tempfile.TemporaryDirectory() as tmp:
     r = pack("remove", "wallpaper", "moss")
     ok(r.returncode == 0 and not dest.exists(), f"a wallpaper pack is removed: {(r.stdout + r.stderr)[-200:]}")
 
+# a symlink to a sibling directory sharing the same path prefix must not bypass no_escapes()
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    env = dict(os.environ, HOME=str(tmp), XDG_CONFIG_HOME=str(tmp / "config"), XDG_DATA_HOME=str(tmp / "data"),
+               XDG_STATE_HOME=str(tmp / "state"))
+    src = tmp / "aequalyn-wallpapers-pine"
+    sibling = tmp / "aequalyn-wallpapers-pine-evil"
+    src.mkdir()
+    sibling.mkdir()
+    (src / "01-pine.png").write_bytes(png())
+    (src / "index.json").write_text(json.dumps([{"file": "01-pine.png", "title": "Pine", "credit": "me",
+                                                 "url": "https://example.org/01-pine.png"}]))
+    secret = sibling / "secret.txt"
+    secret.write_text("secret")
+    for label, target in (("relative", pathlib.Path("../aequalyn-wallpapers-pine-evil/secret.txt")),
+                          ("absolute", secret)):
+        esc = src / "escape.txt"
+        esc.unlink(missing_ok=True)
+        esc.symlink_to(target)
+        r = subprocess.run([sys.executable, str(STORE), "check", "wallpaper", str(src)],
+                           env=env, capture_output=True, text=True, timeout=60)
+        ok(r.returncode != 0 and "links outside the folder" in (r.stdout + r.stderr),
+           f"no_escapes rejects {label} sibling-prefix symlink: {(r.stdout + r.stderr).strip()[:160]}")
+        esc.unlink()
+    # a symlink that stays inside the package root must still be accepted
+    sub = src / "sub"
+    sub.mkdir()
+    (sub / "ok.txt").symlink_to("../index.json")
+    r = subprocess.run([sys.executable, str(STORE), "check", "wallpaper", str(src)],
+                       env=env, capture_output=True, text=True, timeout=60)
+    ok(r.returncode == 0, f"no_escapes accepts in-tree symlink: {(r.stdout + r.stderr).strip()[:160]}")
+
 print(f"store: {fails} failures")
 sys.exit(1 if fails else 0)
