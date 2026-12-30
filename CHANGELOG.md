@@ -2,9 +2,20 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.4.1  ·  2026-12-30
+
+4 commits, 2026-12-30.
+
+### Bug fixes (4)
+
+- 2026-12-30  shell: fix(island): name its layer clear of the blur rule so a closed island leaves no blurred patch at the top
+- 2026-12-30  shell: fix(bar): draw the arrange backdrop with the Behind panels style instead of the compositor's whole-screen blur
+- 2026-12-30  shell: fix(overlay): show the processor's first reading after a moment instead of 0% for a second and a half
+- 2026-12-30  shell: fix(overlay): draw the open overlay's backdrop with the Behind panels style and stop blurring the whole screen behind pinned cards
+
 ## 0.2.4.0  ·  2026-12-30
 
-14 commits, 2026-12-30.
+15 commits, 2026-12-30.
 
 ### Features (12)
 
@@ -21,8 +32,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-30  shell: feat(settings): choose a fixed or a free bar, arrange its parts, lock them and keep windows clear of them
 - 2026-12-30  shell: feat(i18n): translate the free bar's settings into every language
 
-### Small changes (2)
+### Small changes (3)
 
+- 2026-12-30  core: docs(release): publish Aequalyn 0.2.4.0
 - 2026-12-30  shell: docs(plugins): describe the island, modes, overlay and screen time
 - 2026-12-30  shell: docs(bar): describe the fixed and the free bar
 
