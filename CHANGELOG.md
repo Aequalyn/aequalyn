@@ -2,13 +2,41 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.4.0  ·  2026-12-30
+
+14 commits, 2026-12-30.
+
+### Features (12)
+
+- 2026-12-30  core: feat(keybinds): open the island, modes, overlay and screen time with Super + Alt + I, M, O and J in every session
+- 2026-12-30  shell: feat(bar): let quick panels glide out of the bar as they open
+- 2026-12-30  shell: feat(island): add an island at the top edge with music, the week, quick switches and a tray for files
+- 2026-12-30  shell: feat(modes): add work, personal, gaming and sleep modes that put everything back when they end
+- 2026-12-30  shell: feat(overlay): add small movable windows over anything for sound, resources, media, notes and a crosshair
+- 2026-12-30  shell: feat(screen-time): count how long each app is used, on this computer only
+- 2026-12-30  shell: feat(plugins): list the island, modes, overlay and screen time with their settings
+- 2026-12-30  shell: feat(i18n): translate the island, modes, overlay and screen time into every language
+- 2026-12-30  shell: feat(bar): let each part of a free bar be vertical
+- 2026-12-30  shell: feat(bar): let the left, middle and right part of the bar go anywhere on the screen, each at its own size
+- 2026-12-30  shell: feat(settings): choose a fixed or a free bar, arrange its parts, lock them and keep windows clear of them
+- 2026-12-30  shell: feat(i18n): translate the free bar's settings into every language
+
+### Small changes (2)
+
+- 2026-12-30  shell: docs(plugins): describe the island, modes, overlay and screen time
+- 2026-12-30  shell: docs(bar): describe the fixed and the free bar
+
 ## 0.2.3.1  ·  2026-12-27
 
-1 commit, 2026-12-27.
+2 commits, 2026-12-27.
 
 ### Bug fixes (1)
 
 - 2026-12-27  shell: fix(notifications): open a web app's message in that web app's window and any other website's in the browser window that shows it
+
+### Small changes (1)
+
+- 2026-12-27  core: docs(release): publish Aequalyn 0.2.3.1
 
 ## 0.2.3.0  ·  2026-12-27
 
