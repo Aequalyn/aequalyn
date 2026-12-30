@@ -94,6 +94,10 @@ hl.bind(M .. " + ALT + N",        hl.dsp.exec_cmd("qs ipc call notes toggle"))  
 hl.bind(M .. " + SHIFT + ESCAPE", hl.dsp.exec_cmd("qs ipc call sysmon toggle"))       -- System monitor
 hl.bind(M .. " + ALT + X",        hl.dsp.exec_cmd("qs ipc call screenText capture"))  -- Copy text from the screen
 hl.bind(M .. " + ALT + T",        hl.dsp.exec_cmd("qs ipc call timer toggle"))        -- Timer
+hl.bind(M .. " + ALT + I",        hl.dsp.exec_cmd("qs ipc call island toggle"))        -- Island
+hl.bind(M .. " + ALT + M",        hl.dsp.exec_cmd("qs ipc call modes toggle"))         -- Modes
+hl.bind(M .. " + ALT + O",        hl.dsp.exec_cmd("qs ipc call overlay toggle"))       -- Overlay
+hl.bind(M .. " + ALT + J",        hl.dsp.exec_cmd("qs ipc call screenTime toggle"))    -- Screen time
 -- The Keyboard shortcuts page's own key. It is fixed (the page cannot change it), so it
 -- is not a plain hl.bind line: the page lists only the keys it can change.
 pcall(hl.bind, M .. " + ALT + K", hl.dsp.exec_cmd("qs ipc call aequalyn page keybinds"), { description = "Keyboard shortcuts" })
