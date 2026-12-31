@@ -2,9 +2,18 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.4.2  ·  2026-12-31
+
+2 commits, 2026-12-31.
+
+### Bug fixes (2)
+
+- 2026-12-31  shell: fix(settings): let the previews in the Control Center scroll away with the page so the settings get the whole of it
+- 2026-12-31  shell: fix(settings): show the whole widget list on the Bar page inside its box
+
 ## 0.2.4.1  ·  2026-12-30
 
-4 commits, 2026-12-30.
+5 commits, 2026-12-30.
 
 ### Bug fixes (4)
 
@@ -12,6 +21,10 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2026-12-30  shell: fix(bar): draw the arrange backdrop with the Behind panels style instead of the compositor's whole-screen blur
 - 2026-12-30  shell: fix(overlay): show the processor's first reading after a moment instead of 0% for a second and a half
 - 2026-12-30  shell: fix(overlay): draw the open overlay's backdrop with the Behind panels style and stop blurring the whole screen behind pinned cards
+
+### Small changes (1)
+
+- 2026-12-30  core: docs(release): publish Aequalyn 0.2.4.1
 
 ## 0.2.4.0  ·  2026-12-30
 
