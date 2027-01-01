@@ -2,14 +2,45 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.5.0  ·  2027-01-01
+
+17 commits, 2027-01-01.
+
+### Features (15)
+
+- 2027-01-01  shell: feat(i18n): translate the everyday plugins, the guides and the tips into every language
+- 2027-01-01  core: feat(keybinds): add undo, today, the privacy moment and the guides with Super + Alt + Z, Y, P and G
+- 2027-01-01  shell: feat(plugins): list the new plugins with their settings and make them searchable
+- 2027-01-01  core: feat(startup): remember the open apps with aequalyn-windows and open them again at login
+- 2027-01-01  core: feat(today): add aequalyn-today to list what was downloaded, captured, opened and copied
+- 2027-01-01  core: feat(security): add aequalyn-lost-check to tell what protects a lost computer
+- 2027-01-01  shell: feat(kit): tell which parts of the shell were opened by hand
+- 2027-01-01  shell: feat(notifications): bring a message back in an hour, tonight or tomorrow
+- 2027-01-01  shell: feat(startup): bring the open apps back after a restart, apart from the chosen start-up apps
+- 2027-01-01  shell: feat(undo): take back the last setting, closed window, file change or wallpaper with one key
+- 2027-01-01  shell: feat(today): show what was copied, downloaded, captured and opened today in one timeline
+- 2027-01-01  shell: feat(lock): show whose computer it is on the lock screen and what protects it if it gets lost
+- 2027-01-01  shell: feat(privacy): cover the screens, mute the microphone and hold messages back with one key
+- 2027-01-01  shell: feat(howto): show how to do things step by step on the real settings
+- 2027-01-01  shell: feat(tips): show a tip a day for the first week, a number of days or always
+
+### Small changes (2)
+
+- 2027-01-01  shell: docs(customisation): describe window memory, undo, today, the privacy moment, guides and tips
+- 2027-01-01  core: docs(skill): list aequalyn-windows, aequalyn-today and aequalyn-lost-check
+
 ## 0.2.4.2  ·  2026-12-31
 
-2 commits, 2026-12-31.
+3 commits, 2026-12-31.
 
 ### Bug fixes (2)
 
 - 2026-12-31  shell: fix(settings): let the previews in the Control Center scroll away with the page so the settings get the whole of it
 - 2026-12-31  shell: fix(settings): show the whole widget list on the Bar page inside its box
+
+### Small changes (1)
+
+- 2026-12-31  core: docs(release): publish Aequalyn 0.2.4.2
 
 ## 0.2.4.1  ·  2026-12-30
 
