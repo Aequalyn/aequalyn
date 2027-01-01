@@ -288,10 +288,24 @@ def sudo(argv):
 
 def update_arch(caps):
     helper = caps["aurHelper"]
-    if helper:
-        return os.spawnvp(os.P_WAIT, helper, [helper, "-Syu"])
-    cmd = sudo(["pacman", "-Syu"])
-    return os.spawnvp(os.P_WAIT, cmd[0], cmd)
+    cmd = [helper, "-Syu"] if helper else sudo(["pacman", "-Syu"])
+    rc = os.spawnvp(os.P_WAIT, cmd[0], cmd)
+    return still_starts() or rc
+
+
+def still_starts():
+    """What the desktop stands on, after the system changed: said now, while it can still be helped."""
+    safe = shutil.which("aequalyn-safe")
+    broken = run([safe, "packages"], timeout=120)[1].splitlines() if safe else []
+    if not broken:
+        return 0
+    print("\n==> after this update, this doesn't start any more: %s" % ", ".join(broken))
+    if os.path.isdir("/.snapshots"):
+        print("    Don't restart into it. A snapshot from just before the update was taken:\n"
+              "    Control Center > Backup > System snapshots, or choose it in the menu when the computer starts.")
+    else:
+        print("    Don't log out yet: update once more in a while, or ask us for help (Control Center > Report a problem).")
+    return 1
 
 
 def update_flatpak():
