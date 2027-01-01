@@ -155,7 +155,7 @@ patterns; never add ad-hoc `sudo` strings. For a changed script, verify
 
 Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-session-start`, `aequalyn-startup` (the user's start-up apps), `aequalyn-windows` (the open apps, for the next login), `aequalyn-today`,
-`aequalyn-lost-check`,
+`aequalyn-lost-check`, `aequalyn-calendar`, `aequalyn-plugged`, `aequalyn-tidy`,
 `aequalyn-terminal-cursor` (the light around the terminals' text cursor),
 `aequalyn-compositor`, `aequalyn-update`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,
