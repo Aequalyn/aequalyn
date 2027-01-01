@@ -354,4 +354,9 @@ if [[ ${AEQUALYN_GAMING:-} != 1 && ! -d /run/archiso ]] && command -v aequalyn-s
     setsid aequalyn-startup run >/dev/null 2>>"$SESSION_LOG" </dev/null &
 fi
 
+# 7. An update not proven yet: seen to work now, or taken back (aequalyn-safe). In the background.
+if [[ ! -d /run/archiso ]] && command -v aequalyn-safe >/dev/null 2>&1; then
+    setsid aequalyn-safe session >/dev/null 2>>"$SESSION_LOG" </dev/null &
+fi
+
 log "session started at $(date '+%F %T')${AEQUALYN_GAMING:+ (gaming)}"

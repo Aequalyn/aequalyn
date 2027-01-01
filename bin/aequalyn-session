@@ -92,6 +92,10 @@ main() {
         fi
     fi
     unset _restore _inst
+    # an update that never came up is taken back before this starts on it (aequalyn-safe)
+    if [[ -f "$here/aequalyn-safe" ]]; then
+        timeout 120 python3 "$here/aequalyn-safe" login >> "$HOME/.local/state/aequalyn/session.log" 2>&1 || true
+    fi
     while :; do
         rm -f "$marker"
         border=""
