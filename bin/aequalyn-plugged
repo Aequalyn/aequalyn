@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Tell what was plugged in, open it, bring its photos over and eject it
+"""aequalyn-plugged -- USB sticks, drives, memory cards, cameras and phones, as they come and go.
+
+  aequalyn-plugged watch       one JSON line for each: {"event": "in", id, name, kind, size, locked}
+                               or {"event": "out", id}; what was there before is not told
+  aequalyn-plugged open ID     mount it if it isn't, and print where it is
+  aequalyn-plugged import ID   copy the photos and videos on it that were not copied before into
+                               Pictures/Imported/<day>; one JSON line {done, total} as it goes,
+                               and {copied, skipped, failed, folder} last
+  aequalyn-plugged eject ID    write everything out and let go of it
+
+Nothing is mounted until you open or import, and nothing on a device is ever changed or removed.
+"""
+import json
+import os
+import re
+import signal
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "aequalyn/plugged")
+DONE = os.path.join(STATE, "imported.json")
+MEDIA = {"jpg", "jpeg", "png", "heic", "heif", "avif", "webp", "gif", "tif", "tiff", "bmp", "dng", "cr2", "cr3", "nef", "nrw", "arw", "orf", "raf", "rw2", "pef", "srw",
+         "mp4", "mov", "m4v", "avi", "mkv", "3gp", "mts", "m2ts", "webm"}
+MOST_KEPT = 200000
+
+
+def say(**d):
+    print(json.dumps(d, ensure_ascii=False), flush=True)
+
+
+def pictures():
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "user-dirs.dirs"), encoding="utf-8") as f:
+            m = re.search(r'^XDG_PICTURES_DIR="([^"]+)"', f.read(), re.M)
+        path = m[1].replace("$HOME", HOME) if m else ""
+        if path and os.path.realpath(path) != os.path.realpath(HOME):
+            return path
+    except OSError:
+        pass
+    return os.path.join(HOME, "Pictures")
+
+
+def kind_of(icons, uri=""):
+    names = " ".join(icons)
+    if uri.startswith(("mtp:", "afc:")) or "phone" in names:
+        return "phone"
+    if uri.startswith("gphoto2:") or "camera" in names:
+        return "camera"
+    if "optical" in names or "cdrom" in names:
+        return "disc"
+    if "flash" in names or "media-memory" in names or "sd" in names.split("-"):
+        return "card"
+    if "harddisk" in names:
+        return "drive"
+    return "usb"
+
+
+# ---- bringing photos over (Gio files, so a phone is read as a folder is) ------------------------
+def remembered():
+    try:
+        with open(DONE, encoding="utf-8") as f:
+            d = json.load(f)
+        return dict.fromkeys(x for x in d if isinstance(x, str))
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(keys):
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    tmp = DONE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(list(keys)[-MOST_KEPT:], f, ensure_ascii=False)
+    os.replace(tmp, DONE)
+
+
+def free_name(folder, name):
+    stem, ext = os.path.splitext(name)
+    path, n = os.path.join(folder, name), 2
+    while os.path.lexists(path):
+        path, n = os.path.join(folder, "%s (%d)%s" % (stem, n, ext)), n + 1
+    return path
+
+
+def bring(Gio, GLib, root, to, tell=lambda done, total: None):
+    """Copy what is new under root into to/<day it was taken>. Returns (copied, skipped, failed)."""
+    what = "standard::name,standard::type,standard::size,standard::is-hidden,standard::is-symlink,time::modified"
+
+    def children(folder):
+        try:
+            return list(folder.enumerate_children(what, Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None))
+        except GLib.Error:
+            return []
+
+    def folders(folder):
+        return [(i.get_name(), folder.get_child(i.get_name())) for i in children(folder) if i.get_file_type() == Gio.FileType.DIRECTORY]
+
+    # a camera's own folder, at the top or one down (a phone's "Internal storage"); else all of it
+    top = folders(root)
+    start = [f for n, f in top if n.upper() == "DCIM"] + [f for _, d in top for n, f in folders(d) if n.upper() == "DCIM"]
+    found, todo, seen = [], start or [root], 0
+    while todo and seen < 20000:
+        folder = todo.pop()
+        seen += 1
+        for i in children(folder):
+            name = i.get_name()
+            if name.startswith(".") or i.get_is_symlink():
+                continue
+            if i.get_file_type() == Gio.FileType.DIRECTORY:
+                if name.lower() not in ("thumbnails", "$recycle.bin", "system volume information"):
+                    todo.append(folder.get_child(name))
+            elif name.rsplit(".", 1)[-1].lower() in MEDIA:
+                at = i.get_modification_date_time()
+                found.append((folder.get_child(name), name, i.get_size(), at.to_unix() if at else 0))
+    found.sort(key=lambda f: f[3])
+    had = remembered()
+    new = [f for f in found if "%s|%d|%d" % f[1:] not in had]
+    copied = failed = 0
+    for n, (file, name, size, at) in enumerate(new):
+        tell(n, len(new))
+        folder = os.path.join(to, time.strftime("%Y-%m-%d", time.localtime(at or time.time())))
+        part = ""
+        try:
+            os.makedirs(folder, exist_ok=True)
+            path = free_name(folder, os.path.basename(name))
+            part = os.path.join(folder, ".%s.part" % os.path.basename(path))
+            file.copy(Gio.File.new_for_path(part), Gio.FileCopyFlags.OVERWRITE | Gio.FileCopyFlags.TARGET_DEFAULT_PERMS, None, None)
+            if size and os.path.getsize(part) != size:
+                raise OSError("it stopped half way")
+            if at:
+                os.utime(part, (at, at))
+            os.rename(part, path)               # only a whole one gets its name
+            had["%s|%d|%d" % (name, size, at)] = None
+            copied += 1
+            if copied % 50 == 0:
+                remember(had)
+        except (OSError, GLib.Error):
+            failed += 1
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+    if copied:
+        remember(had)
+    tell(len(new), len(new))
+    return copied, len(found) - len(new), failed
+
+
+# ---- the devices --------------------------------------------------------------------------------
+class Devices:
+    def __init__(self):
+        import gi
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio, GLib
+        self.Gio, self.GLib, self.monitor = Gio, GLib, Gio.VolumeMonitor.get()
+        self.loop = GLib.MainLoop()
+
+    def id(self, vol):
+        return vol.get_uuid() or vol.get_identifier("unix-device") or vol.get_name()
+
+    def find(self, vid):
+        for v in self.monitor.get_volumes():
+            if self.id(v) == vid:
+                return v
+        raise ValueError("it is not plugged in any more")
+
+    def size(self, vol):
+        dev = vol.get_identifier("unix-device") or ""
+        try:
+            with open("/sys/class/block/%s/size" % os.path.basename(os.path.realpath(dev))) as f:
+                return int(f.read()) * 512 if dev else 0
+        except (OSError, ValueError):
+            return 0
+
+    def told(self, vol):
+        """What the card says, or None for what isn't yours to open or can't be taken out."""
+        drive, root = vol.get_drive(), vol.get_activation_root()
+        uri = root.get_uri() if root else ""
+        out = drive is None or drive.is_removable() or drive.can_eject() or drive.can_stop()
+        if not vol.can_mount() and vol.get_mount() is None or (not out and not uri.startswith(("mtp:", "gphoto2:", "afc:"))):
+            return None
+        icon = vol.get_icon()
+        names = list(icon.get_names()) if icon and hasattr(icon, "get_names") else []
+        return {"id": self.id(vol), "name": vol.get_name(), "kind": kind_of(names, uri), "size": self.size(vol),
+                "locked": any("encrypted" in n for n in names) or self.crypt(vol)}
+
+    def crypt(self, vol):
+        dev = vol.get_identifier("unix-device")
+        try:
+            with open(dev, "rb") as f:          # rarely allowed; the icon says it otherwise
+                return f.read(6) == b"LUKS\xba\xbe"
+        except (OSError, TypeError):
+            return False
+
+    def watch(self):
+        here = {}
+
+        def came(_m, vol):
+            # a moment later: it has its name and its size then
+            def look():
+                d = self.told(vol) if vol in self.monitor.get_volumes() else None
+                if d and d["id"] not in here:
+                    here[d["id"]] = vol
+                    say(event="in", **d)
+                return False
+            self.GLib.timeout_add(700, look)
+
+        def went(_m, vol):
+            for vid in [k for k, v in here.items() if v == vol]:
+                del here[vid]
+                say(event="out", id=vid)
+        self.monitor.connect("volume-added", came)
+        self.monitor.connect("volume-removed", went)
+        self.GLib.unix_signal_add(self.GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.loop.quit() or True)
+        # whoever listened is gone: nothing is left running
+        self.GLib.io_add_watch(1, self.GLib.PRIORITY_DEFAULT, self.GLib.IOCondition.ERR | self.GLib.IOCondition.HUP, lambda *_: self.loop.quit() or False)
+        self.loop.run()
+
+    def wait(self, start, finish):
+        """Run something that answers later; its answer, or what went wrong."""
+        got = {}
+
+        def done(thing, res):
+            try:
+                got["ok"] = getattr(thing, finish)(res)
+            except self.GLib.Error as e:
+                got["bad"] = e.message
+            self.loop.quit()
+        start(done)
+        self.GLib.timeout_add_seconds(120, lambda: got.setdefault("bad", "it took too long") and self.loop.quit() or False)
+        self.loop.run()
+        if "bad" in got:
+            raise ValueError(got["bad"])
+
+    def mounted(self, vid):
+        vol = self.find(vid)
+        if vol.get_mount() is None:
+            self.wait(lambda done: vol.mount(self.Gio.MountMountFlags.NONE, self.Gio.MountOperation(), None, done), "mount_finish")
+        mount = vol.get_mount()
+        if mount is None:
+            raise ValueError("it could not be opened")
+        return mount
+
+    def eject(self, vid):
+        vol = self.find(vid)
+        mount, drive = vol.get_mount(), vol.get_drive()
+        none, op = self.Gio.MountUnmountFlags.NONE, self.Gio.MountOperation()
+        if mount is not None and not mount.can_eject() and mount.can_unmount():
+            self.wait(lambda done: mount.unmount_with_operation(none, op, None, done), "unmount_with_operation_finish")
+            mount = None
+        thing = next((t for t in (drive, vol, mount) if t is not None and t.can_eject()), None)
+        if thing is not None:
+            self.wait(lambda done: thing.eject_with_operation(none, op, None, done), "eject_with_operation_finish")
+        elif drive is not None and drive.can_stop():
+            self.wait(lambda done: drive.stop(none, op, None, done), "stop_finish")
+
+
+def main(argv):
+    if argv == ["watch"]:
+        Devices().watch()
+    elif len(argv) == 2 and argv[0] == "open":
+        root = Devices().mounted(argv[1]).get_root()
+        print(root.get_path() or root.get_uri())
+    elif len(argv) == 2 and argv[0] == "import":
+        d, to = Devices(), os.path.join(pictures(), "Imported")
+        copied, skipped, failed = bring(d.Gio, d.GLib, d.mounted(argv[1]).get_root(), to, lambda n, all_: say(done=n, total=all_))
+        say(copied=copied, skipped=skipped, failed=failed, folder=to)
+    elif len(argv) == 2 and argv[0] == "eject":
+        Devices().eject(argv[1])
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError, ImportError) as e:
+        print("aequalyn-plugged: %s" % e, file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(0)
