@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Put files away by your own rules: which folder, which files, when, and where to
+"""aequalyn-tidy -- put files away by the rules you made, and take it back.
+
+  aequalyn-tidy look [RULE]    JSON: what each rule would do now ([{rule, from, to, size}]); changes nothing
+  aequalyn-tidy run [RULE]     do it; prints what was done as JSON, and keeps it for undo. Rules that
+                               ask first are left for `run --asked`
+  aequalyn-tidy undo [ID]      put back what the last run (or run ID) moved
+  aequalyn-tidy check          read the rules and say what is wrong with them
+
+Rules are in ~/.local/state/aequalyn/tidy/settings.json, made in the Store's plugin settings:
+  {id, on, name, from, below, match: {kinds, ext, name, files}, days, to: "folder" | "trash", folder,
+   by: "" | "month" | "kind", ask}
+`from` is any folder of yours; `files` are single files by name, and then nothing else there is
+touched. Nothing is ever deleted: the most a rule can do is the bin. Hidden files, half-finished
+downloads, links, files being written to and folders are left alone.
+"""
+import fnmatch
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "aequalyn/tidy")
+RULES, LOG = os.path.join(DIR, "settings.json"), os.path.join(DIR, "done.json")
+KINDS = {
+    "pictures": "jpg jpeg png gif webp avif heic heif bmp tif tiff svg dng cr2 cr3 nef arw raf orf rw2 psd xcf kra",
+    "videos": "mp4 mkv webm mov avi m4v 3gp mts m2ts mpg mpeg wmv flv",
+    "music": "mp3 flac ogg opus m4a aac wav wma aiff mid",
+    "documents": "pdf doc docx odt rtf txt md xls xlsx ods csv ppt pptx odp epub mobi djvu tex pages numbers key",
+    "archives": "zip tar gz tgz bz2 xz zst 7z rar",
+    "installers": "iso img deb rpm appimage flatpak flatpakref snap run exe msi dmg apk xpi",
+    "code": "py js ts html css json xml yaml yml toml c h cpp hpp rs go java kt rb php sh lua sql ipynb",
+}
+OF = {e: k for k, v in KINDS.items() for e in v.split()}
+NAMES = {"pictures": "Pictures", "videos": "Videos", "music": "Music", "documents": "Documents", "archives": "Archives", "installers": "Installers", "code": "Code", "": "Other"}
+PART = (".part", ".crdownload", ".download", ".tmp", ".partial", ".aria2", ".!ut", ".opdownload")
+STILL = 120              # seconds a file must have been left alone
+MOST = 2000              # files in one run
+
+
+def real(path):
+    path = str(path or "")
+    if path == "~" or path.startswith("~/"):
+        path = HOME + path[1:]
+    return os.path.realpath(path) if path.startswith("/") else ""
+
+
+def inside(path, folder):
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+def wrong(r):
+    """Why a rule is not run, or ""."""
+    src = real(r.get("from"))
+    if not src:
+        return "choose a folder"
+    home = os.path.realpath(HOME)
+    if not inside(src, home) and not re.match(r"/(run/media|media|mnt)/.", src):
+        return "only folders of yours"
+    if src == home and not (r.get("match") or {}).get("files") and r.get("below"):
+        return "not everything in your home folder"
+    if any(p.startswith(".") for p in os.path.relpath(src, home).split("/") if p not in (".", "..")):
+        return "not a hidden folder"
+    if not os.path.isdir(src):
+        return "that folder is not there"
+    m = r.get("match") or {}
+    if not any(m.get(k) for k in ("kinds", "ext", "name", "files")) and not r.get("days"):
+        return "say which files, or how old"
+    if r.get("to") == "trash":
+        return ""
+    to = real(r.get("folder"))
+    if r.get("to") != "folder" or not to:
+        return "choose where they go"
+    if to == src and not r.get("by"):
+        return "they are there already"
+    if not inside(to, home) and not re.match(r"/(run/media|media|mnt)/.", to):
+        return "only folders of yours"
+    if re.match(r"/(run/media|media|mnt)/.", to) and not os.path.isdir(to):
+        return "that folder is not there"
+    return ""
+
+
+def rules(only="", off=False):
+    try:
+        with open(RULES, encoding="utf-8") as f:
+            d = json.load(f).get("rules")
+    except (OSError, ValueError, AttributeError):
+        d = None
+    return [r for r in (d if isinstance(d, list) else []) if isinstance(r, dict) and isinstance(r.get("id"), str)
+            and (r["id"] == only if only else r.get("on") is True or off)]
+
+
+def words(v):
+    return [x for x in (v if isinstance(v, list) else re.split(r"[\s,;]+", str(v or ""))) if isinstance(x, str) and x.strip()]
+
+
+def fits(name, m):
+    low = name.lower()
+    ext = low.rsplit(".", 1)[-1] if "." in low[1:] else ""
+    files = [x.lower() for x in (m.get("files") or []) if isinstance(x, str)]
+    if files:
+        return low in files
+    kinds, exts, pattern = words(m.get("kinds")), [x.lower().lstrip("*.") for x in words(m.get("ext"))], str(m.get("name") or "").strip().lower()
+    if (kinds or exts) and not (OF.get(ext, "-") in kinds or ext in exts or any("." in x and low.endswith("." + x) for x in exts)):
+        return False
+    if pattern:
+        return fnmatch.fnmatchcase(low, pattern) if any(c in pattern for c in "*?[") else pattern in low
+    return True
+
+
+def busy():
+    """Files some program of yours has open right now."""
+    out = set()
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                for fd in os.listdir("/proc/%s/fd" % pid):
+                    try:
+                        out.add(os.readlink("/proc/%s/fd/%s" % (pid, fd)))
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+    return out
+
+
+def plan(rs, now=None):
+    now, out, taken, held = now or time.time(), [], set(), None
+    for r in rs:
+        if wrong(r):
+            continue
+        src, m = real(r["from"]), r.get("match") or {}
+        to = real(r.get("folder")) if r.get("to") == "folder" else ""
+        old = max(0, float(r.get("days") or 0)) * 86400
+        for folder, dirs, names in os.walk(src):
+            dirs[:] = sorted(d for d in dirs if r.get("below") and not d.startswith(".") and not os.path.islink(os.path.join(folder, d))
+                             and not (to and to != src and os.path.realpath(os.path.join(folder, d)) == to)
+                             and not os.path.exists(os.path.join(folder, d, ".git")))
+            for name in sorted(names):
+                path = os.path.join(folder, name)
+                low = name.lower()
+                if name.startswith(".") or low.endswith(PART) or path in taken or os.path.islink(path) or not fits(name, m):
+                    continue
+                # the browser is still at it: the unfinished one is beside it
+                if any(os.path.exists(path + e) for e in PART):
+                    continue
+                try:
+                    st = os.stat(path)
+                except OSError:
+                    continue
+                since = now - max(st.st_mtime, st.st_ctime)
+                if not os.path.isfile(path) or since < max(STILL, old):
+                    continue
+                if held is None:
+                    held = busy()
+                if os.path.realpath(path) in held:
+                    continue
+                target = ""
+                if to:
+                    target = to
+                    if r.get("by") == "month":
+                        target = os.path.join(to, time.strftime("%Y-%m", time.localtime(st.st_mtime)))
+                    elif r.get("by") == "kind":
+                        target = os.path.join(to, NAMES[OF.get(low.rsplit(".", 1)[-1], "")])
+                    if os.path.realpath(target) == os.path.realpath(folder):
+                        continue
+                    target = os.path.join(target, name)
+                taken.add(path)
+                out.append({"rule": r["id"], "from": path, "to": target, "size": st.st_size})
+                if len(out) >= MOST:
+                    return out
+            if not r.get("below"):
+                break
+    return out
+
+
+def free_name(path):
+    stem, ext = os.path.splitext(path)
+    n, out = 2, path
+    while os.path.lexists(out):
+        out, n = "%s (%d)%s" % (stem, n, ext), n + 1
+    return out
+
+
+def move(a, b):
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    b = free_name(b)
+    try:
+        os.link(a, b)                            # never over one that came in between
+        os.unlink(a)
+    except OSError:
+        part = os.path.join(os.path.dirname(b), ".%s.%s.part" % (os.path.basename(b)[:80], secrets.token_hex(3)))
+        try:
+            shutil.copy2(a, part)                # another disk: whole there before it leaves here
+            if os.path.getsize(part) != os.path.getsize(a):
+                raise OSError("it stopped half way")
+            b = free_name(b)
+            os.rename(part, b)
+        except OSError:
+            if os.path.exists(part):
+                os.unlink(part)
+            raise
+        os.unlink(a)
+    return b
+
+
+def log():
+    try:
+        with open(LOG, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def keep(runs):
+    os.makedirs(DIR, mode=0o700, exist_ok=True)
+    with open(LOG + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(runs[-30:], f, ensure_ascii=False)
+    os.replace(LOG + ".tmp", LOG)
+
+
+def run(rs):
+    done, failed = [], 0
+    for p in plan(rs):
+        try:
+            if p["to"]:
+                done.append(dict(p, to=move(p["from"], p["to"])))
+            else:
+                subprocess.run(["gio", "trash", "--", p["from"]], check=True, capture_output=True, timeout=60)
+                done.append(p)
+        except (OSError, subprocess.SubprocessError):
+            failed += 1
+    rid = ""
+    if done:
+        rid = secrets.token_hex(4)
+        keep(log() + [{"id": rid, "at": int(time.time()), "files": done}])
+    return {"id": rid, "done": done, "failed": failed}
+
+
+def from_bin(path):
+    """The newest file the bin has from there, back in its place."""
+    trash = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "Trash")
+    from urllib.parse import unquote
+    best = None
+    try:
+        for n in os.listdir(os.path.join(trash, "info")):
+            with open(os.path.join(trash, "info", n), encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            m, d = re.search(r"^Path=(.*)$", text, re.M), re.search(r"^DeletionDate=(.*)$", text, re.M)
+            if m and unquote(m[1]) == path and (best is None or (d[1] if d else "") > best[0]):
+                best = (d[1] if d else "", n)
+    except OSError:
+        return False
+    if not best:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.rename(os.path.join(trash, "files", best[1][:-len(".trashinfo")]), free_name(path))
+    os.unlink(os.path.join(trash, "info", best[1]))
+    return True
+
+
+def undo(rid=""):
+    runs = log()
+    one = next((r for r in reversed(runs) if not rid or r.get("id") == rid), None)
+    if not one:
+        raise ValueError("nothing to undo")
+    back = lost = 0
+    for p in reversed(one["files"]):
+        try:
+            if p["to"]:
+                if not os.path.isfile(p["to"]):
+                    raise OSError
+                move(p["to"], p["from"])
+            elif not from_bin(p["from"]):
+                raise OSError
+            back += 1
+        except OSError:
+            lost += 1
+    for folder in {os.path.dirname(p["to"]) for p in one["files"] if p["to"]}:
+        if re.search(r"/(\d{4}-\d{2}|%s)$" % "|".join(NAMES.values()), folder):
+            try:
+                os.rmdir(folder)                 # one made for it, if it is empty again
+            except OSError:
+                pass
+    keep([r for r in runs if r is not one])
+    return {"back": back, "lost": lost}
+
+
+def main(argv):
+    what, rest = (argv[0] if argv else ""), argv[1:]
+    asked = "--asked" in rest
+    rest = [a for a in rest if a != "--asked"]
+    if what in ("look", "run") and len(rest) <= 1:
+        rs = rules(rest[0] if rest else "")
+        if what == "look":
+            print(json.dumps(plan(rs), ensure_ascii=False))
+        else:
+            print(json.dumps(run([r for r in rs if rest or asked or r.get("ask") is not True]), ensure_ascii=False))
+    elif what == "undo" and len(rest) <= 1:
+        print(json.dumps(undo(rest[0] if rest else "")))
+    elif what == "check" and not rest:
+        print(json.dumps({r["id"]: wrong(r) for r in rules(off=True)}, ensure_ascii=False))
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, ValueError) as e:
+        print("aequalyn-tidy: %s" % e, file=sys.stderr)
+        sys.exit(1)
