@@ -98,6 +98,11 @@ hl.bind(M .. " + ALT + I",        hl.dsp.exec_cmd("qs ipc call island toggle")) 
 hl.bind(M .. " + ALT + M",        hl.dsp.exec_cmd("qs ipc call modes toggle"))         -- Modes
 hl.bind(M .. " + ALT + O",        hl.dsp.exec_cmd("qs ipc call overlay toggle"))       -- Overlay
 hl.bind(M .. " + ALT + J",        hl.dsp.exec_cmd("qs ipc call screenTime toggle"))    -- Screen time
+hl.bind(M .. " + ALT + Z",        hl.dsp.exec_cmd("qs ipc call undo last"))            -- Undo
+hl.bind(M .. " + ALT + Y",        hl.dsp.exec_cmd("qs ipc call today toggle"))         -- Today
+hl.bind(M .. " + ALT + P",        hl.dsp.exec_cmd("qs ipc call privacy toggle"))       -- Privacy moment
+hl.bind(M .. " + ALT + G",        hl.dsp.exec_cmd("qs ipc call howto toggle"))         -- How do I...?
+hl.bind(M .. " + ALT + SHIFT + Z",  hl.dsp.exec_cmd("qs ipc call undo toggle"))        -- What can be undone
 -- The Keyboard shortcuts page's own key. It is fixed (the page cannot change it), so it
 -- is not a plain hl.bind line: the page lists only the keys it can change.
 pcall(hl.bind, M .. " + ALT + K", hl.dsp.exec_cmd("qs ipc call aequalyn page keybinds"), { description = "Keyboard shortcuts" })

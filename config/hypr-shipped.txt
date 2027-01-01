@@ -31,3 +31,4 @@ a444d0b51976e6d55d0187ebc0f9f58eb48c8dbb keybinds.lua
 c176fed1ea467ba1f0f37e7195d524dc1e170216 keybinds.lua
 bc3f164afa93c4546e4feb67fb2e25a50e1f4ef1 keybinds.lua
 ef82fffeca0456437d66d55ee482a9edb9821d5e keybinds.lua
+d0bab15cdf1bf9dfa0d02eb535b25a58bc514e0f keybinds.lua
