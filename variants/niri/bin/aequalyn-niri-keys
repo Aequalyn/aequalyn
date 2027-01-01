@@ -92,6 +92,7 @@ mkdir -p "$(dirname "$OUT")"
     echo '    Mod+Alt+Z { spawn "aequalyn-qs-ipc" "call" "undo" "last"; }'
     echo '    Mod+Alt+Y { spawn "aequalyn-qs-ipc" "call" "today" "toggle"; }'
     echo '    Mod+Alt+P { spawn "aequalyn-qs-ipc" "call" "privacy" "toggle"; }'
+    echo '    Mod+Alt+W { spawn "aequalyn-qs-ipc" "call" "pinView" "toggle"; }'
     echo '    Mod+Alt+G { spawn "aequalyn-qs-ipc" "call" "howto" "toggle"; }'
     echo '    Mod+Alt+Shift+Z { spawn "aequalyn-qs-ipc" "call" "undo" "toggle"; }'
     echo '    Mod+Alt+K { spawn "aequalyn-qs-ipc" "call" "aequalyn" "page" "keybinds"; }'
