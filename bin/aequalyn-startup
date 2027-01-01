@@ -92,6 +92,27 @@ def entries(cfg, session):
     return out
 
 
+def remembered():
+    """what was open when this session was last used (aequalyn-windows), while that is turned on"""
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "aequalyn/settings.json"), encoding="utf-8") as f:
+            if "windowMemory" not in (json.load(f).get("plugins") or []):
+                return []
+        with open(os.path.join(os.path.dirname(STATE), "windows.json"), encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+    out = []
+    for e in found if isinstance(found, list) else []:
+        if not isinstance(e, dict) or not re.fullmatch(r"[^/.][^/]{0,200}", str(e.get("app") or "")):
+            continue
+        ws = e.get("workspace")
+        doc = str(e.get("file") or "")
+        out.append({"app": e["app"], "workspace": max(1, min(10, ws)) if isinstance(ws, int) else 1, "screen": str(e.get("screen") or ""),
+                    "model": str(e.get("model") or ""), "file": doc if doc.startswith("/") and os.path.isfile(doc) else ""})
+    return out[:30]
+
+
 # ---- the screens: [{name, model, x, y}] -------------------------------------------
 
 def find_screen(screens, name, model):
@@ -935,6 +956,13 @@ def main(argv):
             wanted.append(dict(e, info=info))
         else:
             say("%s is not installed" % e["app"])
+    # the apps that were open last time, but not twice: your own list comes first
+    if what == "run":
+        listed = {e["info"]["app"] for e in wanted}
+        for e in remembered():
+            info = read_app(e["app"])
+            if info and info["app"] not in listed:
+                wanted.append(dict(e, info=dict(info, cmd=info["cmd"] + ([e["file"]] if e["file"] else []))))
     if not wanted and what != "plan":
         if name == "labwc":
             write_rules("")             # what a session cut short may have left

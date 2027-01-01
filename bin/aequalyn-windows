@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Remember the open apps, so they come back after a restart
+"""aequalyn-windows -- the apps that are open, remembered for the next login.
+
+    aequalyn-windows save      write down what is open and where (the shell asks for it, when
+                               something opened or closed and has been still for a moment)
+    aequalyn-windows list      what is written down, as JSON
+    aequalyn-windows forget    nothing is written down any more
+
+At the next login aequalyn-startup opens them again, each on its screen and workspace, beside
+the apps of your own list (Control Center > Start-up, "Open what was open last time").
+
+An app is remembered when it is an installed one. A viewer or an editor comes back with the
+file it showed when that can be told; a browser brings its own pages back, if it is set to.
+What was typed and not saved does not come back: nothing can know it.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from importlib.machinery import SourceFileLoader
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+reopen = SourceFileLoader("aequalyn_reopen", os.path.join(HERE, "aequalyn-reopen")).load_module()
+startup = reopen.startup
+FILE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(startup.HOME, ".local/state"), "aequalyn", "windows.json")
+SETTLE = 75         # seconds after login in which the last time's list is not written over
+MOST = 30
+# parts of the desktop, and windows that only make sense while something else runs
+NOT = re.compile(r"^(org\.quickshell|quickshell|aequalyn|xdg-desktop-portal|polkit|steam_app_|steam_proton|gcr-prompter|org\.gnome\.zenity|zenity)", re.I)
+
+
+def finder():
+    """class -> installed app"""
+    every = {}
+    for a in startup.visible_apps():
+        info = startup.read_app(a["id"])
+        if info and not info["terminal"]:
+            for rank, c in enumerate(info["classes"]):
+                old = every.get(c.lower())
+                if old is None or rank < old[0]:
+                    every[c.lower()] = (rank, info)
+    return lambda cls: (every.get(cls.lower()) or (0, None))[1]
+
+
+def file_of(pid, cls, title):
+    """the document a viewer or an editor shows: a path, or "" """
+    if not pid:
+        return ""
+    name = reopen.name_of(pid)
+    app = next((a for a in reopen.APPS.values() if not a.session and name in a.names), None)
+    args, cwd = reopen.arguments(pid)
+    if not app or args is None:
+        return ""
+    shown = reopen.document(app, args, cwd, title)
+    return shown[0] if shown else ""
+
+
+def places(name, session):
+    """window id -> (screen, the number its workspace has on that screen)"""
+    out = {}
+    if name == "hyprland":
+        every = [w for w in startup.run_json(["hyprctl", "workspaces", "-j"]) or [] if int(w.get("id", 0)) > 0]
+        rank = {}
+        for w in every:
+            rank[int(w["id"])] = (w.get("monitor") or "", 1 + sum(int(o["id"]) < int(w["id"]) for o in every if o.get("monitor") == w.get("monitor")))
+        for c in startup.run_json(["hyprctl", "clients", "-j"]) or []:
+            at = rank.get(int((c.get("workspace") or {}).get("id") or 0))
+            if at:
+                out[c.get("address")] = at
+    elif name == "niri":
+        ws = {w["id"]: (w.get("output") or "", session.slot(w) or w["idx"]) for w in session.ask("Workspaces") or []}
+        for w in session.ask("Windows") or []:
+            if w.get("workspace_id") in ws:
+                out[w["id"]] = ws[w["workspace_id"]]
+    else:
+        try:
+            for w in json.loads(session.call("windows")):
+                if int(w.get("workspace") or 0) > 0:
+                    out[w["id"]] = ("", int(w["workspace"]))
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
+def gather(name, session):
+    app_of, at = finder(), places(name, session)
+    models = {s["name"]: s["model"] for s in session.screens()} if hasattr(session, "screens") else {}
+    out, seen = [], set()
+    for w in session.windows():
+        if not w["class"] or NOT.match(w["class"]):
+            continue
+        info = app_of(w["class"])
+        if not info:
+            continue
+        screen, n = at.get(w["id"], ("", 1))
+        doc = file_of(w["pid"], w["class"], w["title"])
+        # one entry for one running app: a second window of it is its own to bring back
+        key = (info["app"], w["pid"] or doc)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"app": info["app"], "workspace": max(1, min(10, n)), "screen": screen, "model": models.get(screen, ""), "file": doc})
+    return out[:MOST]
+
+
+def main(argv):
+    what = argv[0] if argv else "--help"
+    if what in ("-h", "--help") or what not in ("save", "list", "forget"):
+        print(__doc__.strip())
+        return 0 if what in ("-h", "--help") else 2
+    if what == "list":
+        print(json.dumps(startup.remembered()))
+        return 0
+    os.makedirs(os.path.dirname(FILE), exist_ok=True)
+    if what == "forget":
+        startup.write_file(FILE, "[]\n")
+        return 0
+    # on the way out the windows go one by one: what was open is what counts
+    try:
+        if subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True, timeout=5).stdout.strip() == "stopping":
+            return 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+    name = startup.session_name()
+    age = startup.session_age(name)
+    if age and age < SETTLE:
+        return 0
+    session = {"hyprland": reopen.Hyprland, "niri": reopen.Niri, "labwc": reopen.Labwc}[name]()
+    text = json.dumps(gather(name, session), ensure_ascii=False) + "\n"
+    try:
+        with open(FILE, encoding="utf-8") as f:
+            if f.read() == text:
+                return 0
+    except OSError:
+        pass
+    # on the disk before it takes the old one's place: the power can go at any moment
+    fd = os.open(FILE + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(FILE + ".new", FILE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
