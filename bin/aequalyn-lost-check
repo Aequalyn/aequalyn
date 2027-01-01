@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Say what protects this computer if it gets lost
+"""aequalyn-lost-check -- what protects what is on this computer if it is lost or stolen.
+
+Prints JSON, and changes nothing:
+  encrypted   the disk your files are on is encrypted (true, false, or null when it can't be told)
+  autologin   it starts straight into your desktop, without asking for the password
+  backup      when your setup was last saved (seconds since 1970), or 0
+"""
+import configparser
+import getpass
+import glob
+import json
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def encrypted():
+    try:
+        src = subprocess.run(["findmnt", "-no", "SOURCE", "--target", HOME], capture_output=True, text=True, timeout=5).stdout.strip().split("[")[0]
+        if not src.startswith("/dev/"):
+            return None
+        types = subprocess.run(["lsblk", "-sno", "TYPE", src], capture_output=True, text=True, timeout=5).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return "crypt" in types if types else None
+
+
+def autologin(root="/"):
+    user = ""
+    for path in [os.path.join(root, "etc/sddm.conf"), *sorted(glob.glob(os.path.join(root, "etc/sddm.conf.d/*.conf")))]:
+        c = configparser.ConfigParser(strict=False, interpolation=None)
+        try:
+            c.read(path, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError, OSError):
+            continue
+        if c.has_option("Autologin", "User"):
+            user = c.get("Autologin", "User").strip()
+    return user != "" and user == getpass.getuser()
+
+
+def backup():
+    newest = 0
+    for p in glob.glob(os.path.join(HOME, "Aequalyn-export-*.json")) + glob.glob(os.path.join(HOME, "*/Aequalyn-export-*.json")):
+        try:
+            newest = max(newest, int(os.stat(p).st_mtime))
+        except OSError:
+            pass
+    return newest
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        print(__doc__.strip())
+        sys.exit(0 if sys.argv[1] in ("-h", "--help") else 2)
+    print(json.dumps({"encrypted": encrypted(), "autologin": autologin(), "backup": backup()}))
