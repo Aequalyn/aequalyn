@@ -121,18 +121,30 @@ this repository.
 
 Completion is recorded in `/var/lib/aequalyn/migrations.done`.
 
-### Failed update recovery
+### An update never leaves a machine broken
 
-The updater reports the failed step and does not continue past it. First
-rerun `aequalyn-update`; fetch and pending migrations resume, while recorded
-migrations are skipped. Settings are backed up under
-`~/.local/state/aequalyn/backups/`. Edge-to-stable switches also preserve
-pre-edge settings and `migrations.done` under
-`~/.local/state/aequalyn/pre-edge/`. Restore `config-aequalyn` to
-`~/.config/aequalyn` and rerun install/update. Channel state is in
-`~/.local/state/aequalyn/channel`. Failed syncs use `.new` clone swaps and
-must not leave a half-swapped tree. Use `aequalyn-restore-defaults` only for
-look-and-feel recovery.
+This is a rule of the system, not a feature with a switch. `aequalyn-update` keeps the version that
+works before it changes anything (`aequalyn-safe save`), and puts every file back when a step fails,
+when it is stopped, or when the shell doesn't come up and stay up on the new version. An update that
+was cut off, or that the desktop never came up on, is taken back at the next login
+(`aequalyn-session`) or start of the computer (`aequalyn-safe.service`), with the copy of
+`aequalyn-safe` kept in root's own folder, which an update can't break.
+
+When you change the updater, `install.sh` or anything they write:
+
+- A file an update writes outside what is kept goes into `system_parts` or `home_parts` in
+  `bin/aequalyn-safe`. `tests/test_safe_update.py` runs the real updater, breaks it in every way, and
+  fails when one file is not as it was. Run it; it takes a few minutes (`SHOW=1` prints as it goes).
+- Nothing is changed before `safe home save`, and nothing leaves `aequalyn-update` except through its
+  `ended` trap. Never add an option, a setting or a variable that skips any of it.
+- A migration may run again after an update was taken back, so each has to be safe to run twice.
+- Themes and wallpapers are not kept: an older shell has to read newer ones.
+
+By hand: `aequalyn-update --back` (or the Updates page) returns to the version before and leaves the
+settings as they are; `aequalyn-safe status` says what is kept and how the last update went. Channel
+state is in `~/.local/state/aequalyn/channel`; older copies of the settings are in
+`~/.local/state/aequalyn/backups`. System packages are not part of it: pacman has its own snapshots
+(snap-pac, in the boot menu), and `aequalyn-safe packages` says after an update what no longer starts.
 
 ## Scripts and root work
 
@@ -155,7 +167,7 @@ patterns; never add ad-hoc `sudo` strings. For a changed script, verify
 
 Load-bearing core scripts include `aequalyn-session`,
 `aequalyn-session-start`, `aequalyn-startup` (the user's start-up apps), `aequalyn-windows` (the open apps, for the next login), `aequalyn-today`,
-`aequalyn-lost-check`, `aequalyn-calendar`, `aequalyn-plugged`, `aequalyn-tidy`,
+`aequalyn-lost-check`, `aequalyn-safe` (the version an update goes back to), `aequalyn-calendar`, `aequalyn-plugged`, `aequalyn-tidy`,
 `aequalyn-terminal-cursor` (the light around the terminals' text cursor),
 `aequalyn-compositor`, `aequalyn-update`,
 `aequalyn-settings`, `aequalyn-theme-resolve`, `aequalyn-layout`,

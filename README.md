@@ -191,7 +191,13 @@ in the assembled ISO tree they are under `packages/`.
 ```sh
 aequalyn-update                 # get the newest Aequalyn and shell, re-apply, run pending migrations
 aequalyn-update --channel edge  # switch channel (kept in your settings), then update
+aequalyn-update --back          # go back to the version before the last update, settings untouched
 ```
+
+**An update can't leave your computer broken.** The version that works is kept before anything changes.
+An update that fails, is stopped, loses power or doesn't come up puts every file back by itself: at once,
+at the next login, or before the login screen of the next start. There is nothing to turn on, and no way
+to turn it off (`aequalyn-safe`; `tests/test_safe_update.py` breaks updates in all of those ways).
 
 There are two channels, `updateChannel` in `~/.config/aequalyn/settings.json` (also on the
 Control Center's Updates page):
