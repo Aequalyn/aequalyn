@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (t / "aequalyn-tide/theme.conf.user").write_text("[General]\naccent=#ff0000\n")
     migrate(tmp)
     ok((t / "aequalyn-tide/theme.conf.user").read_text() == "[General]\naccent=#ff0000\n", "a refresh keeps the theme's colours beside each screen")
-ok('cp -p "/usr/share/sddm/themes/$name/theme.conf.user"' in upd, "so does every update")
+ok('cp -p "$SDDM_DIR/$name/theme.conf.user"' in upd, "so does every update")
 # the theme's colours: a gated root half that trusts nothing it is handed
 sd = (ROOT / "bin/aequalyn-sddm").read_text()
 ok("/usr/local/bin/aequalyn-sddm gate-palette\n" in open(ROOT / "bin/aequalyn-gate-rules").read(), "a theme change gives them its colours without the password")

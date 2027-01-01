@@ -5,6 +5,7 @@
 #                              and installer, re-apply them to your home and restart
 #                              the shell
 #   aequalyn-update --no-pull  re-apply what is already here, without GitHub
+#   aequalyn-update --back     go back to the version before the last update; your settings stay
 #   aequalyn-update --channel stable|edge
 #                              switch channel (kept in your settings), then update:
 #                              stable gets the newest published version (vA.B.C.D-N),
@@ -21,6 +22,12 @@
 # Migrations in migrations/ (of the newest Aequalyn) each run once, as root, in name
 # order. A migration exits 0 when done, or 3 to be tried again on the next update.
 #
+# An update can't leave this machine broken: what is here is kept first (aequalyn-safe), and when
+# a step fails, when you stop it, or when the shell doesn't come up on the new version, all of it
+# is put back. A desktop that can't even start is put back at the next login. Every way through
+# this file goes through that; there is no option to skip it, and tests/test_safe_update.py
+# breaks an update in each of those ways to see that it holds.
+#
 # It lives in Aequalyn's bin/, so every update also brings the newest updater.
 # AEQUALYN_ROOT, AEQUALYN_BIN_DIR and AEQUALYN_GIT point it elsewhere, for testing.
 set -Eeuo pipefail
@@ -34,13 +41,15 @@ set -Eeuo pipefail
 main() {
     DO_PULL=1
     CHANNEL_ARG=""
+    GO_BACK=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --no-pull) DO_PULL=0; shift ;;
+            --back) GO_BACK=1; shift ;;
             --channel)
                 [[ "${2:-}" == stable || "${2:-}" == edge ]] || { echo "aequalyn-update: --channel takes stable or edge" >&2; exit 2; }
                 CHANNEL_ARG=$2; shift 2 ;;
-            -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+            -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
             *) printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
         esac
     done
@@ -63,7 +72,7 @@ main() {
     RUN_USER=${SUDO_USER:-$(id -un)}
     RUN_UID=$(id -u "$RUN_USER")
     RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
-    [[ -n "$RUN_HOME" ]] || RUN_HOME="$HOME"
+    [[ -n "$RUN_HOME" && -n "${SUDO_USER:-}" ]] || RUN_HOME="$HOME"
     # Run a user-level command as the invoking user, with that user's session
     # environment, instead of as root.
     run_as_user() {
@@ -133,6 +142,7 @@ main() {
     # changes updateChannel itself, so a switch is seen here, on the next update.
     CHANNEL_STATE="$RUN_HOME/.local/state/aequalyn/channel"
     PRE_EDGE="$RUN_HOME/.local/state/aequalyn/pre-edge"
+    MIGRATIONS_DONE="${AEQUALYN_VAR:-/var/lib/aequalyn}/migrations.done"
     LAST_CHANNEL=$(cat "$CHANNEL_STATE" 2>/dev/null || echo stable)
     BACK_FROM_EDGE=0
     if [[ $DO_PULL -eq 1 && "$CHANNEL" == edge && "$LAST_CHANNEL" != edge && ! -d "$PRE_EDGE" ]]; then
@@ -141,17 +151,132 @@ main() {
         if [[ -d "$RUN_HOME/.config/aequalyn" ]]; then
             run_as_user cp -a "$RUN_HOME/.config/aequalyn" "$PRE_EDGE.new/config-aequalyn"
         fi
-        if [[ -f /var/lib/aequalyn/migrations.done ]]; then
-            run_as_user tee "$PRE_EDGE.new/migrations.done" < /var/lib/aequalyn/migrations.done >/dev/null
+        if [[ -f "$MIGRATIONS_DONE" ]]; then
+            run_as_user tee "$PRE_EDGE.new/migrations.done" < "$MIGRATIONS_DONE" >/dev/null
         fi
         run_as_user mv "$PRE_EDGE.new" "$PRE_EDGE"
     elif [[ $DO_PULL -eq 1 && "$CHANNEL" == stable && "$LAST_CHANNEL" == edge && -d "$PRE_EDGE" ]]; then
         BACK_FROM_EDGE=1
     fi
 
-    # Say where it stopped: a failed step leaves everything after it as it was.
+    # Your shell again, on what is in place now.
+    restart_shell() {
+        _qs_swap_marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/quickshell-config-swap"
+        mkdir -p "$(dirname "$_qs_swap_marker")"
+        printf '%s\n' "$(date +%s)" > "$_qs_swap_marker"
+        if command -v aequalyn-watchdog >/dev/null 2>&1 && aequalyn-watchdog status >/dev/null 2>&1; then
+            # The supervisor owns the shell and the sandboxed plugin processes:
+            # tell it, so the restart is planned (not counted as crashes), and the
+            # sandboxed plugins come back on the update's new code too. It is
+            # restarted too: stop leaves the desktop running while the old
+            # supervisor steps aside, start brings the freshly installed one back
+            # (it adopts the running shell), and restart-all then puts the shell
+            # and every plugin onto the new code as one planned restart. If the
+            # new binary cannot start, the stop marker goes with it, so the
+            # shell's keep-alive (ensure) is not left respecting a stale one.
+            run_as_user aequalyn-watchdog stop >/dev/null 2>&1 || true
+            if ! run_as_user aequalyn-watchdog start >/dev/null 2>&1; then
+                rm -f "/run/user/$RUN_UID/aequalyn-watchdog.stopped" 2>/dev/null || true
+            fi
+            run_as_user aequalyn-watchdog restart-all >/dev/null 2>&1 || true
+        else
+            # Only the invoking user's own shells may be touched: never kill or
+            # restart a compositor session belonging to another user or another
+            # running compositor (Hyprland, niri, labwc).
+            if pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1; then
+                pkill -u "$RUN_UID" -TERM -x qs 2>/dev/null || true
+                for _ in $(seq 1 25); do
+                    pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1 || break
+                    sleep 0.2
+                done
+                pkill -u "$RUN_UID" -KILL -x qs 2>/dev/null || true
+            fi
+            # Restart only the compositor this user is actually running; do not
+            # fall back to a default that could start the wrong session.
+            if [[ -z "${AEQUALYN_COMPOSITOR:-}" ]]; then
+                if pgrep -u "$RUN_UID" -x niri >/dev/null 2>&1; then
+                    AEQUALYN_COMPOSITOR=niri
+                elif pgrep -u "$RUN_UID" -x Hyprland >/dev/null 2>&1; then
+                    AEQUALYN_COMPOSITOR=hyprland
+                elif pgrep -u "$RUN_UID" -x labwc >/dev/null 2>&1; then
+                    AEQUALYN_COMPOSITOR=labwc
+                fi
+            fi
+            if [[ -n "${AEQUALYN_COMPOSITOR:-}" ]] && command -v aequalyn-session-start >/dev/null 2>&1; then
+                run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" AEQUALYN_UPDATING=1 aequalyn-session-start >/dev/null 2>&1 || true
+            elif [[ -n "${AEQUALYN_COMPOSITOR:-}" ]]; then
+                run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" \
+                    aequalyn-shell-restart >/dev/null 2>&1 || true
+            else
+                QS_CONFIG="${XDG_CONFIG_HOME:-$RUN_HOME/.config}/quickshell"
+                if command -v qs >/dev/null 2>&1; then
+                    run_as_user env QS_CONFIG="$QS_CONFIG" \
+                        nohup qs -n -d -p "$QS_CONFIG" >/dev/null 2>&1 &
+                    disown 2>/dev/null || true
+                fi
+            fi
+        fi
+    }
+
+    # ---- the version that works (aequalyn-safe) ---------------------------------------
+    # The one kept in root's own folder does all of it: what an update brings can't break it.
+    SAFE_DIR="${AEQUALYN_VAR:-/var/lib/aequalyn}/safe"
+    SAFE=""
+    SAFE_ON=0          # something may have changed: from here on, a failure puts it back
+    RESTARTED=0
+    safe() { # safe <system|home> <what...>: as root for the system, as you for your home
+        local part=$1; shift
+        if [[ $part == system ]]; then
+            $SUDO env AEQUALYN_ROOT="$AQ_ROOT" AEQUALYN_BIN_DIR="$BIN_DIR" AEQUALYN_SRC="$SRC_DIR" python3 "$SAFE" "$1" system "${@:2}"
+        else
+            run_as_user env AEQUALYN_ROOT="$AQ_ROOT" AEQUALYN_BIN_DIR="$BIN_DIR" AEQUALYN_SRC="$SRC_DIR" python3 "$SAFE" "$1" home "${@:2}"
+        fi
+    }
+    put_back() { # put_back <why>
+        SAFE_ON=0
+        trap '' INT TERM HUP        # not half way again
+        echo "==> putting everything back as it was before the update" >&2
+        local ok=1
+        safe home back --why "$1" || ok=0
+        safe system back --why "$1" || ok=0
+        if [[ $RESTARTED -eq 1 ]]; then restart_shell || true; fi
+        if [[ $ok -eq 1 ]]; then
+            echo "    Aequalyn $(cat "$AQ_ROOT/VERSION" 2>/dev/null || echo '?') is back, with your settings as they were." >&2
+        else
+            echo "    Some of it could not be put back (above). It is tried again the next time the computer starts." >&2
+        fi
+    }
+    # However this ends, it ends whole: a failed step, an exit, Ctrl + C, a closed terminal.
     step="starting"
-    trap 'echo; echo "aequalyn-update: stopped while $step." >&2; echo "Nothing after that step was changed; your settings are as they were." >&2' ERR
+    ended() {
+        local rc=$1
+        trap - EXIT
+        if [[ $rc -ne 0 && $SAFE_ON -eq 1 ]]; then
+            echo >&2
+            echo "aequalyn-update: stopped while $step." >&2
+            put_back "it stopped while $step"
+        fi
+        exit "$rc"
+    }
+    trap 'ended $?' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+
+    if [[ $GO_BACK -eq 1 ]]; then
+        SAFE="$SAFE_DIR/aequalyn-safe"
+        if [[ ! -f "$SAFE" || ! -f "$RUN_HOME/.local/state/aequalyn/safe/good/manifest.json" ]]; then
+            echo "aequalyn-update: no version is kept yet: that begins with the next update." >&2
+            exit 1
+        fi
+        echo "==> going back to the version before (your settings stay as they are)"
+        step="going back"
+        safe home back --keep-settings --why "you went back"
+        safe system back --why "you went back"
+        restart_shell
+        echo "==> done: Aequalyn $(cat "$AQ_ROOT/VERSION" 2>/dev/null || echo '?')."
+        exit 0
+    fi
 
     # An Aequalyn installed over an existing Arch/CachyOS can lose
     # /usr/share/aequalyn (a package manager replacing it, a cleanup). Everything
@@ -166,6 +291,20 @@ main() {
         $SUDO git clone -q --depth 1 --branch "${REF:-main}" "$SYSTEM_URL" "$AQ_ROOT.new"
         $SUDO mv "$AQ_ROOT.new" "$AQ_ROOT"
         $SUDO chmod -R a+rX "$AQ_ROOT"
+    fi
+
+    # What works is kept before anything changes. No room for it, no update.
+    step="keeping the version that works"
+    for _s in "$AQ_ROOT/bin/aequalyn-safe" "$BIN_DIR/aequalyn-safe"; do
+        [[ -f "$_s" ]] && { SAFE=$_s; break; }
+    done
+    if [[ -n "$SAFE" ]]; then
+        echo "==> keeping what is here now, in case the update doesn't work"
+        UPDATE_ID="$(date +%s)-$$"
+        safe system save --id "$UPDATE_ID" --user "$RUN_USER"
+        SAFE="$SAFE_DIR/aequalyn-safe"
+        safe home save --id "$UPDATE_ID"
+        SAFE_ON=1
     fi
 
     # git in a root-owned clone. safe.directory is given per command, so git's global
@@ -273,7 +412,6 @@ main() {
     # Runs the migrations/*.sh of the newest Aequalyn that are not recorded yet, in name
     # order, as root. Each one that finishes is recorded in $MIGRATIONS_DONE; a failure
     # stops the update, so the next run tries it again.
-    MIGRATIONS_DONE=/var/lib/aequalyn/migrations.done
     run_migrations() {
         local dir="$AQ_ROOT/migrations" f name rc
         [[ -d "$dir" ]] || return 0
@@ -322,6 +460,16 @@ main() {
         fi
     fi
 
+    # read before it is run: an update with a script that can't work is never put to use
+    if [[ -n "$SAFE" ]]; then
+        step="checking that every script of the update can run"
+        safe_out=$(python3 "$SAFE" inspect "$AQ_ROOT" "$SHELL_DIR" 2>&1) || {
+            printf '%s\n' "$safe_out" >&2
+            echo "aequalyn-update: this update has scripts that can't run, so it isn't used. Please tell us; a fixed one will come." >&2
+            exit 1
+        }
+    fi
+
     if [[ $DO_PULL -eq 1 ]]; then
         sync_source aequalyn-themes
         sync_source aequalyn-pkgs
@@ -333,21 +481,23 @@ main() {
     # Aequalyn ones), refreshed on every update.
     if [[ -d "$AQ_ROOT/assets/sddm" ]]; then
         step="applying the login screens"
-        $SUDO mkdir -p /usr/share/sddm/themes /usr/share/fonts/aequalyn
+        SDDM_DIR=${AEQUALYN_SDDM_DIR:-/usr/share/sddm/themes}
+        FONT_DIR=${AEQUALYN_FONT_DIR:-/usr/share/fonts/aequalyn}
+        $SUDO mkdir -p "$SDDM_DIR" "$FONT_DIR"
         for t in "$AQ_ROOT/assets/sddm"/*/; do
             [[ -f "$t/Main.qml" ]] || continue
             name=$(basename "$t")
-            $SUDO rm -rf "/usr/share/sddm/themes/$name.new"
-            $SUDO cp -r "$t" "/usr/share/sddm/themes/$name.new"
+            $SUDO rm -rf "$SDDM_DIR/$name.new"
+            $SUDO cp -r "$t" "$SDDM_DIR/$name.new"
             # the desktop theme's colours (aequalyn-sddm palette) stay with it
-            [[ -f "/usr/share/sddm/themes/$name/theme.conf.user" ]] \
-                && $SUDO cp -p "/usr/share/sddm/themes/$name/theme.conf.user" "/usr/share/sddm/themes/$name.new/"
-            $SUDO rm -rf "/usr/share/sddm/themes/$name"
-            $SUDO mv "/usr/share/sddm/themes/$name.new" "/usr/share/sddm/themes/$name"
-            $SUDO chmod -R a+rX "/usr/share/sddm/themes/$name"
+            [[ -f "$SDDM_DIR/$name/theme.conf.user" ]] \
+                && $SUDO cp -p "$SDDM_DIR/$name/theme.conf.user" "$SDDM_DIR/$name.new/"
+            $SUDO rm -rf "$SDDM_DIR/$name"
+            $SUDO mv "$SDDM_DIR/$name.new" "$SDDM_DIR/$name"
+            $SUDO chmod -R a+rX "$SDDM_DIR/$name"
         done
         [[ -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" ]] \
-            && $SUDO cp -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" /usr/share/fonts/aequalyn/
+            && $SUDO cp -f "$AQ_ROOT/assets/sddm/aequalyn/Aequalyn-Regular.ttf" "$FONT_DIR/"
     fi
 
     if [[ $BACK_FROM_EDGE -eq 1 ]]; then
@@ -366,14 +516,14 @@ main() {
             fi
         fi
         if [[ -f "$PRE_EDGE/migrations.done" ]]; then
-            $SUDO mkdir -p /var/lib/aequalyn
-            $SUDO cp "$PRE_EDGE/migrations.done" /var/lib/aequalyn/migrations.done
+            $SUDO mkdir -p "$(dirname "$MIGRATIONS_DONE")"
+            $SUDO cp "$PRE_EDGE/migrations.done" "$MIGRATIONS_DONE"
         fi
     fi
 
-    echo "==> re-applying Aequalyn to $HOME (your settings stay as they are)"
+    echo "==> re-applying Aequalyn to $RUN_HOME (your settings stay as they are)"
     step="re-applying Aequalyn to your home"
-    AEQUALYN_SHELL_DIR="$SHELL_DIR" bash "$AQ_ROOT/install.sh" --target "$HOME" --skip-hypr
+    run_as_user env AEQUALYN_SHELL_DIR="$SHELL_DIR" bash "$AQ_ROOT/install.sh" --target "$RUN_HOME" --skip-hypr
 
     echo "==> setting up the agent skills (.agents, .claude, ...)"
     step="setting up the agent skills"
@@ -422,59 +572,30 @@ main() {
 
     echo "==> restarting the shell"
     step="restarting the shell"
-    _qs_swap_marker="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/aequalyn/quickshell-config-swap"
-    mkdir -p "$(dirname "$_qs_swap_marker")"
-    printf '%s\n' "$(date +%s)" > "$_qs_swap_marker"
-    if command -v aequalyn-watchdog >/dev/null 2>&1 && aequalyn-watchdog status >/dev/null 2>&1; then
-        # The supervisor owns the shell and the sandboxed plugin processes:
-        # tell it, so the restart is planned (not counted as crashes), and the
-        # sandboxed plugins come back on the update's new code too. It is
-        # restarted too: stop leaves the desktop running while the old
-        # supervisor steps aside, start brings the freshly installed one back
-        # (it adopts the running shell), and restart-all then puts the shell
-        # and every plugin onto the new code as one planned restart. If the
-        # new binary cannot start, the stop marker goes with it, so the
-        # shell's keep-alive (ensure) is not left respecting a stale one.
-        run_as_user aequalyn-watchdog stop >/dev/null 2>&1 || true
-        if ! run_as_user aequalyn-watchdog start >/dev/null 2>&1; then
-            rm -f "/run/user/$RUN_UID/aequalyn-watchdog.stopped" 2>/dev/null || true
-        fi
-        run_as_user aequalyn-watchdog restart-all >/dev/null 2>&1 || true
-    else
-        # Only the invoking user's own shells may be touched: never kill or
-        # restart a compositor session belonging to another user or another
-        # running compositor (Hyprland, niri, labwc).
-        if pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1; then
-            pkill -u "$RUN_UID" -TERM -x qs 2>/dev/null || true
-            for _ in $(seq 1 25); do
-                pgrep -u "$RUN_UID" -x qs >/dev/null 2>&1 || break
-                sleep 0.2
-            done
-            pkill -u "$RUN_UID" -KILL -x qs 2>/dev/null || true
-        fi
-        # Restart only the compositor this user is actually running; do not
-        # fall back to a default that could start the wrong session.
-        if [[ -z "${AEQUALYN_COMPOSITOR:-}" ]]; then
-            if pgrep -u "$RUN_UID" -x niri >/dev/null 2>&1; then
-                AEQUALYN_COMPOSITOR=niri
-            elif pgrep -u "$RUN_UID" -x Hyprland >/dev/null 2>&1; then
-                AEQUALYN_COMPOSITOR=hyprland
-            elif pgrep -u "$RUN_UID" -x labwc >/dev/null 2>&1; then
-                AEQUALYN_COMPOSITOR=labwc
-            fi
-        fi
-        if [[ -n "${AEQUALYN_COMPOSITOR:-}" ]] && command -v aequalyn-session-start >/dev/null 2>&1; then
-            run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" aequalyn-session-start >/dev/null 2>&1 || true
-        elif [[ -n "${AEQUALYN_COMPOSITOR:-}" ]]; then
-            run_as_user env AEQUALYN_COMPOSITOR="$AEQUALYN_COMPOSITOR" \
-                aequalyn-shell-restart >/dev/null 2>&1 || true
+    # proven from here: until then the next login, or the next start of the computer, would take it back
+    if [[ -n "$SAFE" ]]; then
+        safe system tried
+        safe home tried
+    fi
+    _since=$(date +%s)
+    RESTARTED=1
+    restart_shell
+
+    if [[ -n "$SAFE" ]]; then
+        echo "==> seeing that the new shell works"
+        step="seeing that the new shell works"
+        _rc=0
+        _why=$(run_as_user python3 "$SAFE" check --after "$_since") || _rc=$?
+        if [[ $_rc -eq 0 ]]; then
+            safe home good
+            safe system good
+            SAFE_ON=0
+        elif [[ $_rc -eq 4 ]]; then
+            SAFE_ON=0
+            echo "    ${_why:-no answer}: it is checked at your next login, and taken back if it doesn't work."
         else
-            QS_CONFIG="${XDG_CONFIG_HOME:-$RUN_HOME/.config}/quickshell"
-            if command -v qs >/dev/null 2>&1; then
-                run_as_user env QS_CONFIG="$QS_CONFIG" \
-                    nohup qs -n -d -p "$QS_CONFIG" >/dev/null 2>&1 &
-                disown 2>/dev/null || true
-            fi
+            step="starting the new shell ($_why)"
+            exit 1
         fi
     fi
 
