@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# aequalyn:summary=List what was downloaded, captured, opened and copied lately
+"""aequalyn-today [DAYS] -- what went through your hands today, newest first, as JSON.
+
+DAYS is how many days to look back, today included (1 when not given, 31 at most). Each one is
+{kind, at, title, path | text, mime}: a "download", a "picture" (a screenshot or a recording),
+a file you "opened", or something you "copied". Nothing is written down for this: it reads the
+folders, the desktop's own list of recent files and the clipboard's history, where a clip that
+looked like a password is left out. Files that are gone are left out too.
+"""
+import json
+import mimetypes
+import os
+import sys
+import time
+import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import datetime
+
+HOME = os.path.expanduser("~")
+STATE = os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state")
+MOST = 300
+
+
+def user_dir(name, fallback):
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                if k == "XDG_%s_DIR" % name:
+                    path = v.strip('"').replace("$HOME", HOME)
+                    return path if os.path.realpath(path) != os.path.realpath(HOME) else os.path.join(HOME, fallback)
+    except OSError:
+        pass
+    return os.path.join(HOME, fallback)
+
+
+def files(folder, kind, since):
+    try:
+        with os.scandir(folder) as it:
+            for e in it:
+                if e.name.startswith(".") or e.name.endswith((".part", ".crdownload", ".tmp")):
+                    continue
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                # when it came here: a download can keep the date it has on its site
+                at = max(st.st_mtime, st.st_ctime)
+                if at >= since:
+                    yield {"kind": kind, "at": int(at), "title": e.name, "path": e.path, "mime": "inode/directory" if e.is_dir() else mimetypes.guess_type(e.name)[0] or ""}
+    except OSError:
+        return
+
+
+def opened(since):
+    path = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "recently-used.xbel")
+    try:
+        marks = ET.parse(path).getroot().findall("bookmark")
+    except (OSError, ET.ParseError):
+        return
+    for b in marks:
+        url = urllib.parse.urlsplit(b.get("href") or "")
+        if url.scheme != "file":
+            continue
+        try:
+            at = max(datetime.fromisoformat((b.get(k) or "1970-01-01T00:00:00Z").replace("Z", "+00:00")).timestamp() for k in ("visited", "modified"))
+        except ValueError:
+            continue
+        p = urllib.parse.unquote(url.path)
+        if at >= since and os.path.exists(p):
+            yield {"kind": "opened", "at": int(at), "title": os.path.basename(p), "path": p, "mime": mimetypes.guess_type(p)[0] or ""}
+
+
+def copied(since):
+    for folder in ("aequalyn-clipscape",):
+        try:
+            with open(os.path.join(STATE, folder, "history.json"), encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        for c in doc.get("clips", []) if isinstance(doc, dict) else doc if isinstance(doc, list) else []:
+            if not isinstance(c, dict) or c.get("secret"):
+                continue
+            at = max(c.get("last") or 0, c.get("at") or 0) / 1000
+            if at < since:
+                continue
+            if c.get("kind") == "image" and os.path.isfile(str(c.get("path") or "")):
+                yield {"kind": "copied", "at": int(at), "title": "%s × %s" % (c.get("w", "?"), c.get("h", "?")), "path": c["path"], "mime": c.get("mime") or "image/png"}
+            elif c.get("kind") != "image" and str(c.get("text") or "").strip():
+                text = str(c["text"])[:20000]
+                yield {"kind": "copied", "at": int(at), "title": " ".join(text.split())[:160], "text": text, "mime": "text/plain"}
+        return
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    days = max(1, min(31, int(argv[0]))) if argv and argv[0].isdigit() else 1
+    t = time.localtime()
+    since = time.mktime((t.tm_year, t.tm_mon, t.tm_mday - days + 1, 0, 0, 0, 0, 0, -1))
+    shots = os.path.join(user_dir("PICTURES", "Pictures"), "Screenshots")
+    found = list(files(shots, "picture", since))
+    if os.path.realpath(shots) != os.path.realpath(os.path.join(HOME, "Pictures/Screenshots")):
+        found += files(os.path.join(HOME, "Pictures/Screenshots"), "picture", since)
+    found += [f for f in files(user_dir("VIDEOS", "Videos"), "picture", since) if f["title"].startswith("Aequalyn-")]
+    found += list(files(user_dir("DOWNLOAD", "Downloads"), "download", since))
+    have = {f["path"] for f in found}
+    found += [f for f in opened(since) if f["path"] not in have]
+    found += list(copied(since))
+    found.sort(key=lambda f: -f["at"])
+    print(json.dumps(found[:MOST], ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
