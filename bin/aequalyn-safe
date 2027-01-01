@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+# aequalyn:summary=Keep the last Aequalyn that worked, and put it back when an update doesn't
+"""aequalyn-safe -- an update that doesn't work takes itself back.
+
+  aequalyn-safe status           JSON: the version that is kept, and how the last update went
+  aequalyn-safe check            is the desktop up and answering? 0 yes, 1 no, 4 can't tell (none is running)
+
+aequalyn-update runs the rest, for `system` (as root) and `home` (as you):
+
+  save system|home --id ID       keep what is here now, before anything changes
+  tried system|home              the update is in place, and not proven yet
+  good system|home               it works: this is what the next update keeps
+  back system|home [--why TEXT] [--keep-settings]
+                                 put back what was kept
+  inspect DIR...                 does every script in there parse? before any of it is used
+  login                          before the desktop starts: one that never came up is taken back
+  session                        once it has started: prove it, or take it back now
+  boot                           the same for the system's part, by aequalyn-safe.service
+  setup                          put that service in place
+  packages                       after a system update: do the desktop's programs still start?
+
+What is kept: the system's tree, commands and login screens in /var/lib/aequalyn/safe, for root
+only to write; the shell, its configuration and your settings in ~/.local/state/aequalyn/safe. An
+update that was not proven never replaces it, so there is always one version that worked. Themes
+and wallpapers are pictures, not code, and are left as they are. There is no switch to turn it off.
+"""
+import fcntl
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+ROOT = os.environ.get("AEQUALYN_ROOT") or "/usr/share/aequalyn"
+BIN = os.environ.get("AEQUALYN_BIN_DIR") or "/usr/local/bin"
+SRC = os.environ.get("AEQUALYN_SRC") or "/var/lib/aequalyn/src"
+SDDM = os.environ.get("AEQUALYN_SDDM_DIR") or "/usr/share/sddm/themes"
+UNITS = os.environ.get("AEQUALYN_UNIT_DIR") or "/etc/systemd/system"
+VAR = os.environ.get("AEQUALYN_VAR") or "/var/lib/aequalyn"
+STORES = {"system": os.path.join(VAR, "safe"), "home": os.path.join(HOME, ".local/state/aequalyn/safe")}
+CONFIG = ".config"
+# modules of the Hyprland configuration that are Aequalyn's own (install.sh replaces them)
+HYPR = ["geometry.lua", "layouts.lua", "floating.lua", "keys.lua", "tiles.lua", "scale.lua", "borders.lua"]
+# the choices a shell's folder holds beside its code
+CHOICES = ["wallpaper.conf", "theme.conf", "theme-switcher/wallpaper-theme.json"]
+SHELLS = [CONFIG + "/quickshell", CONFIG + "/quickshell-niri", CONFIG + "/quickshell-labwc"]
+LOGINS = 2              # logins in which it never came up, before it is taken back
+BOOTS = 3               # and starts of the computer
+
+
+def say(text):
+    print("aequalyn-safe: " + text, file=sys.stderr, flush=True)
+
+
+# ---- what an update can change -------------------------------------------------------------------
+# (path, kind): "code" is Aequalyn's, "user" holds what you chose too. tests/test_safe_update.py runs
+# the real updater and fails when it changes something that is not in here.
+def children(folder, but=()):
+    try:
+        return [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n not in but]
+    except OSError:
+        return []
+
+
+def names(*folders):
+    return sorted({n for f in folders for n in (os.listdir(f) if os.path.isdir(f) else []) if os.path.isfile(os.path.join(f, n))})
+
+
+def system_parts():
+    parts = [(p, "code") for p in children(ROOT, ("themes", "__pycache__"))]
+    parts += [(os.path.join(SDDM, n), "code") for n in (os.listdir(ROOT + "/assets/sddm") if os.path.isdir(ROOT + "/assets/sddm") else [])]
+    parts += [(os.path.join(VAR, "migrations.done"), "code")]
+    return parts, [(BIN, "aequalyn", names(ROOT + "/bin"))], [(ROOT, "themes")]
+
+
+def home_parts():
+    h = lambda p: os.path.join(HOME, p)
+    parts = [(p, "user") for p in children(h(CONFIG + "/aequalyn"), ("themes",))]
+    parts += [(h(CONFIG + "/" + n), "user") for n in ("hypr", "labwc", "kitty", "foot", "fuzzel", "qt6ct", "gtk-3.0", "gtk-4.0", "btop", "matugen", "fastfetch", "mimeapps.list", "niri/config.kdl", "xdg-desktop-portal/niri-portals.conf")]
+    parts += [(h(".local/share/applications/" + n + ".desktop"), "user") for n in ("btop", "nudu", "gparted", "aequalyn-install")]
+    parts += [(h(p), "code") for p in SHELLS + [CONFIG + "/hypr/aequalyn/" + n for n in HYPR]]
+    parts += [(h(p), "code") for p in (CONFIG + "/niri/aequalyn.kdl", ".local/lib/aequalyn", ".local/share/aequalyn/VERSION", ".local/share/aequalyn/assets", ".local/share/fonts/aequalyn",
+                                       ".local/share/nautilus-python/extensions/aequalyn_palette.py", ".local/state/aequalyn/shipped")]
+    ours = names(ROOT + "/bin", *[v + "/bin" for v in children(ROOT + "/variants")])
+    return parts, [(h(".local/bin"), "aequalyn", ours)], [(h(CONFIG + "/aequalyn"), "themes")]
+
+
+# ---- keeping and putting back --------------------------------------------------------------------
+def load(path, most=4_000_000):
+    """A small JSON file, never through a link; {} when it isn't there or isn't one."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, encoding="utf-8") as f:
+            d = json.loads(f.read(most))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def keep(path, d):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def state(part, **change):
+    path = os.path.join(STORES[part], "state.json")
+    d = load(path)
+    if change:
+        d.update(change)
+        keep(path, d)
+    return d
+
+
+def copy(a, b):
+    """Everything as it is, and without using more room where the disk can share it (Btrfs, XFS)."""
+    subprocess.run(["cp", "-a", "--reflink=auto", "--", a, b], check=True, stderr=subprocess.PIPE)
+
+
+def gone(path):
+    if os.path.islink(path) or os.path.isfile(path):
+        os.unlink(path)
+    elif os.path.lexists(path):
+        shutil.rmtree(path)
+
+
+def git(folder, *args):
+    return subprocess.run(["git", "-c", "safe.directory=" + folder, "-C", folder, *args], capture_output=True, text=True)
+
+
+def version(part):
+    for p in ([ROOT + "/VERSION"] if part == "system" else [os.path.join(HOME, ".local/share/aequalyn/VERSION"), ROOT + "/VERSION"]):
+        try:
+            with open(p, encoding="utf-8") as f:
+                return f.read().strip()[:40]
+        except OSError:
+            pass
+    return ""
+
+
+def room(paths, folder):
+    need = 0
+    for p in paths:
+        r = subprocess.run(["du", "-sk", "--", p], capture_output=True, text=True)
+        need += int(r.stdout.split()[0]) * 1024 if r.stdout else 0
+    have = shutil.disk_usage(folder).free
+    if have < need + 200_000_000:
+        raise SystemExit("aequalyn-safe: there isn't room to keep the version that works (%d MB needed, %d MB free), so nothing was updated. Free some room and try again." % ((need + 200_000_000) // 1_000_000, have // 1_000_000))
+
+
+def home_of(user):
+    import pwd
+    try:
+        return pwd.getpwnam(user).pw_dir if user and user != "root" else HOME
+    except KeyError:
+        return ""
+
+
+def save(part, uid, user=""):
+    store = STORES[part]
+    os.makedirs(store, mode=0o755 if part == "system" else 0o700, exist_ok=True)
+    if part == "system":
+        # the one that puts it back is kept as well: a broken update can't break it
+        me = os.path.join(store, "aequalyn-safe")
+        if os.path.realpath(__file__) != me:
+            shutil.copyfile(os.path.realpath(__file__), me + ".tmp")
+            os.chmod(me + ".tmp", 0o755)
+            os.replace(me + ".tmp", me)
+        setup()
+    was, kept = state(part), os.path.join(store, "good")
+    if part == "system" and was.get("phase") == "trying":
+        # your login proved it, which only the next start of the computer writes down here
+        yours = load(os.path.join(home_of(was.get("user") or user), ".local/state/aequalyn/safe/state.json"), 100_000)
+        if yours.get("id") == was.get("id") and yours.get("phase") == "good":
+            was = {"phase": "good"}
+    if was.get("phase") in ("updating", "trying") and os.path.isfile(os.path.join(kept, "manifest.json")):
+        # the last one was never proven: what is kept is still the last that worked
+        state(part, phase="updating", id=uid, user=user or was.get("user", ""), logins=0, boots=0, at=int(time.time()))
+        return
+    parts, globs, split = {"system": system_parts, "home": home_parts}[part]()
+    new = kept + ".new"
+    gone(new)
+    os.makedirs(new)
+    there = [p for p, _ in parts if os.path.lexists(p)]
+    room(there, store)
+    out, n = [], 0
+
+    def one(path, kind):
+        nonlocal n
+        e = {"path": path, "kind": kind, "file": None}
+        if os.path.lexists(path):
+            n += 1
+            e["file"] = "%04d" % n
+            copy(path, os.path.join(new, e["file"]))
+        out.append(e)
+    for path, kind in parts:
+        one(path, kind)
+    gl = []
+    for folder, prefix, more in globs:
+        have = [x for x in (os.listdir(folder) if os.path.isdir(folder) else []) if x.startswith(prefix) or x in more]
+        for x in sorted(have):
+            one(os.path.join(folder, x), "code")
+        gl.append({"folder": folder, "prefix": prefix, "names": sorted(set(have) | set(more)), "had": sorted(have)})
+    refs = {}
+    if part == "system":
+        for clone in children(SRC):
+            r = git(clone, "rev-parse", "HEAD")
+            if r.returncode == 0:
+                refs[clone] = r.stdout.strip()
+                git(clone, "update-ref", "refs/aequalyn/safe", refs[clone])     # git keeps it
+    keep(os.path.join(new, "manifest.json"), {"version": version(part), "at": int(time.time()), "entries": out, "globs": gl, "split": split, "refs": refs})
+    old = kept + ".old"
+    gone(old)
+    if os.path.lexists(kept):
+        os.rename(kept, old)
+    os.rename(new, kept)
+    gone(old)
+    state(part, phase="updating", id=uid, user=user, logins=0, boots=0, at=int(time.time()), why="", **({"errors": config_errors()} if part == "home" else {}))
+
+
+def put(src, dst):
+    """src in the place of dst: whole beside it first, then swapped, so there is always one."""
+    new, old = dst + ".safe-new", dst + ".safe-old"
+    gone(new)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if src:
+        copy(src, new)
+    gone(old)
+    if os.path.lexists(dst):
+        os.rename(dst, old)
+    if src:
+        os.rename(new, dst)
+    gone(old)
+
+
+def back(part, why="", keep_settings=False):
+    store, bad = STORES[part], []
+    good = os.path.join(store, "good")
+    m = load(os.path.join(good, "manifest.json"))
+    if not m.get("entries"):
+        raise SystemExit("aequalyn-safe: no version is kept yet")
+    s = state(part, phase="returning", why=why[:300])
+    chosen = {}
+    if part == "home" and keep_settings:
+        for p in (os.path.join(HOME, d, c) for d in SHELLS for c in CHOICES):
+            if os.path.isfile(p) and not os.path.islink(p):
+                with open(p, "rb") as f:
+                    chosen[p] = f.read()
+    if part == "home" and not keep_settings:
+        # what your settings are now, just in case: beside it, until the next time
+        aside = os.path.join(store, "replaced-settings")
+        gone(aside)
+        os.makedirs(aside)
+        for p in children(os.path.join(HOME, CONFIG, "aequalyn"), ("themes",)):
+            try:
+                copy(p, aside + "/")
+            except subprocess.CalledProcessError:
+                pass
+    entries = [e for e in m["entries"] if e["kind"] == "code" or not keep_settings]
+    # what came with the update, in folders whose other contents are yours
+    mine = {e["path"] for e in m["entries"]}
+    for folder, but in ([] if keep_settings else m.get("split", [])) if part == "home" else m.get("split", []):
+        entries += [{"path": p, "file": None} for p in children(folder, (but,)) if p not in mine]
+    for g in m.get("globs", []):
+        entries += [{"path": os.path.join(g["folder"], x), "file": None} for x in (os.listdir(g["folder"]) if os.path.isdir(g["folder"]) else [])
+                    if x not in g["had"] and (x.startswith(g["prefix"]) or x in g["names"])]
+    for e in entries:
+        try:
+            put(os.path.join(good, e["file"]) if e["file"] else "", e["path"])
+        except (OSError, subprocess.CalledProcessError) as x:
+            bad.append("%s: %s" % (e["path"], (x.stderr or b"").decode(errors="replace").strip()[-200:] if isinstance(x, subprocess.CalledProcessError) else x))
+    # half-made copies an update that was cut off left beside them (install.sh, aequalyn-update, put)
+    for p in {e["path"] for e in m["entries"]} | set(m.get("refs", {})) | {ROOT}:
+        d, b = os.path.split(p)
+        for x in (os.listdir(d) if os.path.isdir(d) else []):
+            if re.fullmatch(re.escape(b) + r"\.(new(\.\d+)?|safe-new|safe-old)|\." + re.escape(b) + r"\.new", x):
+                try:
+                    gone(os.path.join(d, x))
+                except OSError:
+                    pass
+    for p, data in chosen.items():
+        if not os.path.islink(p):
+            with open(p, "wb") as f:
+                f.write(data)
+    for clone, ref in m.get("refs", {}).items():
+        if os.path.isdir(clone + "/.git") and git(clone, "reset", "-q", "--hard", ref).returncode != 0:
+            bad.append(clone)
+    for b in bad:
+        say("could not put back " + b)
+    if part == "home" and compositor():
+        ask("aequalyn-compositor", "--reload", seconds=15)
+    # "back": what is here is what was kept, so the next update may keep it again
+    state(part, phase="returning" if bad else "back", went=s.get("to", ""), returned=int(time.time()))
+    return not bad
+
+
+# ---- is it up? -----------------------------------------------------------------------------------
+def ask(*argv, seconds=8):
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=seconds, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+
+
+def processes():
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                if os.stat("/proc/" + pid).st_uid != os.getuid():
+                    continue
+                if TEST:                       # only the test's own, never the desktop it runs on
+                    with open("/proc/%s/environ" % pid, "rb") as f:
+                        if b"HOME=" + HOME.encode() not in f.read().split(b"\0"):
+                            continue
+                with open("/proc/%s/stat" % pid) as f:
+                    st = f.read()
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    yield int(pid), st[st.index("(") + 1:st.rindex(")")], f.read().decode(errors="replace").split("\0"), int(st[st.rindex(")") + 2:].split()[19])
+            except (OSError, ValueError, IndexError):
+                continue
+
+
+def compositor():
+    for _, name, _, _ in processes():
+        for c in ("Hyprland", "niri", "labwc"):
+            if name == c or name.startswith("." + c):
+                return c.lower()
+    return ""
+
+
+def config_dir(runner):
+    return os.environ.get("AEQUALYN_QS_CONFIG") if runner == "" else os.path.join(HOME, CONFIG, "quickshell" + ("" if runner == "hyprland" else "-" + runner))
+
+
+def started(ticks):
+    with open("/proc/uptime") as f:
+        up = float(f.read().split()[0])
+    return time.time() - up + ticks / os.sysconf("SC_CLK_TCK")
+
+
+def shell(config):
+    """(pid, when it started) of the shell that runs this config, not of a plugin's host."""
+    for pid, name, argv, ticks in processes():
+        if name in ("qs", "quickshell", ".qs-wrapped", ".quickshell-wra") and "ipc" not in argv and any(os.path.realpath(a) == os.path.realpath(config) for a in argv if a.startswith("/")):
+            return pid, started(ticks)
+    return 0, 0
+
+
+def config_errors():
+    """How many mistakes the compositor finds in its configuration."""
+    runner = compositor()
+    if runner == "hyprland" and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        rc, out = ask("hyprctl", "configerrors")
+        return len([x for x in out.splitlines() if x.strip() and "no errors" not in x.lower()]) if rc == 0 else 0
+    if runner == "niri":
+        return 1 if ask("niri", "validate", seconds=20)[0] == 1 else 0
+    return 0
+
+
+TEST = os.environ.get("AEQUALYN_SAFE_WAIT")          # the tests have no slow computer to wait for
+
+
+def check(after=0, wait=75, steady=12):
+    if TEST:
+        wait, steady = (float(x) for x in TEST.split())
+    runner = compositor()
+    if not runner:
+        return 4, "no desktop is running"
+    config = config_dir(runner)
+    end, old = time.time() + wait, False
+    while True:
+        pid, at = shell(config)
+        rc, out = ask("qs", "-p", config, "ipc", "show")
+        if rc == 0 and "target " in out:
+            if pid and at >= after - 1:
+                break
+            # it answers, so it is never called broken: the one from before the update still
+            # runs, or its process can't be told from others
+            old = True
+        if time.time() > end:
+            return (4, "the shell was not restarted") if old else (1, "the shell didn't start" if not pid else "the shell doesn't answer")
+        time.sleep(1)
+    # up, and it stays up
+    end = time.time() + steady
+    while time.time() < end:
+        time.sleep(min(2, steady))
+        if shell(config)[0] != pid:
+            return 1, "the shell starts and stops again"
+    if ask("qs", "-p", config, "ipc", "show")[0] != 0:
+        return 1, "the shell stopped answering"
+    if config_errors() > int(state("home").get("errors") or 0):
+        return 1, "%s finds mistakes in its configuration" % runner
+    return 0, ""
+
+
+def restart():
+    """The shell again, on what is in place now."""
+    for c in (["aequalyn-watchdog", "restart-all"], ["aequalyn-shell-restart"]):
+        if shutil.which(c[0]) and ask(*c, seconds=40)[0] == 0:
+            return
+
+
+def notify(title, body):
+    ask("notify-send", "-a", "Aequalyn", "-u", "critical", "-i", "system-software-update", title, body)
+
+
+# the words the shell has in every language, in the one chosen; as they are when it can't be told
+def words(text, *args):
+    try:
+        lang = load(os.path.join(HOME, CONFIG, "aequalyn/settings.json")).get("language") or ""
+        if re.fullmatch(r"[a-z]{2}", lang) and lang != "en":
+            for d in SHELLS:
+                p = os.path.join(HOME, d, "i18n", lang + ".js")
+                if os.path.isfile(p):
+                    with open(p, encoding="utf-8") as f:
+                        m = re.search(r'^\s*%s: (".*"),?$' % re.escape(json.dumps(text, ensure_ascii=False)), f.read(), re.M)
+                    text = json.loads(m[1]) if m else text
+                    break
+    except (OSError, ValueError):
+        pass
+    for i, a in enumerate(args):
+        text = text.replace("%%%d" % (i + 1), str(a))
+    return text
+
+
+def tell_back():
+    s, m = state("home"), load(os.path.join(STORES["home"], "good/manifest.json"))
+    notify(words("The update was taken back"), words("It didn't work here, so Aequalyn %1 is back, with your settings as they were.", m.get("version") or "?"))
+    state("home", told=s.get("returned", 0))
+
+
+def login():
+    """Before the desktop starts: your part of an update that stopped half way, or never came up."""
+    s = state("home")
+    if s.get("phase") in ("updating", "returning") or (s.get("phase") == "trying" and int(s.get("logins") or 0) >= LOGINS):
+        why = s.get("why") or ("it stopped half way" if s.get("phase") == "updating" else "the desktop never came up")
+        back("home", why)
+    elif s.get("phase") == "trying":
+        state("home", logins=int(s.get("logins") or 0) + 1)
+
+
+def session():
+    """Once the desktop has started: an update not proven yet is now, or goes back."""
+    s = state("home")
+    if s.get("phase") == "back" and s.get("told") != s.get("returned"):
+        time.sleep(0 if TEST else 8)
+        tell_back()
+    # while aequalyn-update is at it, it looks itself
+    if s.get("phase") != "trying" or os.environ.get("AEQUALYN_UPDATING"):
+        return
+    # logged out before it could be told: that login doesn't count
+    signal.signal(signal.SIGTERM, lambda *_: (state("home", logins=max(0, int(state("home").get("logins") or 1) - 1)), os._exit(0)))
+    rc, why = check(wait=90)
+    if rc == 0:
+        state("home", phase="good", proven=int(time.time()))
+    elif rc == 1:
+        back("home", why)
+        restart()
+        time.sleep(0 if TEST else 8)
+        tell_back()
+
+
+def boot():
+    """As root, before the login screen: the system's part follows yours."""
+    s = state("system")
+    if s.get("phase") not in ("updating", "trying", "returning"):
+        return
+    user = s.get("user") or ""
+    home = home_of(user)
+    if not home:
+        return
+    yours = load(os.path.join(home, ".local/state/aequalyn/safe/state.json"), 100_000)
+    same = yours.get("id") == s.get("id")
+    boots = int(s.get("boots") or 0) + 1
+    if same and yours.get("phase") == "good":
+        state("system", phase="good")
+    elif s.get("phase") in ("updating", "returning") or (same and yours.get("phase") in ("back", "returning")) or boots > BOOTS:
+        say("taking the last update back: " + str(yours.get("why") or "it never came up")[:200])
+        back("system", "the desktop never came up")
+        if not (same and yours.get("phase") == "back"):
+            me = [sys.executable, os.path.realpath(__file__), "back", "home", "--why", "the desktop never came up"]
+            subprocess.run(me if user in ("", "root") else ["runuser", "-u", user, "--", "env", "HOME=" + home, *me], check=False)
+    else:
+        state("system", boots=boots)
+
+
+UNIT = """[Unit]
+Description=Aequalyn: take back an update that never came up
+ConditionPathExists=%(store)s/state.json
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %(store)s/aequalyn-safe boot
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def setup():
+    path, text = os.path.join(UNITS, "aequalyn-safe.service"), UNIT % {"store": STORES["system"]}
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text and os.path.lexists(os.path.join(UNITS, "multi-user.target.wants/aequalyn-safe.service")):
+                return
+    except OSError:
+        pass
+    os.makedirs(os.path.join(UNITS, "multi-user.target.wants"), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    wants = os.path.join(UNITS, "multi-user.target.wants/aequalyn-safe.service")
+    gone(wants)
+    os.symlink(path, wants)
+    ask("systemctl", "daemon-reload", seconds=30)
+
+
+def inspect(folders):
+    """Every script parses. An update with one that doesn't is never put to use."""
+    bad = []
+    for top in folders:
+        for d, dirs, files in os.walk(top):
+            dirs[:] = [x for x in dirs if x not in (".git", "__pycache__", "themes", "node_modules", "tests")]
+            for n in files:
+                p = os.path.join(d, n)
+                if os.path.islink(p):
+                    continue
+                try:
+                    with open(p, "rb") as f:
+                        head = f.read(120)
+                        if n.endswith(".json"):
+                            json.loads((head + f.read()).decode("utf-8"))
+                        elif n.endswith(".py") or (head.startswith(b"#!") and b"python" in head.split(b"\n")[0]):
+                            compile((head + f.read()).decode("utf-8"), p, "exec", dont_inherit=True)
+                        elif n.endswith(".sh") or (head.startswith(b"#!") and re.search(rb"[/ ](ba)?sh\b", head.split(b"\n")[0])):
+                            r = subprocess.run(["bash", "-n", p], capture_output=True, text=True)
+                            if r.returncode:
+                                raise ValueError(r.stderr.strip().splitlines()[0] if r.stderr.strip() else "bash can't read it")
+                except (OSError, ValueError, SyntaxError) as e:
+                    bad.append("%s: %s" % (os.path.relpath(p, top), e))
+    for b in bad[:10]:
+        say(b)
+    return not bad
+
+
+def packages():
+    """After the system was updated: what the desktop stands on still starts."""
+    bad = []
+    for c in ("qs", "Hyprland", "niri", "labwc"):
+        if shutil.which(c):
+            rc, out = ask(c, "--version", seconds=20)
+            if rc not in (0, 1) or "error while loading shared libraries" in out or "symbol lookup error" in out:
+                bad.append(c)
+    for m in children("/usr/lib/modules"):
+        if os.path.isfile(m + "/pkgbase") and not os.path.isfile(m + "/vmlinuz"):
+            bad.append("the kernel " + os.path.basename(m))
+    return bad
+
+
+def main(argv):
+    what, rest = (argv[0] if argv else ""), argv[1:]
+    opts = {}
+    for name in ("--id", "--user", "--why", "--to", "--after"):
+        if name in rest:
+            i = rest.index(name)
+            opts[name[2:]] = rest[i + 1] if i + 1 < len(rest) else ""
+            del rest[i:i + 2]
+    settings = "--keep-settings" in rest
+    rest = [r for r in rest if r != "--keep-settings"]
+    part = rest[0] if rest and rest[0] in STORES else ""
+    if what == "status":
+        m, s = load(os.path.join(STORES["home"], "good/manifest.json")), state("home")
+        print(json.dumps({"kept": m.get("version", ""), "at": m.get("at", 0), "now": version("home"), "phase": s.get("phase", ""), "why": s.get("why", "") if s.get("phase") in ("back", "returning") else "",
+                          "from": s.get("went", ""), "returned": s.get("returned", 0),
+                          "can": bool(m.get("entries")) and os.path.isfile(os.path.join(STORES["system"], "good/manifest.json")) and (m.get("version") != version("home") or s.get("phase") in ("trying", "good"))}))
+        return 0
+    if what == "check":
+        rc, why = check(after=float(opts.get("after") or 0))
+        if why:
+            print(why)
+        return rc
+    if what == "inspect":
+        return 0 if inspect(rest) else 1
+    if what in ("login", "session", "boot", "setup"):
+        {"login": login, "session": session, "boot": boot, "setup": setup}[what]()
+        return 0
+    if what == "packages":
+        bad = packages()
+        print("\n".join(bad), end="\n" if bad else "")
+        return 1 if bad else 0
+    if part and what in ("save", "tried", "good", "back"):
+        os.makedirs(STORES[part], exist_ok=True)
+        with open(os.path.join(STORES[part], "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if what == "save":
+                save(part, opts.get("id") or "", opts.get("user") or "")
+            elif what == "back":
+                return 0 if back(part, opts.get("why") or "", settings) else 1
+            else:
+                state(part, **({"phase": "trying", "to": version(part)} if what == "tried" else {"phase": "good", "proven": int(time.time())}))
+        return 0
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except subprocess.CalledProcessError as e:
+        say((e.stderr or b"").decode(errors="replace").strip()[-300:] or str(e))
+        sys.exit(1)
+    except OSError as e:
+        say(str(e))
+        sys.exit(1)
