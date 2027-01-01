@@ -2,9 +2,40 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.6.0  ·  2027-01-01
+
+18 commits, 2027-01-01.
+
+### Features (15)
+
+- 2027-01-01  core: feat(keybinds): open the live view picker with Super + Alt + W and turn on the device card for new installations
+- 2027-01-01  pkgs: feat(packages): add gvfs-mtp and gvfs-gphoto2 for phones and cameras
+- 2027-01-01  shell: feat(plugged): show a card for what is plugged in to open it, import its new photos or eject it
+- 2027-01-01  shell: feat(tidy): put files away by your own rules for any folder or file, with a preview and undo
+- 2027-01-01  shell: feat(pinview): keep a small live view of a part of a window on top of everything
+- 2027-01-01  shell: feat(whatsnew): show what is new after an update with a button for each thing
+- 2027-01-01  shell: feat(tips): add tips and a guide for dock folders, calendars and live views
+- 2027-01-01  shell: feat(plugins): list the new plugins with their settings and make them searchable
+- 2027-01-01  shell: feat(i18n): translate folders, calendars, devices, tidy rules and news into every language
+- 2027-01-01  core: feat(plugged): add aequalyn-plugged to watch, open, import from and eject devices
+- 2027-01-01  core: feat(tidy): add aequalyn-tidy to put files away by rules and take it back
+- 2027-01-01  core: feat(migrations): install phone and camera support on existing computers
+- 2027-01-01  shell: feat(docks): put apps in folders and glue two apps together so one click opens both
+- 2027-01-01  shell: feat(calendar): show events from your calendars, remind you and join the call from the clock's calendar
+- 2027-01-01  core: feat(calendar): add aequalyn-calendar to read events from calendar links and files
+
+### Bug fixes (1)
+
+- 2027-01-01  shell: fix(docks): place glued apps side by side as soon as Hyprland knows their windows
+
+### Small changes (2)
+
+- 2027-01-01  core: docs(skill): list aequalyn-calendar, aequalyn-plugged and aequalyn-tidy
+- 2027-01-01  shell: docs(customisation): describe dock folders, calendars and the new plugins
+
 ## 0.2.5.0  ·  2027-01-01
 
-17 commits, 2027-01-01.
+18 commits, 2027-01-01.
 
 ### Features (15)
 
@@ -24,8 +55,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 - 2027-01-01  shell: feat(howto): show how to do things step by step on the real settings
 - 2027-01-01  shell: feat(tips): show a tip a day for the first week, a number of days or always
 
-### Small changes (2)
+### Small changes (3)
 
+- 2027-01-01  core: docs(release): publish Aequalyn 0.2.5.0
 - 2027-01-01  shell: docs(customisation): describe window memory, undo, today, the privacy moment, guides and tips
 - 2027-01-01  core: docs(skill): list aequalyn-windows, aequalyn-today and aequalyn-lost-check
 
