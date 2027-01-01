@@ -2,9 +2,29 @@
 
 Every version of Aequalyn, newest first, and the commits it brought, from all of its repositories: `A.B.C.D-N`, where C moves for features, D for only bug fixes and -N for only small changes (see VERSIONING.md). The 0.0.x versions are reconstructed from the history (a run of feature commits, then of bug fixes, then of small changes), not releases people received. Written by `scripts/version.py`.
 
+## 0.2.7.0  ·  2027-01-01
+
+10 commits, 2027-01-01.
+
+### Features (7)
+
+- 2027-01-01  core: feat(safe): add aequalyn-safe to keep the version that works and put it back
+- 2027-01-01  core: feat(update): take an update back by itself when it fails, is stopped or doesn't come up
+- 2027-01-01  core: feat(session): take back an update the desktop never came up on before it starts again
+- 2027-01-01  core: feat(packages): say right after a system update when something the desktop needs no longer starts
+- 2027-01-01  core: feat(migrations): put the service that takes back a broken update in place on existing computers
+- 2027-01-01  shell: feat(updates): show the version that is kept and go back to it from the Updates page
+- 2027-01-01  shell: feat(i18n): translate the safe updates into every language
+
+### Small changes (3)
+
+- 2027-01-01  shell: docs(customisation): describe going back to the version that is kept
+- 2027-01-01  core: test(update): break real updates in every way and check that every file comes back
+- 2027-01-01  core: docs(update): make it a rule that an update never leaves a computer broken
+
 ## 0.2.6.0  ·  2027-01-01
 
-18 commits, 2027-01-01.
+19 commits, 2027-01-01.
 
 ### Features (15)
 
@@ -28,8 +48,9 @@ Every version of Aequalyn, newest first, and the commits it brought, from all of
 
 - 2027-01-01  shell: fix(docks): place glued apps side by side as soon as Hyprland knows their windows
 
-### Small changes (2)
+### Small changes (3)
 
+- 2027-01-01  core: docs(release): publish Aequalyn 0.2.6.0
 - 2027-01-01  core: docs(skill): list aequalyn-calendar, aequalyn-plugged and aequalyn-tidy
 - 2027-01-01  shell: docs(customisation): describe dock folders, calendars and the new plugins
 
